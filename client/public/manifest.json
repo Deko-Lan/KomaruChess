@@ -1,0 +1,15 @@
+{
+  "name": "KomaruChess",
+  "short_name": "KomaruChess",
+  "description": "KomaruChess — современные шахматы онлайн: игра с ботами и игроками, задачи, рейтинг, анализ партий.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0D10",
+  "theme_color": "#0B0D10",
+  "lang": "ru",
+  "icons": [
+    { "src": "/logo.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

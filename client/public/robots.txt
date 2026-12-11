@@ -1,0 +1,10 @@
+# robots.txt for KomaruChess — https://komaru-chess.vercel.app
+# Разрешаем индексацию всем поисковым роботам (Google, Яндекс, Bing)
+User-agent: *
+Allow: /
+
+# Карта сайта
+Sitemap: https://komaru-chess.vercel.app/sitemap.xml
+
+# Короткие правила защиты от лишнего сканирования ассетов (основной контент доступен)
+Disallow: /assets/

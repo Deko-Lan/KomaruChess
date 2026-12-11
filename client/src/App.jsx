@@ -1,0 +1,290 @@
+import { useState, useCallback, useEffect } from 'react'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import Header from './components/Header'
+import Sidebar from './components/Sidebar'
+import PlayView from './components/views/Play'
+import BotsView from './components/views/Bots'
+import AnalysisView from './components/views/Analysis'
+import PuzzlesView from './components/views/Puzzles'
+import LearnView from './components/views/Learn'
+import LoginView from './components/views/LoginView'
+import ProfileView from './components/views/ProfileView'
+import SettingsView from './components/views/Settings'
+import { useAuth } from './context/AuthContext'
+import { useSocket } from './hooks/useSocket'
+
+// Hash-based routing: all tabs use #play, #bots, #puzzles, etc.
+const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'leaderboard', 'profile', 'settings']
+
+function ViewContent({ currentView, socket, user, onNavigate }) {
+  switch (currentView) {
+    case 'play':
+      return <PlayView socket={socket} user={user} onNavigate={onNavigate} />
+    case 'bots':
+      return <BotsView socket={socket} user={user} onNavigate={onNavigate} />
+    case 'analysis':
+      return <AnalysisView socket={socket} user={user} onNavigate={onNavigate} />
+    case 'puzzles':
+      return <PuzzlesView socket={socket} user={user} onNavigate={onNavigate} />
+    case 'learn':
+      return <LearnView socket={socket} user={user} onNavigate={onNavigate} />
+    case 'friends':
+      return (
+        <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6">
+          <div className="card flex flex-col items-center justify-center py-16">
+            <h2 className="text-2xl font-bold text-komaru-text mb-2">Друзья</h2>
+            <p className="text-komaru-textMuted">Скоро...</p>
+          </div>
+        </div>
+      )
+    case 'leaderboard':
+      return (
+        <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6">
+          <div className="card flex flex-col items-center justify-center py-16">
+            <h2 className="text-2xl font-bold text-komaru-text mb-2">Рейтинг</h2>
+            <p className="text-komaru-textMuted">Скоро...</p>
+          </div>
+        </div>
+      )
+    case 'profile':
+      return <ProfileView socket={socket} user={user} onNavigate={onNavigate} />
+    case 'settings':
+      return <SettingsView socket={socket} user={user} onNavigate={onNavigate} />
+    default:
+      return <PlayView socket={socket} user={user} onNavigate={onNavigate} />
+  }
+}
+
+function App() {
+  const { user, isAuthenticated, loading: authLoading, isGuest, guestLogin, logout, resetCache } = useAuth()
+  const [currentView, setCurrentView] = useState('play')
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [headerSearch, setHeaderSearch] = useState('')
+  const [notifications, setNotifications] = useState([])
+
+  // Initialize socket connection when authenticated (not guest)
+  const socket = useSocket(isAuthenticated && !isGuest ? user : null)
+
+  // On mount: set hash to #play if empty, then push state
+  useEffect(() => {
+    // First set initial hash state
+    if (!window.location.hash) {
+      window.location.hash = '#play'
+    }
+    // Then push state so back button works within app
+    window.history.pushState(null, '', window.location.hash)
+  }, [])
+
+  // Handle popstate for browser back/forward buttons
+  useEffect(() => {
+    const handlePopState = (e) => {
+      // If no state or state doesn't have our guard, push play state
+      if (!e.state || !e.state.guard) {
+        window.history.pushState({ guard: true }, '', '#play')
+      }
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  // Handle hash changes from URL - this keeps all views in sync
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash.replace('#', '') || 'play'
+      const tabId = hash === '' ? 'play' : hash
+      // Only update if different to avoid infinite loop
+      if (tabId !== currentView) {
+        setCurrentView(tabId)
+      }
+    }
+    window.addEventListener('hashchange', handleHashChange)
+    // Initial sync
+    handleHashChange()
+    return () => window.removeEventListener('hashchange', handleHashChange)
+  }, [currentView])
+
+  // Handle navigation from sidebar/header - sets hash
+  const navigateTo = useCallback((viewId) => {
+    // Validate viewId
+    const validId = TAB_IDS.includes(viewId) ? viewId : 'play'
+    setCurrentView(validId)
+    // Desktop (>= lg): sidebar stays pinned open — only close it on mobile.
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setSidebarOpen(false)
+    }
+    // Update hash in URL - this triggers hashchange event
+    window.location.hash = '#' + validId
+    // Also push state with guard for back button
+    window.history.pushState({ guard: true }, '', '#' + validId)
+  }, [])
+
+  // Handle quick play from sidebar
+  const handleQuickPlay = useCallback((timeControlId) => {
+    navigateTo('play')
+  }, [navigateTo])
+
+  // Handle header search
+  const handleSearch = useCallback((query) => {
+    setHeaderSearch(query)
+    if (query.trim()) {
+      console.log('Search:', query)
+    }
+  }, [])
+
+  // Handle user menu actions
+  const handleUserAction = useCallback((action) => {
+    switch (action) {
+      case 'settings':
+        navigateTo('settings')
+        break
+      case 'logout':
+        logout()
+        break
+      case 'zen':
+        document.body.classList.toggle('zen-mode')
+        break
+      case 'berserk':
+        document.body.classList.toggle('berserk-mode')
+        break
+      default:
+        break
+    }
+  }, [logout, navigateTo])
+
+  // Add notification
+  const addNotification = useCallback((notification) => {
+    const id = Date.now()
+    setNotifications(prev => [...prev, { ...notification, id }])
+    if (notification.autoDismiss !== false) {
+      setTimeout(() => {
+        setNotifications(prev => prev.filter(n => n.id !== id))
+      }, 5000)
+    }
+  }, [])
+
+  // Dismiss notification
+  const dismissNotification = useCallback((id) => {
+    setNotifications(prev => prev.filter(n => n.id !== id))
+  }, [])
+
+  // Listen for socket notifications
+  useEffect(() => {
+    if (!socket) return
+
+    const handleNotification = (data) => {
+      addNotification({
+        type: data.type || 'info',
+        message: data.message,
+        title: data.title,
+      })
+    }
+
+    const handleGameInvite = (data) => {
+      addNotification({
+        type: 'challenge',
+        message: `${data.from} challenged you to a ${data.timeControl} game`,
+        title: 'New Challenge',
+        data,
+        autoDismiss: false,
+      })
+    }
+
+    const handleGameStart = (data) => {
+      addNotification({
+        type: 'game',
+        message: `Game started vs ${data.opponent}`,
+        title: 'Game Started',
+        data,
+      })
+      navigateTo('play')
+    }
+
+    socket.on('notification', handleNotification)
+    socket.on('game:invite', handleGameInvite)
+    socket.on('game:start', handleGameStart)
+
+    return () => {
+      socket.off('notification', handleNotification)
+      socket.off('game:invite', handleGameInvite)
+      socket.off('game:start', handleGameStart)
+    }
+  }, [socket, addNotification, navigateTo])
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-komaru-bg flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4 text-komaru-text">
+          <div className="w-12 h-12 border-4 border-komaru-accent border-t-transparent rounded-full animate-spin" />
+          <p className="text-lg">Загрузка KomaruChess...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <LoginView onGuestPlay={guestLogin} />
+    )
+  }
+
+  return (
+    <ErrorBoundary>
+      <div className="min-h-screen bg-komaru-bg flex flex-col">
+        {/* Header */}
+        <Header
+          currentView={currentView}
+          onNavigate={navigateTo}
+          onSearch={handleSearch}
+          searchValue={headerSearch}
+          user={user}
+          onUserAction={handleUserAction}
+          notifications={notifications}
+          onDismissNotification={dismissNotification}
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+          resetCache={resetCache}
+        />
+
+        {/* Main Layout */}
+        <div className="flex flex-1 overflow-hidden">
+          {/* Sidebar */}
+          <Sidebar
+            currentView={currentView}
+            onNavigate={navigateTo}
+            onQuickPlay={handleQuickPlay}
+            user={user}
+            open={sidebarOpen}
+            onClose={() => setSidebarOpen(false)}
+          />
+
+          {/* Content Area */}
+          <main
+            className="flex-1 overflow-y-auto scrollbar-thin"
+            style={{
+              marginLeft: sidebarOpen ? '260px' : '0',
+              transition: 'margin-left 300ms ease-in-out',
+            }}
+          >
+            <ViewContent
+              currentView={currentView}
+              socket={socket}
+              user={user}
+              onNavigate={navigateTo}
+            />
+          </main>
+        </div>
+
+        {/* Mobile sidebar overlay */}
+        {sidebarOpen && (
+          <div
+            className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+            onClick={() => setSidebarOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+      </div>
+    </ErrorBoundary>
+  )
+}
+
+export default App

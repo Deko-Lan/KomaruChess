@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: komaru-chess-server
+    env: node
+    plan: free
+    region: oregon
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node index.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: CLIENT_URL
+        value: https://komaru-chess.vercel.app
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+    healthCheckPath: /health
+    autoDeploy: true
