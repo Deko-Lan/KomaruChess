@@ -726,11 +726,9 @@ function ChessBoard({
             </span>
           </div>
           <div className="relative h-3 bg-komaru-bg rounded-full overflow-hidden border border-komaru-border">
-            const evalScore = evaluation.score || 0
-            const evalPercent = Math.max(0, Math.min(100, 50 + evalScore * 5))
             <div
               className="absolute top-0 bottom-0 bg-gradient-to-r from-komaru-accent to-komaru-accentLight rounded-full transition-all duration-500"
-              style={{ width: `${evalPercent}%` }}
+              style={{ width: `${Math.max(0, Math.min(100, 50 + (evaluation.score || 0) * 5))}%` }}
             />
           </div>
         </div>

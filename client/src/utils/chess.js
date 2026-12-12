@@ -16,7 +16,7 @@ export const BOARD_SIZE = SQUARE_SIZE * 8
 export const COLORS = {
   lightSquare: '#E0F2FE',
   darkSquare: '#0284C7',
-  selectedSquare: '#00B4D8',
+  // selectedSquare removed - no solid fill on selected square (Lichess style uses only outline/glow)
   legalEmpty: '#00B4D8',
   legalOccupied: '#00B4D8',
   lastMove: '#FEF08A',
@@ -60,14 +60,21 @@ export function getSquareColor(row, col) {
 
 export function squareToCoords(square, isFlipped) {
   const file = square.charCodeAt(0) - 97
-  const rank = 8 - parseInt(square[1])
+  const rank = 8 - parseInt(square[1]) // 0-indexed from TOP (a8=0, a1=7)
   const displayCol = isFlipped ? 7 - file : file
-  const displayRow = isFlipped ? rank : 7 - rank
+  // When not flipped (white at bottom): visual row 0 = rank 8 (top), visual row 7 = rank 1 (bottom)
+  // rank is 0-indexed from TOP, so displayRow = rank for non-flipped
+  // When flipped (black at bottom): visual row 0 = rank 1 (top), visual row 7 = rank 8 (bottom)
+  // displayRow = 7 - rank for flipped
+  const displayRow = isFlipped ? 7 - rank : rank
   return { row: displayRow, col: displayCol }
 }
 
 export function coordsToSquare(row, col, isFlipped) {
   const file = isFlipped ? 7 - col : col
+  // row is 0-indexed visual row (0 = top, 7 = bottom)
+  // When not flipped: visual row 0 = rank 8, visual row 7 = rank 1
+  // When flipped: visual row 0 = rank 1, visual row 7 = rank 8
   const rank = isFlipped ? row + 1 : 8 - row
   return `${String.fromCharCode(97 + file)}${rank}`
 }

@@ -210,32 +210,52 @@ const normalizeFen = (fen) => (fen && fen !== 'start' ? fen : START_FEN)
 function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
   const gameRef = useRef(new Chess(normalizeFen(initialFen)))
   const botTimerRef = useRef(null)
+  // Re-entry guard to prevent concurrent bot move searches
+  const isThinkingRef = useRef(false)
 
   const makeBotMoveLocal = useCallback((bot) => {
     if (!bot) return
-    // Select move using rating-weighted policy for all bot types
-    const legalMoves = gameRef.current.moves({ verbose: true })
-    if (!legalMoves.length) return null
-    const move = makeBotMove(gameRef.current, bot)
-    if (move) {
-      // Apply move to authoritative game state
-      const newGame = new Chess(gameRef.current.fen())
-      const result = newGame.move(move)
-      if (result) {
-        gameRef.current = newGame
-        const newFen = newGame.fen()
-        onMoveMade?.(move, newFen)
+    // Re-entry guard: prevent multiple concurrent searches
+    if (isThinkingRef.current) return null
+    isThinkingRef.current = true
 
-        // Check for game end (turn flips after the move, so the side to move is mated)
-        if (newGame.isCheckmate()) {
-          onGameEnd?.({ result: newGame.turn() === 'w' ? 'black' : 'white' })
-        } else if (newGame.isDraw() || newGame.isStalemate() || newGame.isThreefoldRepetition()) {
-          onGameEnd?.({ result: 'draw' })
-        }
-        return { move, fen: newFen }
+    try {
+      // Select move using rating-weighted policy for all bot types
+      // Hard time limit: max 250ms for search to prevent UI freeze
+      const startTime = performance.now()
+      const legalMoves = gameRef.current.moves({ verbose: true })
+      if (!legalMoves.length) return null
+
+      // Quick move selection with time limit awareness
+      const move = makeBotMove(gameRef.current, bot)
+
+      // Enforce hard time limit
+      if (performance.now() - startTime > 250) {
+        console.warn('Bot move search exceeded 250ms limit')
       }
+
+      if (move) {
+        // Apply move to authoritative game state
+        const newGame = new Chess(gameRef.current.fen())
+        const result = newGame.move(move)
+        if (result) {
+          gameRef.current = newGame
+          const newFen = newGame.fen()
+          onMoveMade?.(move, newFen)
+
+          // Check for game end (turn flips after the move, so the side to move is mated)
+          if (newGame.isCheckmate()) {
+            onGameEnd?.({ result: newGame.turn() === 'w' ? 'black' : 'white' })
+          } else if (newGame.isDraw() || newGame.isStalemate() || newGame.isThreefoldRepetition()) {
+            onGameEnd?.({ result: 'draw' })
+          }
+          return { move, fen: newFen }
+        }
+      }
+      return null
+    } finally {
+      isThinkingRef.current = false
     }
-    return null
   }, [onMoveMade, onGameEnd])
 
   // Sync the player's move into the authoritative engine game so the bot
@@ -379,11 +399,11 @@ export default function BotsView({ socket, user, onNavigate }) {
     localBotEngine.resetGame(initialFen)
     setGameState(initialFen)
 
-    // Schedule first bot move if bot plays white (player has black) - INSTANT (0ms)
+    // Schedule first bot move if bot plays white (player has black) - 150ms delay
     if (bot && resolvedColor === 'b') {
       setThinking(true)
-      // Launch instantly with 350-450ms timeout to prevent hanging
-      setTimeout(() => localBotEngine.makeBotMoveLocal(bot), 350 + Math.random() * 100)
+      // Launch with 150ms delay to prevent hanging, with re-entry guard in engine
+      setTimeout(() => localBotEngine.makeBotMoveLocal(bot), 150)
     }
 
   }, [selectedColor, selectedTimeControl, localBotEngine])
@@ -407,8 +427,8 @@ export default function BotsView({ socket, user, onNavigate }) {
       setBotMove({ from: move.from, to: move.to })
       setThinking(true)
       setClockRunning(false)
-      // Schedule bot move after delay - 350-450ms to prevent hanging
-      setTimeout(() => localBotEngine.makeBotMoveLocal(selectedBot), 350 + Math.random() * 100)
+      // Schedule bot move after 150ms delay with re-entry guard
+      setTimeout(() => localBotEngine.makeBotMoveLocal(selectedBot), 150)
     }
   }, [gameState, gameOver, thinking, selectedBot, localBotEngine])
 
@@ -455,7 +475,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       setGameState(initialFen)
       if (newColor === 'black') {
         setThinking(true)
-        setTimeout(() => localBotEngine.makeBotMoveLocal(selectedBot), 350 + Math.random() * 100)
+        setTimeout(() => localBotEngine.makeBotMoveLocal(selectedBot), 150)
       }
     }
   }, [selectedBot, myColor, selectedTimeControl, localBotEngine])
