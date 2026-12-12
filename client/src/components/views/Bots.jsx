@@ -272,6 +272,15 @@ function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
 export default function BotsView({ socket, user, onNavigate }) {
   const { theme, toggleTheme } = useTheme()
   const [selectedBot, setSelectedBot] = useState(null)
+
+  // Auto-select Zak (100 Elo) as default bot on mount
+  useEffect(() => {
+    const zakBot = BOTS.find(b => b.id === 'zak')
+    if (zakBot && !selectedBot) {
+      setSelectedBot(zakBot)
+      setQuote(zakBot.quotes?.start || zakBot.blurb || 'Приготовься к битве!')
+    }
+  }, [])
   const [selectedTimeControl, setSelectedTimeControl] = useState(TIME_CONTROLS[1]) // Blitz
   const [selectedColor, setSelectedColor] = useState('white') // white, black, random
   const [selectedStockfishLevel, setSelectedStockfishLevel] = useState(4)
@@ -370,10 +379,11 @@ export default function BotsView({ socket, user, onNavigate }) {
     localBotEngine.resetGame(initialFen)
     setGameState(initialFen)
 
-    // Schedule first bot move if bot plays white (player has black)
+    // Schedule first bot move if bot plays white (player has black) - INSTANT (0ms)
     if (bot && resolvedColor === 'b') {
       setThinking(true)
-      setTimeout(() => localBotEngine.makeBotMoveLocal(bot), 300 + Math.random() * 500)
+      // Launch instantly with 350-450ms timeout to prevent hanging
+      setTimeout(() => localBotEngine.makeBotMoveLocal(bot), 350 + Math.random() * 100)
     }
 
   }, [selectedColor, selectedTimeControl, localBotEngine])
@@ -397,8 +407,8 @@ export default function BotsView({ socket, user, onNavigate }) {
       setBotMove({ from: move.from, to: move.to })
       setThinking(true)
       setClockRunning(false)
-      // Schedule bot move after delay
-      setTimeout(() => localBotEngine.makeBotMoveLocal(selectedBot), 300 + Math.random() * 500)
+      // Schedule bot move after delay - 350-450ms to prevent hanging
+      setTimeout(() => localBotEngine.makeBotMoveLocal(selectedBot), 350 + Math.random() * 100)
     }
   }, [gameState, gameOver, thinking, selectedBot, localBotEngine])
 
@@ -445,7 +455,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       setGameState(initialFen)
       if (newColor === 'black') {
         setThinking(true)
-        setTimeout(() => localBotEngine.makeBotMoveLocal(selectedBot), 300 + Math.random() * 500)
+        setTimeout(() => localBotEngine.makeBotMoveLocal(selectedBot), 350 + Math.random() * 100)
       }
     }
   }, [selectedBot, myColor, selectedTimeControl, localBotEngine])
@@ -774,13 +784,13 @@ export default function BotsView({ socket, user, onNavigate }) {
     </div>
   )
 
-  // Bottom Launch Panel
+  // Bottom Launch Panel - Compact sticky right panel
   const LaunchPanel = () => (
-    <div className="card p-4 md:p-6 bg-gradient-to-r from-komaru-bg to-komaru-sbg border-2 border-komaru-accent/50 sticky bottom-0 z-10 animate-in slide-in-from-bottom-4 duration-300">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 items-end">
+    <div className="card p-4 md:p-6 bg-gradient-to-r from-komaru-bg to-komaru-sbg border-2 border-komaru-accent/50 sticky top-24 md:sticky md:top-24 z-10 animate-in slide-in-from-bottom-4 duration-300 md:slide-in-from-right-4 max-h-[calc(100vh-8rem)] overflow-y-auto">
+      <div className="flex flex-col gap-4">
         <TimeControlGrid />
         <ColorSelector />
-        <div className="flex flex-col gap-3 w-full md:w-auto">
+        <div className="flex flex-col gap-3">
           {selectedBot?.isStockfish && <StockfishLevelSelector />}
           <button
             onClick={() => handleChallengeBot(selectedBot)}
@@ -866,6 +876,7 @@ export default function BotsView({ socket, user, onNavigate }) {
           lastMove={botMove}
           check={(gameState ? new Chess(gameState).inCheck() : false)}
           highlightSquares={botMove ? [botMove.from, botMove.to] : []}
+          isOpponentTurn={thinking}
         />
 
         {/* Game Status */}

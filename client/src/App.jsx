@@ -274,14 +274,12 @@ function App() {
           </main>
         </div>
 
-        {/* Mobile sidebar overlay */}
-        {sidebarOpen && (
-          <div
-            className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-            onClick={() => setSidebarOpen(false)}
-            aria-hidden="true"
-          />
-        )}
+        {/* Mobile sidebar overlay - always in DOM but hidden when closed to prevent click interception */}
+        <div
+          className={`fixed inset-0 bg-black/50 z-40 lg:hidden transition-opacity duration-300 ${sidebarOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none hidden'}`}
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
       </div>
     </ErrorBoundary>
   )

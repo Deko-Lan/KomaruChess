@@ -10,6 +10,9 @@ import { useAudio } from '../hooks/useAudio'
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 
+// Premove state structure
+const PREMOVE_NONE = null
+
 function ChessBoard({
   game: externalGame,
   onMove,
@@ -31,6 +34,9 @@ function ChessBoard({
   lastMove = null,
   check = false,
   highlightSquares = [],
+  // Premove callbacks
+  onPremove = null,
+  isOpponentTurn = false,
 } = {}) {
   const [game, setGame] = useState(() => externalGame || new Chess())
   const [selectedSquare, setSelectedSquare] = useState(null)
@@ -47,6 +53,9 @@ function ChessBoard({
   const [pendingMove, setPendingMove] = useState(null)
   const [promotionSquare, setPromotionSquare] = useState(null)
   const [piecePositions, setPiecePositions] = useState({})
+  // Premove state
+  const [premove, setPremove] = useState(PREMOVE_NONE)
+  const [premoveLegal, setPremoveLegal] = useState(false)
   const boardRef = useRef(null)
   const lastMoveRef = useRef(null)
 
@@ -66,6 +75,11 @@ function ChessBoard({
       const history = externalGame.history({ verbose: true })
       setMoveHistory(history.map(m => m.san))
       lastMoveRef.current = history.length > 0 ? history[history.length - 1] : null
+      // Clear premove when external game changes
+      setPremove(PREMOVE_NONE)
+      setPremoveLegal(false)
+      setSelectedSquare(null)
+      setLegalMoves([])
     }
   }, [externalGame])
 
@@ -107,6 +121,8 @@ function ChessBoard({
 
   const handleSquareClick = useCallback((square) => {
     if (gameOver || analysisMode) return
+
+    const isMyTurn = !isOpponentTurn
 
     // Handle promotion selection
     if (promotionSquare) {
@@ -165,13 +181,41 @@ function ChessBoard({
       }
     } else {
       const piece = game.get(square)
-      if (piece && piece.color === game.turn()) {
-        setSelectedSquare(square)
-        const moves = game.moves({ square, verbose: true })
-        setLegalMoves(moves.map(m => m.to))
+      if (isMyTurn) {
+        // Normal move selection on my turn
+        if (piece && piece.color === game.turn()) {
+          setSelectedSquare(square)
+          const moves = game.moves({ square, verbose: true })
+          setLegalMoves(moves.map(m => m.to))
+        }
+      } else {
+        // Premove selection on opponent's turn
+        if (piece && piece.color === game.turn()) {
+          // Select own piece for premove
+          setSelectedSquare(square)
+          const moves = game.moves({ square, verbose: true })
+          const legalTargets = moves.map(m => m.to)
+          setLegalMoves(legalTargets)
+          setPremove({ from: square, to: null, legalTargets })
+          setPremoveLegal(true)
+        } else if (premove && premove.from) {
+          // Select target square for premove
+          if (premove.legalTargets.includes(square)) {
+            const newPremove = { ...premove, to: square }
+            setPremove(newPremove)
+            setPremoveLegal(true)
+            // Execute premove callback
+            onPremove?.(newPremove)
+          } else {
+            setPremove(PREMOVE_NONE)
+            setPremoveLegal(false)
+            setSelectedSquare(null)
+            setLegalMoves([])
+          }
+        }
       }
     }
-  }, [game, selectedSquare, gameOver, analysisMode, promotionSquare])
+  }, [game, selectedSquare, gameOver, analysisMode, promotionSquare, isOpponentTurn, premove, onPremove])
 
   const completeMove = useCallback((move) => {
     const newGame = new Chess(game.fen())
@@ -219,10 +263,16 @@ function ChessBoard({
     // Notify parent
     onMove?.(move, newGame.fen())
 
+    // Clear premove if it was used
+    if (premove && premove.from === move.from && premove.to === move.to) {
+      setPremove(PREMOVE_NONE)
+      setPremoveLegal(false)
+    }
+
     setSelectedSquare(null)
     setLegalMoves([])
     setPendingMove(null)
-  }, [game, currentTimeControl.increment, playMove, playCapture, playCheck, playGameEnd, playDraw, onMove, onGameEnd])
+  }, [game, currentTimeControl.increment, playMove, playCapture, playCheck, playGameEnd, playDraw, onMove, onGameEnd, premove])
 
   const handleUndo = useCallback(() => {
     const move = game.undo()
@@ -230,6 +280,8 @@ function ChessBoard({
       setMoveHistory(prev => prev.slice(0, -1))
       setSelectedSquare(null)
       setLegalMoves([])
+      setPremove(PREMOVE_NONE)
+      setPremoveLegal(false)
       setGameOver(false)
       setResult(null)
       setClockRunning(false)
@@ -243,6 +295,8 @@ function ChessBoard({
     setMoveHistory([])
     setSelectedSquare(null)
     setLegalMoves([])
+    setPremove(PREMOVE_NONE)
+    setPremoveLegal(false)
     setWhiteTime(currentTimeControl.initial)
     setBlackTime(currentTimeControl.initial)
     setClockRunning(false)
@@ -283,6 +337,8 @@ function ChessBoard({
       completeMove(move)
     }
     setPromotionSquare(null)
+    setPremove(PREMOVE_NONE)
+    setPremoveLegal(false)
   }, [game, promotionSquare, completeMove])
 
   // Generate squares for rendering
@@ -310,6 +366,21 @@ function ChessBoard({
     const piece = game.get(sq)
     return game.inCheck() && piece && piece.type === 'k' && piece.color === game.turn()
   }, [game])
+
+  // Check if a square is a premove target
+  const isPremoveTarget = useCallback((sq) => {
+    return premove && premove.to === sq && premoveLegal
+  }, [premove, premoveLegal])
+
+  // Check if a square is a premove source
+  const isPremoveSource = useCallback((sq) => {
+    return premove && premove.from === sq && premoveLegal
+  }, [premove, premoveLegal])
+
+  // Check if a square is a premove legal move
+  const isPremoveLegal = useCallback((sq) => {
+    return premove && premove.legalTargets?.includes(sq) && !premove.to && premoveLegal
+  }, [premove, premoveLegal])
 
   // Calculate material balance
   const materialBalance = useMemo(() => {
@@ -399,6 +470,10 @@ function ChessBoard({
                 const isHighlighted = highlightSquares.includes(square)
                 const isArrowFrom = arrows.some(a => a.from === square)
                 const isArrowTo = arrows.some(a => a.to === square)
+                // Premove states
+                const isPremoveFrom = isPremoveSource(square)
+                const isPremoveTo = isPremoveTarget(square)
+                const isPremoveLegalSquare = isPremoveLegal(square)
 
                 const baseColor = (row + col) % 2 === 0 ? COLORS.lightSquare : COLORS.darkSquare
                 let fillColor = baseColor
@@ -406,14 +481,23 @@ function ChessBoard({
                 let stroke = 'none'
                 let strokeWidth = 0
 
+                // Priority: Selected > Premove source/target > Legal move > Highlighted > Last move > Check > Base
                 if (isSelected) {
                   fillColor = COLORS.selectedSquare
+                  filter = 'url(#glow)'
+                } else if (isPremoveFrom) {
+                  fillColor = '#00B4D8'
+                  filter = 'url(#glow)'
+                } else if (isPremoveTo) {
+                  fillColor = '#00B4D8'
                   filter = 'url(#glow)'
                 } else if (isLegal && piece) {
                   fillColor = COLORS.legalOccupied
                   filter = 'url(#glow)'
                 } else if (isLegal && !piece) {
                   fillColor = COLORS.legalEmpty
+                } else if (isPremoveLegalSquare) {
+                  fillColor = '#00B4D8'
                 } else if (isHighlighted) {
                   fillColor = '#00B4D8'
                   filter = 'url(#glow)'
@@ -441,41 +525,82 @@ function ChessBoard({
                       }}
                     />
 
-                    {/* Legal move indicators */}
-                    {isLegal && !piece && !isSelected && (
+                    {/* Legal move indicators - Lichess style */}
+                    {/* Empty square: circle */}
+                    {isLegal && !piece && !isSelected && !isPremoveFrom && !isPremoveTo && (
                       <circle
                         cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
                         cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
                         r={SQUARE_SIZE * 0.12}
-                        fill={COLORS.legalEmpty}
-                        opacity="0.6"
+                        fill="#00B4D8"
+                        opacity="0.5"
                       />
                     )}
 
-                    {isLegal && piece && !isSelected && (
+                    {/* Occupied square: ring */}
+                    {isLegal && piece && !isSelected && !isPremoveFrom && !isPremoveTo && (
                       <circle
                         cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
                         cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
                         r={SQUARE_SIZE * 0.38}
                         fill="none"
-                        stroke={COLORS.legalOccupied}
+                        stroke="#00B4D8"
                         strokeWidth="3"
-                        opacity="0.8"
+                        opacity="0.6"
                       />
                     )}
 
-                    {/* Check indicator on king */}
-                    {isCheckSquare && piece && piece.type === 'k' && (
+                    {/* Premove indicators - Lichess style (slightly different opacity) */}
+                    {isPremoveLegalSquare && !piece && (
                       <circle
                         cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
                         cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
-                        r={SQUARE_SIZE * 0.42}
-                        fill="none"
-                        stroke={COLORS.check}
-                        strokeWidth="4"
-                        opacity="0.9"
-                        style={{ filter: 'url(#glow)' }}
+                        r={SQUARE_SIZE * 0.12}
+                        fill="#00B4D8"
+                        opacity="0.35"
                       />
+                    )}
+
+                    {isPremoveLegalSquare && piece && (
+                      <circle
+                        cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
+                        cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
+                        r={SQUARE_SIZE * 0.38}
+                        fill="none"
+                        stroke="#00B4D8"
+                        strokeWidth="3"
+                        opacity="0.45"
+                      />
+                    )}
+
+                    {/* Check indicator on king - red radial gradient */}
+                    {isCheckSquare && piece && piece.type === 'k' && (
+                      <>
+                        <defs>
+                          <radialGradient id={`check-gradient-${square}`} cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stopColor="#EF4444" stopOpacity="0.4" />
+                            <stop offset="70%" stopColor="#EF4444" stopOpacity="0.15" />
+                            <stop offset="100%" stopColor="#EF4444" stopOpacity="0" />
+                          </radialGradient>
+                        </defs>
+                        <circle
+                          cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
+                          cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
+                          r={SQUARE_SIZE * 0.45}
+                          fill={`url(#check-gradient-${square})`}
+                          style={{ filter: 'url(#glow)' }}
+                        />
+                        <circle
+                          cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
+                          cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
+                          r={SQUARE_SIZE * 0.42}
+                          fill="none"
+                          stroke="#EF4444"
+                          strokeWidth="3"
+                          opacity="0.9"
+                          style={{ filter: 'url(#glow)' }}
+                        />
+                      </>
                     )}
 
                     {/* Pieces */}
@@ -489,8 +614,9 @@ function ChessBoard({
                         style={{
                           pointerEvents: 'none',
                           transition: 'transform 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
-                          filter: isSelected ? 'url(#pieceGlow)' : 'none',
+                          filter: (isSelected || isPremoveFrom) ? 'url(#pieceGlow)' : 'none',
                           transformOrigin: 'center center',
+                          opacity: isPremoveFrom ? 0.7 : 1,
                         }}
                       />
                     )}
@@ -716,6 +842,15 @@ function ChessBoard({
               <line x1="12" y1="17" x2="12.01" y2="17" />
             </svg>
             Check
+          </span>
+        )}
+        {/* Premove indicator */}
+        {premove && premoveLegal && isOpponentTurn && (
+          <span className="flex items-center gap-1 px-2 py-1 bg-komaru-accent/10 border border-komaru-accent/30 rounded-lg text-komaru-accent text-xs font-medium">
+            <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <polygon points="5 3 19 12 5 21" />
+            </svg>
+            Premove: {premove.from}–{premove.to}
           </span>
         )}
         {materialBalance !== 0 && (

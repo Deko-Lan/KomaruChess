@@ -162,6 +162,58 @@ function SettingsView({ user, onNavigate }) {
             ? (lang === 'ru' ? 'Светлая тема' : lang === 'vi' ? 'Chủ đề sáng' : 'Light theme')
             : (lang === 'ru' ? 'Тёмная тема' : lang === 'vi' ? 'Chủ đề tối' : 'Dark theme')}
         </button>
+
+        {/* Color Theme Selector */}
+        <div className="card p-6">
+          <h2 className="text-lg font-semibold text-komaru-text mb-1 flex items-center gap-2">
+            {lang === 'ru' ? 'Цветовая тема' : lang === 'vi' ? 'Màu chủ đề' : 'Color Theme'}
+          </h2>
+          <p className="text-sm text-komaru-textMuted mb-4">
+            {lang === 'ru'
+              ? 'Выберите цветовую тему для фигур и доски. Выбор сохраняется в локальном хранилище.'
+              : lang === 'vi'
+              ? 'Chọn chủ đề màu cho cờ và bàn. Lựa chọn của bạn được lưu trong bộ nhớ cục bộ.'
+              : 'Select a color theme for pieces and board. Your choice is saved in local storage.'}
+          </p>
+          <div className="flex flex-col gap-3">
+            {/* Preset colors grid */}
+            <div className="grid grid-cols-4 gap-2">
+              {[#00B4D8, #10B981, #8B5CF6, #EC4899, #F97316, #EF4444, #EAB308, #3B82F6].map((color, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => setSelectedColor(color)}
+                  className={`w-10 h-10 rounded-full border-2 transition-all duration-150 ${
+                    selectedColor === color
+                      ? 'border-komaru-accent shadow-lg shadow-komaru-accent/30'
+                      : 'border-transparent'
+                  }`}
+                  style={{ backgroundColor: color }}
+                />
+              ))}
+            </div>
+
+            {/* Custom color picker */}
+            <div className="flex gap-3">
+              <label className="flex items-center gap-2 text-sm text-komaru-textMuted">
+                <span>{lang === 'ru' ? 'Кастомный' : lang === 'vi' ? 'Tùy chỉnh' : 'Custom'}</span>
+                <input
+                  type="color"
+                  value={selectedColor || '#00B4D8'}
+                  onChange={(e) => setSelectedColor(e.target.value)}
+                  className="w-14 h-14 rounded-border appearance-none border border-komaru-border"
+                />
+              </label>
+
+              {/* Save button */}
+              <button
+                onClick={() => saveColorTheme(selectedColor || '#00B4D8')}
+                className="px-4 py-2 rounded-lg bg-komaru-accent text-white font-medium hover:bg-komaru-accentDark transition-colors"
+              >
+                {lang === 'ru' ? 'Сохранить' : lang === 'vi' ? 'Lưu' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Danger zone */}
