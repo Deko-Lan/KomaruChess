@@ -14,15 +14,21 @@ const LANGUAGES = [
 const COUNTRY_CODES = [
   'RU', 'KZ', 'KG', 'BY', 'US', 'CN', 'IN', 'DE', 'FR', 'GB',
   'JP', 'BR', 'CA', 'AU', 'ES', 'IT', 'KR', 'PL', 'NL', 'TR',
-  'UA', 'VN', 'OTHER',
+  'UA', 'VN', 'OTHER', 'ANON',
 ]
 
 function SettingsView({ user, onNavigate }) {
   const { language, changeLanguage, geoCountry, changeCountry, resetCache } = useAuth()
-  const { theme, toggleTheme, isDark } = useTheme()
+  const { theme, toggleTheme, isDark, setTheme } = useTheme()
   const lang = language || 'ru'
   const [showCountryDropdown, setShowCountryDropdown] = useState(false)
   const [showResetConfirm, setShowResetConfirm] = useState(false)
+  const [selectedColor, setSelectedColor] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('komaru_accent_color') || '#00B4D8'
+    }
+    return '#00B4D8'
+  })
   const countryRef = useRef(null)
 
   // Close country dropdown on outside click
@@ -43,6 +49,49 @@ function SettingsView({ user, onNavigate }) {
   })
 
   const currentCountry = getCountry(geoCountry || user?.country || 'RU')
+
+  // Save color theme to localStorage
+  const saveColorTheme = (color) => {
+    setSelectedColor(color)
+    localStorage.setItem('komaru_accent_color', color)
+    // Update CSS variables via inline style or class
+    const root = document.documentElement
+    root.style.setProperty('--accent-primary', color)
+    root.style.setProperty('--accent-hover', adjustColorBrightness(color, 1.5))
+    root.style.setProperty('--accent-soft', adjustColorBrightness(color, 0.8))
+    // Board colors - derive from accent
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
+    const boardDark = isDark ? adjustColorBrightness(color, 0.6) : '#0284C7'
+    const boardLight = isDark ? '#E0F2FE' : adjustColorBrightness(color, 0.95)
+    root.style.setProperty('--board-dark', boardDark)
+    root.style.setProperty('--board-light', boardLight)
+  }
+
+  // Helper to adjust color brightness
+  const adjustColorBrightness = (hex, factor) => {
+    const num = parseInt(hex.replace('#', ''), 16)
+    const amt = Math.round(255 * factor)
+    const r = Math.min(255, Math.max(0, ((num >> 16) & 0xff) * amt / 255))
+    const g = Math.min(255, Math.max(0, (((num >> 8) & 0xff) * amt / 255)))
+    const b = Math.min(255, Math.max(0, ((num & 0xff) * amt / 255)))
+    return `rgb(${r}, ${g}, ${b})`
+  }
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const savedColor = localStorage.getItem('komaru_accent_color')
+      if (savedColor) {
+        setSelectedColor(savedColor)
+        const root = document.documentElement
+        root.style.setProperty('--accent-primary', savedColor)
+        root.style.setProperty('--accent-hover', adjustColorBrightness(savedColor, 1.5))
+        root.style.setProperty('--accent-soft', adjustColorBrightness(savedColor, 0.8))
+        const isDark = root.getAttribute('data-theme') === 'dark'
+        root.style.setProperty('--board-dark', isDark ? adjustColorBrightness(savedColor, 0.6) : '#0284C7')
+        root.style.setProperty('--board-light', isDark ? '#E0F2FE' : adjustColorBrightness(savedColor, 0.95))
+      }
+    }
+  }, [])
 
   return (
     <div className="flex flex-col h-full w-full max-w-3xl mx-auto px-4 py-6 gap-6">
@@ -178,7 +227,7 @@ function SettingsView({ user, onNavigate }) {
           <div className="flex flex-col gap-3">
             {/* Preset colors grid */}
             <div className="grid grid-cols-4 gap-2">
-              {[#00B4D8, #10B981, #8B5CF6, #EC4899, #F97316, #EF4444, #EAB308, #3B82F6].map((color, idx) => (
+              {['#00B4D8', '#10B981', '#8B5CF6', '#EC4899', '#F97316', '#EF4444', '#EAB308', '#3B82F6'].map((color, idx) => (
                 <button
                   key={idx}
                   onClick={() => setSelectedColor(color)}

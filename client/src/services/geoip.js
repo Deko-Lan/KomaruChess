@@ -14,6 +14,14 @@ const STORAGE_KEYS = {
   country: 'komaru_country',
   language: 'komaru_lang',
   detected: 'komaru_geo_detected',
+  manualOverride: 'komaru_country_manual',
+}
+
+// SVG silhouette for Anonymous (ANON) - black and white person icon
+const ANON_SILHOUETTE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 5.5c-2.48 0-4.5 2.02-4.5 4.5S9.52 14.5 12 14.5s4.5-2.02 4.5-4.5-2.02-4.5-4.5-4.5zm0 7c-1.38 0-2.5-1.12-2.5-2.5S10.62 5.5 12 5.5s2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5zm0 4.5c-3.04 0-7 1.84-7 4.5V21h14v-2c0-2.66-3.96-4.5-7-4.5z"/></svg>`
+
+function getAnonSvg() {
+  return ANON_SILHOUETTE
 }
 
 export function getLanguageForCountry(countryCode) {

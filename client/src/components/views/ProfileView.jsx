@@ -14,7 +14,7 @@ import api from '../../services/api'
 const COUNTRY_CODES = [
   'RU', 'KZ', 'KG', 'BY', 'US', 'CN', 'IN', 'DE', 'FR', 'GB',
   'JP', 'BR', 'CA', 'AU', 'ES', 'IT', 'KR', 'PL', 'NL', 'TR',
-  'UA', 'VN', 'OTHER',
+  'UA', 'VN', 'OTHER', 'ANON',
 ]
 
 function getCountries(lang) {

@@ -1556,21 +1556,21 @@ export const countryNames = {
     CN: 'Китай', IN: 'Индия', DE: 'Германия', FR: 'Франция', GB: 'Великобритания',
     JP: 'Япония', KR: 'Корея', VN: 'Вьетнам', BR: 'Бразилия', CA: 'Канада',
     AU: 'Австралия', ES: 'Испания', IT: 'Италия', PL: 'Польша', NL: 'Нидерланды',
-    TR: 'Турция', UA: 'Украина', OTHER: 'Другое'
+    TR: 'Турция', UA: 'Украина', OTHER: 'Другое', ANON: 'Аноним (Скрыть страну)'
   },
   en: {
     RU: 'Russia', KZ: 'Kazakhstan', KG: 'Kyrgyzstan', BY: 'Belarus', US: 'USA',
     CN: 'China', IN: 'India', DE: 'Germany', FR: 'France', GB: 'UK',
     JP: 'Japan', KR: 'South Korea', VN: 'Vietnam', BR: 'Brazil', CA: 'Canada',
     AU: 'Australia', ES: 'Spain', IT: 'Italy', PL: 'Poland', NL: 'Netherlands',
-    TR: 'Turkey', UA: 'Ukraine', OTHER: 'Other'
+    TR: 'Turkey', UA: 'Ukraine', OTHER: 'Other', ANON: 'Anonymous (Hide country)'
   },
   vi: {
     RU: 'Nga', KZ: 'Kazakhstan', KG: 'Kyrgyzstan', BY: 'Belarus', US: 'Mỹ',
     CN: 'Trung Quốc', IN: 'Ấn Độ', DE: 'Đức', FR: 'Pháp', GB: 'Anh',
     JP: 'Nhật Bản', KR: 'Hàn Quốc', VN: 'Việt Nam', BR: 'Brazil', CA: 'Canada',
     AU: 'Úc', ES: 'Tây Ban Nha', IT: 'Ý', PL: 'Ba Lan', NL: 'Hà Lan',
-    TR: 'Thổ Nhĩ Kỳ', UA: 'Ukraine', OTHER: 'Khác'
+    TR: 'Thổ Nhĩ Kỳ', UA: 'Ukraine', OTHER: 'Khác', ANON: 'Ẩn danh (Ẩn quốc gia)'
   }
 }
 

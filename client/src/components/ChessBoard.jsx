@@ -475,21 +475,22 @@ function ChessBoard({
                 const isPremoveTo = isPremoveTarget(square)
                 const isPremoveLegalSquare = isPremoveLegal(square)
 
-                const baseColor = (row + col) % 2 === 0 ? COLORS.lightSquare : COLORS.darkSquare
+                const baseColor = (row + col) % 2 === 0 ? 'var(--board-light, #E0F2FE)' : 'var(--board-dark, #0284C7)'
                 let fillColor = baseColor
                 let filter = null
                 let stroke = 'none'
                 let strokeWidth = 0
+                const accentColor = 'var(--accent-primary, #00B4D8)'
 
                 // Priority: Selected > Premove source/target > Legal move > Highlighted > Last move > Check > Base
                 if (isSelected) {
                   fillColor = COLORS.selectedSquare
                   filter = 'url(#glow)'
                 } else if (isPremoveFrom) {
-                  fillColor = '#00B4D8'
+                  fillColor = accentColor
                   filter = 'url(#glow)'
                 } else if (isPremoveTo) {
-                  fillColor = '#00B4D8'
+                  fillColor = accentColor
                   filter = 'url(#glow)'
                 } else if (isLegal && piece) {
                   fillColor = COLORS.legalOccupied
@@ -497,9 +498,9 @@ function ChessBoard({
                 } else if (isLegal && !piece) {
                   fillColor = COLORS.legalEmpty
                 } else if (isPremoveLegalSquare) {
-                  fillColor = '#00B4D8'
+                  fillColor = accentColor
                 } else if (isHighlighted) {
-                  fillColor = '#00B4D8'
+                  fillColor = accentColor
                   filter = 'url(#glow)'
                 } else if (isLast) {
                   fillColor = COLORS.lastMove
@@ -532,7 +533,7 @@ function ChessBoard({
                         cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
                         cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
                         r={SQUARE_SIZE * 0.12}
-                        fill="#00B4D8"
+                        fill={accentColor}
                         opacity="0.5"
                       />
                     )}
@@ -544,7 +545,7 @@ function ChessBoard({
                         cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
                         r={SQUARE_SIZE * 0.38}
                         fill="none"
-                        stroke="#00B4D8"
+                        stroke={accentColor}
                         strokeWidth="3"
                         opacity="0.6"
                       />
@@ -556,7 +557,7 @@ function ChessBoard({
                         cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
                         cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
                         r={SQUARE_SIZE * 0.12}
-                        fill="#00B4D8"
+                        fill={accentColor}
                         opacity="0.35"
                       />
                     )}
@@ -567,7 +568,7 @@ function ChessBoard({
                         cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
                         r={SQUARE_SIZE * 0.38}
                         fill="none"
-                        stroke="#00B4D8"
+                        stroke={accentColor}
                         strokeWidth="3"
                         opacity="0.45"
                       />
@@ -634,7 +635,7 @@ function ChessBoard({
                 const y2 = toCoords.row * SQUARE_SIZE + SQUARE_SIZE / 2
                 const angle = Math.atan2(y2 - y1, x2 - x1)
                 const headLen = 16
-                const color = arrow.color || '#00B4D8'
+                const color = arrow.color || accentColor
 
                 return (
                   <g key={i} style={{ filter: 'url(#glow)' }}>

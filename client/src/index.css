@@ -2,12 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
 /* CSS Variables for theming */
 :root {
   /* Dark theme (default) */
@@ -22,7 +16,6 @@
   --komaru-text: #FFFFFF;
   --komaru-text-muted: #94A3B8;
   --komaru-text-dim: #64748B;
-  --komaru-text-on-accent: #0B0D10;
   --komaru-input-bg: #14181F;
   --komaru-hover-bg: #1E293B;
   --komaru-shadow: rgba(0, 0, 0, 0.3);
@@ -113,16 +106,13 @@
   --komaru-warning-border: #F59E0B;
   --komaru-info-bg: #EFF6FF;
   --komaru-info-border: #3B82F6;
-  /* Color theme variables */
+  /* Color theme variables for light theme */
   --accent-primary: #00B4D8;
-  --accent-hover: #90E0EF;
+  --accent-hover: #0284C7;
   --accent-soft: #E0F2FE;
   --board-dark: #0284C7;
   --board-light: #E0F2FE;
 }
-
-/* Light theme */
-[data-theme="light"] {
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -174,10 +164,6 @@ body {
   from { opacity: 0; transform: translateY(8px) scale(0.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
-@keyframes fade-in-anim {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
 .animate-modal-in { animation: modal-in 0.2s ease-in-out; }
 .animate-fade-in { animation: fade-in-anim 0.2s ease-in-out; }
 .modal-overlay {
@@ -191,6 +177,7 @@ body {
   transition: all 0.2s ease-in-out;
 }
 
+/* ---------- Components ---------- */
 @layer components {
   .btn-primary {
     background-color: var(--komaru-btn-primary-bg);
@@ -213,7 +200,6 @@ body {
     color: var(--komaru-btn-secondary-text);
     padding: 0.625rem 1.5rem;
     border-radius: 0.5rem;
-    font-weight: 500;
     border: 1px solid var(--komaru-btn-secondary-border);
     transition: all 0.2s ease-in-out;
   }
