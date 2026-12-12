@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { api } from '../services/api'
 import { socket } from '../services/socket'
-import { detectGeo, getStoredCountry, getStoredLanguage, hasGeoDetected, saveCountryAndLanguage } from '../services/geoip'
+import { detectGeo, getStoredCountry, getStoredLanguage, hasGeoDetected, saveCountryAndLanguage, setManualOverride } from '../services/geoip'
 
 const AuthContext = createContext(null)
 
@@ -155,6 +155,8 @@ export function AuthProvider({ children }) {
   const changeCountry = useCallback((countryCode) => {
     setGeoCountry(countryCode)
     localStorage.setItem('komaru_country_manual', '1')
+    // Set manual override in geoip to prevent auto-detection from overwriting ANON
+    setManualOverride(true)
     try {
       saveCountryAndLanguage(countryCode, language)
     } catch {}

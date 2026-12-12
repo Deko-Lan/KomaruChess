@@ -98,40 +98,9 @@ async function fetchFromIpapi() {
   }
 }
 
-export async function detectGeo() {
-  // Return cached if already detected
-  const cachedCountry = getStoredCountry()
-  const cachedLang = getStoredLanguage()
-  if (cachedCountry && cachedLang && hasGeoDetected()) {
-    return { country_code: cachedCountry, lang: cachedLang, cached: true }
-  }
-
-  // Try ipwho.is first
-  try {
-    const result = await fetchFromIpwho()
-    saveCountryAndLanguage(result.country_code, result.lang)
-    return result
-  } catch (e) {
-    console.warn('ipwho.is failed, trying ipapi.co:', e.message)
-  }
-
-  // Fallback to ipapi.co
-  try {
-    const result = await fetchFromIpapi()
-    saveCountryAndLanguage(result.country_code, result.lang)
-    return result
-  } catch (e) {
-    console.warn('ipapi.co failed:', e.message)
-  }
-
-  // Final fallback: RU / ru (original default)
-  const fallback = { country_code: 'RU', country: 'Russia', lang: 'ru' }
-  saveCountryAndLanguage(fallback.country_code, fallback.lang)
-  return fallback
-}
-
 export function getFlagEmoji(countryCode) {
   if (!countryCode || countryCode === 'OTHER') return '🌐'
+  if (countryCode === 'ANON') return getAnonSvg()
   const codePoints = countryCode
     .toUpperCase()
     .split('')
@@ -141,5 +110,67 @@ export function getFlagEmoji(countryCode) {
 
 export function getFlagUrl(countryCode) {
   if (!countryCode || countryCode === 'OTHER' || countryCode === 'UN') return null
+  if (countryCode === 'ANON') return getAnonSvg()
   return `https://flagcdn.com/w40/${countryCode.toLowerCase()}.png`
+}
+
+export function isManualOverride() {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.manualOverride) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function setManualOverride(value) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.manualOverride, value ? '1' : '0')
+  } catch (e) {
+    console.warn('Failed to save manual override:', e)
+  }
+}
+
+export async function detectGeo() {
+  // Return cached if already detected
+  const cachedCountry = getStoredCountry()
+  const cachedLang = getStoredLanguage()
+  if (cachedCountry && cachedLang && hasGeoDetected()) {
+    return { country_code: cachedCountry, lang: cachedLang, cached: true }
+  }
+
+  // If user manually selected ANON, don't auto-detect
+  if (isManualOverride() && cachedCountry === 'ANON') {
+    return { country_code: 'ANON', lang: 'en', cached: true, manual: true }
+  }
+
+  // Try ipwho.is first
+  try {
+    const result = await fetchFromIpwho()
+    // Don't overwrite manual override
+    if (!isManualOverride()) {
+      saveCountryAndLanguage(result.country_code, result.lang)
+    }
+    return result
+  } catch (e) {
+    console.warn('ipwho.is failed, trying ipapi.co:', e.message)
+  }
+
+  // Fallback to ipapi.co
+  try {
+    const result = await fetchFromIpapi()
+    // Don't overwrite manual override
+    if (!isManualOverride()) {
+      saveCountryAndLanguage(result.country_code, result.lang)
+    }
+    return result
+  } catch (e) {
+    console.warn('ipapi.co failed:', e.message)
+  }
+
+  // Final fallback: RU / ru (original default)
+  const fallback = { country_code: 'RU', country: 'Russia', lang: 'ru' }
+  if (!isManualOverride()) {
+    saveCountryAndLanguage(fallback.country_code, fallback.lang)
+  }
+  return fallback
 }
