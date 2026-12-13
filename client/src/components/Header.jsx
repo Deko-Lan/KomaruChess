@@ -100,7 +100,10 @@ function Header({
             <Menu className="w-6 h-6" />
           </button>
           <button
-            onClick={() => onNavigate && onNavigate('home')}
+            onClick={() => {
+              onNavigate && onNavigate('/')
+              onResetGame?.()
+            }}
             className="flex items-center gap-2 hover:opacity-95 transition-opacity text-left group cursor-pointer focus:outline-none"
             aria-label="KomaruChess Home"
           >

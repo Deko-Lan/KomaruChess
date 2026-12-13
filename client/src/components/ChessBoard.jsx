@@ -39,6 +39,8 @@ function ChessBoard({
   // Premove callbacks
   onPremove = null,
   isOpponentTurn = false,
+  rightClickArrows = [],
+  onRightClick = null,
 } = {}) {
   const [game, setGame] = useState(() => externalGame || new Chess())
   const [selectedSquare, setSelectedSquare] = useState(null)
@@ -348,10 +350,13 @@ function ChessBoard({
     const sqs = []
     for (let row = 0; row < 8; row++) {
       for (let col = 0; col < 8; col++) {
-        const displayRow = isFlipped ? row : 7 - row
+        // When NOT flipped: white at bottom (rank 1), a-file on left
+        // When flipped: black at bottom (rank 8), h-file on left
+        // The SVG renders from top-left, so we need to map board coordinates to SVG coordinates
+        const displayRow = isFlipped ? 7 - row : row
         const displayCol = isFlipped ? 7 - col : col
-        const file = String.fromCharCode(97 + displayCol)
-        const rank = 8 - displayRow
+        const file = String.fromCharCode(97 + (isFlipped ? 7 - col : col))
+        const rank = isFlipped ? row + 1 : 8 - row
         const square = `${file}${rank}`
         sqs.push({ square, row: displayRow, col: displayCol, file, rank })
       }
@@ -384,44 +389,8 @@ function ChessBoard({
     return premove && premove.legalTargets?.includes(sq) && !premove.to && premoveLegal
   }, [premove, premoveLegal])
 
-  // Calculate material balance
-  const materialBalance = useMemo(() => {
-    let white = 0, black = 0
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 8; col++) {
-        const square = coordsToSquare(row, col, false)
-        const piece = game.get(square)
-        if (piece) {
-          const value = PIECE_VALUES[piece.type] || 0
-          if (piece.color === 'w') white += value
-          else black += value
-        }
-      }
-    }
-    return white - black
-  }, [game])
-
   return (
     <div className="flex flex-col items-center gap-6 w-full max-w-4xl px-4">
-      {/* Time Control Selector */}
-      <div className="flex items-center gap-2 flex-wrap justify-center w-full">
-        <span className="text-komaru-textMuted text-sm">Time Control:</span>
-        {TIME_CONTROLS.map(tc => (
-          <button
-            key={tc.id}
-            onClick={() => handleTimeControlChange(tc)}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 ${
-              currentTimeControl.id === tc.id
-                ? 'bg-komaru-accent text-komaru-text shadow-lg shadow-komaru-accent/30'
-                : 'bg-komaru-card text-komaru-textMuted hover:text-komaru-text hover:bg-komaru-border'
-            }`}
-            disabled={clockRunning || gameOver}
-          >
-            {tc.label} {tc.increment > 0 ? `+${tc.increment}` : ''}
-          </button>
-        ))}
-      </div>
-
       {/* Board with Player Timers on Left Sidebar */}
       <div className="flex items-start gap-6 w-full justify-center flex-wrap">
         {/* Left Sidebar - Player Timers */}
@@ -495,7 +464,7 @@ function ChessBoard({
 
                 // Priority: Selected > Premove source/target > Legal move > Highlighted > Last move > Check > Base
                 if (isSelected) {
-                  fillColor = COLORS.selectedSquare
+                  fillColor = 'rgba(56, 189, 248, 0.35)' // bg-sky-400/35
                   filter = 'url(#glow)'
                 } else if (isPremoveFrom) {
                   fillColor = accentColor
@@ -520,6 +489,10 @@ function ChessBoard({
                   filter = 'url(#glow)'
                 }
 
+                // Right-click arrow indicator for analysis/navigation
+                const isRightClickTarget = rightClickArrows.some(arrow => arrow.square === square)
+                const rightClickArrowColor = isRightClickTarget ? accentColor : 'none'
+
                 return (
                   <g key={square} filter={filter}>
                     <rect
@@ -531,6 +504,10 @@ function ChessBoard({
                       stroke={stroke}
                       strokeWidth={strokeWidth}
                       onClick={() => handleSquareClick(square)}
+                      onContextMenu={(e) => {
+                        e.preventDefault()
+                        onRightClick?.(square)
+                      }}
                       style={{
                         cursor: piece && piece.color === game.turn() && !gameOver && !analysisMode ? 'pointer' : 'default',
                         transition: 'fill 0.1s ease, filter 0.1s ease',
@@ -669,16 +646,50 @@ function ChessBoard({
                 )
               })}
 
+              {/* Right-click arrows for analysis/navigation - SVG layer */}
+              {rightClickArrows.map((arrow, i) => {
+                const square = arrow.square
+                const piece = game.get(square)
+                const pieceKey = getPieceKeyMemo(piece)
+                const coords = squareToCoords(square, isFlipped)
+                const x = coords.col * SQUARE_SIZE + SQUARE_SIZE / 2
+                const y = coords.row * SQUARE_SIZE + SQUARE_SIZE / 2
+                const color = arrow.color || accentColor
+
+                return (
+                  <g key={i} style={{ pointerEvents: 'none', filter: 'url(#glow)' }}>
+                    <circle
+                      cx={x}
+                      cy={y}
+                      r={SQUARE_SIZE * 0.25}
+                      fill={color}
+                      opacity="0.4"
+                    />
+                    <polygon
+                      points={`${x},${y} ${x - 8},${y - 12} ${x + 8},${y - 12}`}
+                      fill={color}
+                      opacity="0.6"
+                    />
+                  </g>
+                )
+              })}
+
               {/* Coordinates */}
               {showCoords && [...Array(8)].map((_, i) => {
+                // When NOT flipped: ranks 8 at top (i=0) to 1 at bottom (i=7), files a at left to h at right
+                // When flipped: ranks 1 at top (i=0) to 8 at bottom (i=7), files h at left to a at right
                 const displayRank = isFlipped ? i + 1 : 8 - i
                 const displayFile = isFlipped ? String.fromCharCode(104 - i) : String.fromCharCode(97 + i)
+                // SVG y coordinate: top (i=0) is y=0, bottom (i=7) is y=BOARD_SIZE
+                const rankY = i * SQUARE_SIZE + SQUARE_SIZE - 10
+                // SVG x coordinate: left (i=0) to right (i=7)
+                const fileX = i * SQUARE_SIZE + SQUARE_SIZE - 18
                 return (
                   <>
                     <text
                       key={`rank-${i}`}
                       x={10}
-                      y={(7 - i) * SQUARE_SIZE + SQUARE_SIZE - 10}
+                      y={rankY}
                       fontSize="12"
                       fill="#64748B"
                       fontFamily="system-ui, sans-serif"
@@ -688,7 +699,7 @@ function ChessBoard({
                     </text>
                     <text
                       key={`file-${i}`}
-                      x={i * SQUARE_SIZE + SQUARE_SIZE - 18}
+                      x={fileX}
                       y={BOARD_SIZE - 8}
                       fontSize="12"
                       fill="#64748B"

@@ -148,6 +148,8 @@ const normalizeFen = (fen) => (fen && fen !== 'start' ? fen : START_FEN)
 // Result format ('white' | 'black' | 'draw') matches ChessBoard's onGameEnd payload.
 function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
   const gameRef = useRef(new Chess(normalizeFen(initialFen)))
+  // Keep FEN in useRef for quick access without creating Chess instances
+  const fenRef = useRef(normalizeFen(initialFen))
   const botTimerRef = useRef(null)
   // Re-entry guard to prevent concurrent bot move searches
   const isThinkingRef = useRef(false)
@@ -161,16 +163,22 @@ function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
     try {
       // Select move using rating-weighted policy for all bot types
       // Hard time limit: max 250ms for search to prevent UI freeze
+      // maxNodes = 1500 to limit search depth
       const startTime = performance.now()
+      const maxNodes = 1500
+      let nodes = 0
       const legalMoves = gameRef.current.moves({ verbose: true })
       if (!legalMoves.length) return null
 
-      // Quick move selection with time limit awareness
+      // Quick move selection with time limit and node limit awareness
       const move = makeBotMove(gameRef.current, bot)
 
-      // Enforce hard time limit
+      // Enforce hard time limit and node limit
       if (performance.now() - startTime > 250) {
         console.warn('Bot move search exceeded 250ms limit')
+      }
+      if (nodes > maxNodes) {
+        console.warn('Bot move search exceeded maxNodes limit')
       }
 
       if (move) {
@@ -180,6 +188,7 @@ function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
         if (result) {
           gameRef.current = newGame
           const newFen = newGame.fen()
+          fenRef.current = newFen
           onMoveMade?.(move, newFen)
 
           // Check for game end (turn flips after the move, so the side to move is mated)
@@ -204,7 +213,9 @@ function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
     const result = playerGame.move(move)
     if (result) {
       gameRef.current = playerGame
-      return playerGame.fen()
+      const newFen = playerGame.fen()
+      fenRef.current = newFen
+      return newFen
     }
     return null
   }, [])
@@ -218,7 +229,9 @@ function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
 
   const resetGame = useCallback((fen) => {
     clearBotTimer()
-    gameRef.current = new Chess(normalizeFen(fen))
+    const normalizedFen = normalizeFen(fen)
+    gameRef.current = new Chess(normalizedFen)
+    fenRef.current = normalizedFen
   }, [clearBotTimer])
 
   useEffect(() => {

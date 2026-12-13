@@ -4,6 +4,7 @@ import ChessBoard from '../ChessBoard'
 import { TIME_CONTROLS } from '../GameClock'
 import { useAudio } from '../../hooks/useAudio'
 import { Chess } from 'chess.js'
+import { PlayerTimer } from '../../components/PlayerTimer'
 
 const RATING_RANGES = [
   { min: 0, max: 800, label: 'Beginner', color: 'text-green-400' },
@@ -275,7 +276,6 @@ export default function PlayView({ socket, user, onNavigate }) {
           </h1>
           <p className="text-komaru-textMuted mt-1">Find a game in seconds — matched by rating</p>
         </div>
-
         <div className="flex items-center gap-3 flex-wrap">
           <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-komaru-bg border border-komaru-border rounded-lg">
             <Shield className="w-4 h-4 text-komaru-accent" />
@@ -374,31 +374,25 @@ export default function PlayView({ socket, user, onNavigate }) {
         </div>
       </div>
 
-      {/* Quick Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="card p-4 text-center">
-          <div className="text-3xl font-bold text-komaru-accent">
-            {user?.rating?.bullet != null ? user.rating.bullet : '—'}
+      {/* Player Timers (left sidebar) */}
+      {gameId && (
+        <div className="w-64 card bg-komaru-card border border-komaru-border flex flex-col gap-4 p-4">
+          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-komaru-textMuted mb-2">
+            <Zap className="w-3 h-3 text-komaru-accent" /> WHITE
           </div>
-          <div className="text-sm text-komaru-textMuted">Your Rating</div>
+          <PlayerTimer
+            whiteTime={whiteTime}
+            blackTime={blackTime}
+            activeColor={myColor}
+            isRunning={clockRunning}
+            increment={selectedTimeControl.increment}
+            initialTime={selectedTimeControl.initial}
+            whiteName="White"
+            blackName="Black"
+            vertical={true}
+          />
         </div>
-        <div className="card p-4 text-center">
-          <div className="text-3xl font-bold text-komaru-text">
-            {user?.stats?.games ?? 0}
-          </div>
-          <div className="text-sm text-komaru-textMuted">Games Played</div>
-        </div>
-        <div className="card p-4 text-center">
-          <div className="text-3xl font-bold text-green-400">
-            {(user?.stats?.games ?? 0) > 0 ? Math.round((user.stats.wins / user.stats.games) * 100) + '%' : '0%'}
-          </div>
-          <div className="text-sm text-komaru-textMuted">Win Rate</div>
-        </div>
-        <div className="card p-4 text-center">
-          <div className="text-3xl font-bold text-komaru-text">—</div>
-          <div className="text-sm text-komaru-textMuted">Avg Game Time</div>
-        </div>
-      </div>
+      )}
 
       {/* Main Game Area or Searching */}
       {searching && !gameId ? (
@@ -512,7 +506,7 @@ export default function PlayView({ socket, user, onNavigate }) {
                     ) : result === myColor ? (
                       <Zap className="w-5 h-5 text-green-400" />
                     ) : (
-                      <X className="w-5 h-5 text-red-400" />
+                      <X className="w-5 h-5 text-red-500" />
                     )}
                   </div>
                   <div>
