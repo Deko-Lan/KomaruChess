@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
-import { Bot, Zap, Shield, Star, Crown, ChevronDown, ChevronUp, User, X, RefreshCw, Flag, Clock, Palette, Settings } from 'lucide-react'
+import { Bot, Zap, Shield, Star, Crown, ChevronDown, ChevronUp, User, X, RefreshCw, Flag, Clock, Palette, Settings, Play } from 'lucide-react'
 import { Chess } from 'chess.js'
 import ChessBoard from '../ChessBoard'
 import { TIME_CONTROLS } from '../GameClock'
@@ -69,75 +69,14 @@ const STOCKFISH_LEVELS = [
   { level: 10, elo: 3000, name: 'Stockfish 16 (L10)', desc: 'Супер-GM (3000)' },
 ]
 
-// Accordion categories
-const CATEGORIES = [
-  {
-    id: 'beginner',
-    title: 'Новичок (100–550)',
-    emoji: '🐣',
-    minElo: 100,
-    maxElo: 550,
-    color: 'from-green-500 to-emerald-500',
-    bots: BOTS.filter(b => b.rating >= 100 && b.rating <= 550 && !b.isCelebrity),
-  },
-  {
-    id: 'novice',
-    title: 'Любитель (600–1000)',
-    emoji: '🌱',
-    minElo: 600,
-    maxElo: 1000,
-    color: 'from-blue-500 to-cyan-500',
-    bots: BOTS.filter(b => b.rating >= 600 && b.rating <= 1000 && !b.isCelebrity),
-  },
-  {
-    id: 'intermediate',
-    title: 'Клубный игрок (1100–1500)',
-    emoji: '📈',
-    minElo: 1100,
-    maxElo: 1500,
-    color: 'from-yellow-500 to-orange-500',
-    bots: BOTS.filter(b => b.rating >= 1100 && b.rating <= 1500 && !b.isCelebrity),
-  },
-  {
-    id: 'advanced',
-    title: 'Продвинутый (1600–2000)',
-    emoji: '⚔️',
-    minElo: 1600,
-    maxElo: 2000,
-    color: 'from-orange-500 to-red-500',
-    bots: BOTS.filter(b => b.rating >= 1600 && b.rating <= 2000 && !b.isCelebrity),
-  },
-  {
-    id: 'master',
-    title: 'Мастер/GM (2100–2882)',
-    emoji: '👑',
-    minElo: 2100,
-    maxElo: 2882,
-    color: 'from-purple-500 to-pink-500',
-    bots: BOTS.filter(b => b.rating >= 2100 && b.rating <= 2882 && !b.isCelebrity && b.id !== 'bot12'),
-  },
-  {
-    id: 'adaptive',
-    title: 'Адаптивные (Stockfish 16: 1–10)',
-    emoji: '🤖',
-    minElo: 800,
-    maxElo: 3000,
-    color: 'from-komaru-accent to-blue-600',
-    bots: STOCKFISH_LEVELS.map(sf => ({
-      id: `stockfish-${sf.level}`,
-      name: sf.name,
-      rating: sf.elo,
-      avatar: '🐟',
-      isStockfish: true,
-      level: sf.level,
-      style: sf.desc,
-      blurb: `Stockfish уровень ${sf.level} — ${sf.desc}`,
-    })),
-  },
-]
-
-// All celebrity bots for hero bar
-const CELEBRITY_BOTS = BOTS.filter(b => b.isCelebrity)
+// Grandmaster badges with custom gradient backgrounds and crowns
+const GM_BADGES = {
+  magnus: { initials: 'MC', gradient: 'from-blue-600 to-indigo-700', crown: true, title: 'GM' },
+  hikaru: { initials: 'HN', gradient: 'from-red-600 to-orange-600', crown: true, title: 'GM' },
+  alireza: { initials: 'AF', gradient: 'from-green-600 to-emerald-700', crown: true, title: 'GM' },
+  kasparov: { initials: 'GK', gradient: 'from-purple-600 to-violet-700', crown: true, title: 'GM' },
+  nepomniachtchi: { initials: 'IN', gradient: 'from-amber-600 to-yellow-600', crown: true, title: 'GM' },
+}
 
 // Bot rating tier
 function getRatingTier(rating) {
@@ -292,15 +231,6 @@ function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
 export default function BotsView({ socket, user, onNavigate }) {
   const { theme, toggleTheme } = useTheme()
   const [selectedBot, setSelectedBot] = useState(null)
-
-  // Auto-select Zak (100 Elo) as default bot on mount
-  useEffect(() => {
-    const zakBot = BOTS.find(b => b.id === 'zak')
-    if (zakBot && !selectedBot) {
-      setSelectedBot(zakBot)
-      setQuote(zakBot.quotes?.start || zakBot.blurb || 'Приготовься к битве!')
-    }
-  }, [])
   const [selectedTimeControl, setSelectedTimeControl] = useState(TIME_CONTROLS[1]) // Blitz
   const [selectedColor, setSelectedColor] = useState('white') // white, black, random
   const [selectedStockfishLevel, setSelectedStockfishLevel] = useState(4)
@@ -499,197 +429,78 @@ export default function BotsView({ socket, user, onNavigate }) {
     })
   }, [notifications, handleDismissNotification])
 
-  // Selected bot card - Chess.com style top section
-  const SelectedBotCard = useMemo(() => {
-    if (!selectedBot) return null
+  // Accordion Categories - build from BOTS data (excluding celebrities)
+  const CATEGORIES = useMemo(() => [
+    {
+      id: 'beginner',
+      title: 'Новичок (100–550)',
+      emoji: '🐣',
+      minElo: 100,
+      maxElo: 550,
+      color: 'from-green-500 to-emerald-500',
+      bots: BOTS.filter(b => b.rating >= 100 && b.rating <= 550 && !b.isCelebrity && !b.isStockfish),
+    },
+    {
+      id: 'novice',
+      title: 'Любитель (600–1000)',
+      emoji: '🌱',
+      minElo: 600,
+      maxElo: 1000,
+      color: 'from-blue-500 to-cyan-500',
+      bots: BOTS.filter(b => b.rating >= 600 && b.rating <= 1000 && !b.isCelebrity && !b.isStockfish),
+    },
+    {
+      id: 'intermediate',
+      title: 'Клубный игрок (1100–1500)',
+      emoji: '📈',
+      minElo: 1100,
+      maxElo: 1500,
+      color: 'from-yellow-500 to-orange-500',
+      bots: BOTS.filter(b => b.rating >= 1100 && b.rating <= 1500 && !b.isCelebrity && !b.isStockfish),
+    },
+    {
+      id: 'advanced',
+      title: 'Продвинутый (1600–2000)',
+      emoji: '⚔️',
+      minElo: 1600,
+      maxElo: 2000,
+      color: 'from-orange-500 to-red-500',
+      bots: BOTS.filter(b => b.rating >= 1600 && b.rating <= 2000 && !b.isCelebrity && !b.isStockfish),
+    },
+    {
+      id: 'master',
+      title: 'Мастер/GM (2100–2882)',
+      emoji: '👑',
+      minElo: 2100,
+      maxElo: 2882,
+      color: 'from-purple-500 to-pink-500',
+      bots: BOTS.filter(b => b.rating >= 2100 && b.rating <= 2882 && !b.isCelebrity && !b.isStockfish && b.id !== 'bot12'),
+    },
+    {
+      id: 'adaptive',
+      title: 'Адаптивные (Stockfish 16: 1–10)',
+      emoji: '🤖',
+      minElo: 800,
+      maxElo: 3000,
+      color: 'from-komaru-accent to-blue-600',
+      bots: STOCKFISH_LEVELS.map(sf => ({
+        id: `stockfish-${sf.level}`,
+        name: sf.name,
+        rating: sf.elo,
+        avatar: '🐟',
+        isStockfish: true,
+        level: sf.level,
+        style: sf.desc,
+        blurb: `Stockfish уровень ${sf.level} — ${sf.desc}`,
+      })),
+    },
+  ], [])
 
-    const ratingInfo = getRatingInfo(selectedBot.rating)
-    const isCelebrity = selectedBot.isCelebrity || selectedBot.isStockfish
-    const countryFlag = isCelebrity ? '🇺🇸' : '🏳️' // Default flags, could be enhanced
+  // Celebrity bots (grandmasters + famous players)
+  const CELEBRITY_BOTS = useMemo(() => BOTS.filter(b => b.isCelebrity), [])
 
-    return (
-      <div className="card relative overflow-hidden border-2 border-komaru-accent/50 bg-gradient-to-r from-komaru-bg to-komaru-sbg">
-        {/* Blue accent bar on left */}
-        <div className="absolute left-0 top-0 bottom-0 w-1 bg-komaru-accent" />
-
-        <div className="p-4 md:p-6 flex flex-col md:flex-row items-start md:items-center gap-4 md:gap-6">
-          {/* Large Avatar in Blue Frame */}
-          <div className="relative flex-shrink-0">
-            <div className="w-28 h-28 md:w-32 md:h-32 rounded-2xl border-4 border-komaru-accent bg-gradient-to-br from-komaru-accent/10 to-komaru-accentDark/10 overflow-hidden flex items-center justify-center">
-              <BotAvatar avatar={selectedBot.avatar} size={112} isCelebrity={isCelebrity} />
-              {isCelebrity && selectedBot.title && (
-                <div className="absolute bottom-1 right-1 bg-komaru-accent text-white text-xs font-bold px-1.5 py-0.5 rounded">
-                  {selectedBot.title}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Bot Info */}
-          <div className="flex-1 min-w-0 flex flex-col justify-center">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h2 className="text-2xl md:text-3xl font-bold text-komaru-text truncate">{selectedBot.name}</h2>
-              <span className={`text-xl md:text-2xl font-bold ${ratingInfo.color} bg-gradient-to-r ${ratingInfo.color.replace('text-', 'from-').replace('400', '500')} to-transparent bg-clip-text`}>
-                {selectedBot.rating}
-              </span>
-              <span className={`text-sm font-medium px-3 py-1 rounded-full ${ratingInfo.bg} ${ratingInfo.border} ${ratingInfo.color}`}>
-                {ratingInfo.label}
-              </span>
-              {isCelebrity && (
-                <span className="flex items-center gap-1 text-sm text-komaru-accent bg-komaru-accent/10 px-3 py-1 rounded-full border border-komaru-accent/20">
-                  <Crown className="w-4 h-4" />
-                  Знаменитость
-                </span>
-              )}
-            </div>
-            <p className="text-komaru-textMuted mt-2 md:mt-1 max-w-2xl">{selectedBot.blurb}</p>
-          </div>
-
-          {/* Quote Bubble & Country */}
-          <div className="flex flex-col items-end md:items-end gap-3 flex-shrink-0 w-full md:w-auto">
-            {/* Live Quote Bubble */}
-            {quote && (
-              <div className="relative bg-komaru-accent/10 border border-komaru-accent/30 rounded-xl p-4 max-w-md md:max-w-lg shadow-lg">
-                <div className="absolute -top-2 left-4 w-4 h-4 bg-komaru-accent/10 border-l border-t border-komaru-accent/30 rotate-45" />
-                <p className="text-komaru-text italic text-base md:text-lg leading-relaxed">"{quote}"</p>
-                <div className="absolute bottom-2 right-2 flex items-center gap-1 text-xs text-komaru-accent/70">
-                  <Zap className="w-3 h-3 animate-pulse" />
-                  <span>LIVE</span>
-                </div>
-              </div>
-            )}
-
-            {/* Country Flag */}
-            <div className="flex items-center gap-2 text-komaru-textMuted">
-              <Flag className="w-5 h-5" />
-              <span className="text-2xl">{countryFlag}</span>
-              <span className="text-sm hidden sm:block">Страна</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }, [selectedBot, quote, getRatingInfo])
-
-  // Celebrity Hero Bar
-  const CelebrityHeroBar = useMemo(() => (
-    <div className="card overflow-hidden">
-      <div className="p-4 border-b border-komaru-border">
-        <h3 className="text-lg font-semibold text-komaru-text flex items-center gap-2">
-          <Star className="w-5 h-5 text-komaru-accent" />
-          Знаменитости и Гроссмейстеры
-        </h3>
-      </div>
-      <div className="overflow-x-auto pb-4">
-        <div className="flex gap-4 min-w-max px-4">
-          {CELEBRITY_BOTS.map(bot => {
-            const ratingInfo = getRatingInfo(bot.rating)
-            const randomQuote = bot.quotes?.start || 'Приготовься к битве!'
-            return (
-              <button
-                key={bot.id}
-                onClick={() => handleSelectBot(bot)}
-                className="group relative flex-shrink-0 w-48 md:w-56 flex flex-col items-center p-4 rounded-xl transition-all duration-300 hover:scale-105 bg-komaru-bg border-2 border-komaru-border hover:border-komaru-accent/50"
-              >
-                <div className="relative w-20 h-20 md:w-24 md:h-24 rounded-xl bg-gradient-to-br from-komaru-accent/20 to-komaru-accentDark/20 border-2 border-komaru-accent/30 overflow-hidden mb-3 flex items-center justify-center">
-                  <BotAvatar avatar={bot.avatar} size={80} isCelebrity={true} />
-                  <div className="absolute bottom-1 left-1 bg-komaru-accent text-white text-xs font-bold px-1.5 py-0.5 rounded">
-                    {bot.title}
-                  </div>
-                </div>
-                <h4 className="font-bold text-komaru-text text-center truncate w-full group-hover:text-komaru-accent transition-colors">{bot.name}</h4>
-                <span className={`text-lg font-bold ${ratingInfo.color}`}>{bot.rating}</span>
-                <p className="text-xs text-komaru-textMuted text-center mt-1 line-clamp-2">{bot.style}</p>
-                {/* Mini quote bubble on hover */}
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
-                  <div className="bg-komaru-accent/95 text-white text-xs p-2 rounded-lg shadow-lg whitespace-normal">
-                    "{randomQuote}"
-                  </div>
-                </div>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-    </div>
-  ), [getRatingInfo, handleSelectBot, socket])
-
-  // Accordion Category Section
-  const CategoryAccordion = ({ category }) => {
-    const isExpanded = expandedCategories.includes(category.id)
-    const ratingInfo = useMemo(() => getRatingInfo(category.bots[0]?.rating || category.minElo), [category, getRatingInfo])
-
-    return (
-      <div className="card overflow-hidden">
-        <button
-          onClick={() => toggleCategory(category.id)}
-          className="w-full px-4 py-4 flex items-center justify-between gap-4 bg-komaru-bg/50 hover:bg-komaru-accent/5 transition-colors"
-        >
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">{category.emoji}</span>
-            <div>
-              <h4 className="font-semibold text-komaru-text">{category.title}</h4>
-              <p className="text-sm text-komaru-textMuted">{category.bots.length} ботов</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className={`text-sm font-medium px-2 py-1 rounded-full ${ratingInfo.bg} ${ratingInfo.border} ${ratingInfo.color}`}>
-              {ratingInfo.label}
-            </span>
-            {isExpanded ? (
-              <ChevronUp className="w-5 h-5 text-komaru-accent transition-transform" />
-            ) : (
-              <ChevronDown className="w-5 h-5 text-komaru-textMuted transition-transform" />
-            )}
-          </div>
-        </button>
-
-        {isExpanded && (
-          <div className="p-4 border-t border-komaru-border bg-komaru-bg/30 animate-in slide-in-from-top-2 duration-200">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {category.bots.map(bot => {
-                const botRatingInfo = getRatingInfo(bot.rating)
-                const initials = getInitials(bot.name)
-                return (
-                  <button
-                    key={bot.id}
-                    onClick={() => handleSelectBot(bot)}
-                    className="group relative p-3 rounded-xl border-2 transition-all duration-300 hover:scale-[1.02] border-komaru-border bg-komaru-bg hover:border-komaru-accent/50"
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="relative w-12 h-12 rounded-xl bg-gradient-to-br from-komaru-accent/20 to-komaru-accentDark/20 border border-komaru-accent/30 flex-shrink-0 overflow-hidden">
-                        <BotAvatar avatar={bot.avatar} size={48} isCelebrity={bot.isCelebrity} />
-                        {bot.isStockfish && (
-                          <div className="absolute bottom-0 right-0 bg-komaru-accent text-white text-xs font-bold px-1.5 py-0.5 rounded-tl">
-                            L{bot.level}
-                          </div>
-                        )}
-                        {bot.isCelebrity && bot.title && (
-                          <div className="absolute top-0 right-0 bg-komaru-accent text-white text-xs font-bold px-1.5 py-0.5 rounded-bl">
-                            {bot.title}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="font-medium text-komaru-text group-hover:text-komaru-accent transition-colors truncate">
-                            {bot.name}
-                          </h4>
-                          <span className={`text-base font-bold ${botRatingInfo.color}`}>{bot.rating}</span>
-                        </div>
-                        <p className="text-xs text-komaru-textMuted mt-1 line-clamp-1">{bot.style || bot.blurb}</p>
-                      </div>
-                    </div>
-                    <div className="absolute inset-0 border-2 border-komaru-accent/30 opacity-0 group-hover:opacity-100 transition-opacity rounded-xl pointer-events-none" />
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    )
-  }
+  // Grandmaster bots (the 5 main GMs with crowns)
+  const GRANDMASTER_BOTS = useMemo(() => CELEBRITY_BOTS.filter(b => b.rating >= 2700), [])
 
   // Time Control Grid - Lichess style
   const TimeControlGrid = () => {
@@ -804,29 +615,358 @@ export default function BotsView({ socket, user, onNavigate }) {
     </div>
   )
 
-  // Bottom Launch Panel - Compact sticky right panel
-  const LaunchPanel = () => (
-    <div className="card p-4 md:p-6 bg-gradient-to-r from-komaru-bg to-komaru-sbg border-2 border-komaru-accent/50 sticky top-24 md:sticky md:top-24 z-10 animate-in slide-in-from-bottom-4 duration-300 md:slide-in-from-right-4 max-h-[calc(100vh-8rem)] overflow-y-auto">
-      <div className="flex flex-col gap-4">
-        <TimeControlGrid />
-        <ColorSelector />
-        <div className="flex flex-col gap-3">
-          {selectedBot?.isStockfish && <StockfishLevelSelector />}
-          <button
-            onClick={() => handleChallengeBot(selectedBot)}
-            disabled={!selectedBot || !!gameState}
-            className="w-full py-4 md:py-5 bg-komaru-accent hover:bg-komaru-accentDark text-white font-bold text-lg md:text-xl rounded-xl transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-komaru-accent/30 flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
-          >
-            <Bot className="w-6 h-6" />
-            <span>ИГРАТЬ</span>
-            <Zap className="w-6 h-6" />
-          </button>
+  // Grandmaster Badge Component - styled avatar with initials and crown
+  const GrandmasterBadge = ({ bot, isSelected, onClick }) => {
+    const badge = GM_BADGES[bot.id] || { initials: getInitials(bot.name), gradient: 'from-gray-600 to-gray-700', crown: false, title: '' }
+    const ratingInfo = getRatingInfo(bot.rating)
+
+    return (
+      <button
+        onClick={onClick}
+        className={`relative group flex flex-col items-center p-3 rounded-2xl transition-all duration-300 ${
+          isSelected
+            ? 'bg-komaru-accent/10 border-2 border-komaru-accent shadow-lg shadow-komaru-accent/25 scale-105'
+            : 'bg-komaru-bg border-2 border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5 hover:scale-[1.02]'
+        }`}
+        disabled={gameState}
+      >
+        {/* Gradient Avatar with Initials */}
+        <div className="relative w-20 h-20 md:w-24 md:h-24 rounded-2xl overflow-hidden mb-3 flex items-center justify-center bg-gradient-to-br" style={{ background: `linear-gradient(135deg, ${badge.gradient.replace('from-', '').replace('to-', '')})` }}>
+          <span className="text-2xl md:text-3xl font-bold text-white drop-shadow-lg">{badge.initials}</span>
+          {badge.crown && (
+            <div className="absolute bottom-1 right-1">
+              <Crown className="w-6 h-6 text-yellow-300 drop-shadow-lg" />
+            </div>
+          )}
+        </div>
+
+        {/* Title badge */}
+        {badge.title && (
+          <div className="absolute top-2 left-2 bg-komaru-accent text-white text-xs font-bold px-1.5 py-0.5 rounded">
+            {badge.title}
+          </div>
+        )}
+
+        {/* Bot Name */}
+        <h4 className="font-bold text-komaru-text text-center truncate w-full group-hover:text-komaru-accent transition-colors mb-1">
+          {bot.name}
+        </h4>
+
+        {/* Rating */}
+        <span className={`text-lg font-bold ${ratingInfo.color}`}>{bot.rating}</span>
+
+        {/* Style */}
+        <p className="text-xs text-komaru-textMuted text-center mt-1 line-clamp-1">{bot.style}</p>
+
+        {/* Selection indicator */}
+        <div className="absolute inset-0 border-2 border-komaru-accent/30 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl pointer-events-none" />
+        {isSelected && (
+          <div className="absolute -top-1 -right-1 w-5 h-5 bg-komaru-accent text-white rounded-full flex items-center justify-center text-xs font-bold">
+            ✓
+          </div>
+        )}
+
+        {/* Mini quote bubble on hover */}
+        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none z-10">
+          <div className="bg-komaru-accent/95 text-white text-xs p-2 rounded-lg shadow-lg whitespace-normal">
+            "{bot.quotes?.start || 'Приготовься к битве!'}"
+          </div>
+          <div className="w-2 h-2 bg-komaru-accent/95 rotate-45 mt-[-1px]" />
+        </div>
+      </button>
+    )
+  }
+
+  // Bot Card Component for regular bots (non-GM)
+  const BotCard = ({ bot, isSelected, onClick }) => {
+    const ratingInfo = getRatingInfo(bot.rating)
+    const initials = getInitials(bot.name)
+    const isStockfish = bot.isStockfish
+    const isCelebrity = bot.isCelebrity && !GRANDMASTER_BOTS.some(gm => gm.id === bot.id)
+
+    return (
+      <button
+        onClick={onClick}
+        className={`relative group p-3 rounded-xl transition-all duration-300 ${
+          isSelected
+            ? 'bg-komaru-accent/10 border-2 border-komaru-accent shadow-lg shadow-komaru-accent/25'
+            : 'bg-komaru-bg border-2 border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5 hover:scale-[1.02]'
+        }`}
+        disabled={gameState}
+      >
+        <div className="flex items-start gap-3">
+          <div className="relative w-12 h-12 rounded-xl bg-gradient-to-br from-komaru-accent/20 to-komaru-accentDark/20 border border-komaru-accent/30 flex-shrink-0 overflow-hidden flex items-center justify-center">
+            <BotAvatar avatar={bot.avatar} size={48} isCelebrity={isCelebrity || isStockfish} />
+            {isStockfish && (
+              <div className="absolute bottom-0 right-0 bg-komaru-accent text-white text-xs font-bold px-1.5 py-0.5 rounded-tl">
+                L{bot.level}
+              </div>
+            )}
+            {isCelebrity && bot.title && (
+              <div className="absolute top-0 right-0 bg-komaru-accent text-white text-xs font-bold px-1.5 py-0.5 rounded-bl">
+                {bot.title}
+              </div>
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="font-medium text-komaru-text group-hover:text-komaru-accent transition-colors truncate">
+                {bot.name}
+              </h4>
+              <span className={`text-base font-bold ${ratingInfo.color}`}>{bot.rating}</span>
+            </div>
+            <p className="text-xs text-komaru-textMuted mt-1 line-clamp-1">{bot.style || bot.blurb}</p>
+          </div>
+        </div>
+        <div className="absolute inset-0 border-2 border-komaru-accent/30 opacity-0 group-hover:opacity-100 transition-opacity rounded-xl pointer-events-none" />
+        {isSelected && (
+          <div className="absolute -top-1 -right-1 w-5 h-5 bg-komaru-accent text-white rounded-full flex items-center justify-center text-xs font-bold">
+            ✓
+          </div>
+        )}
+      </button>
+    )
+  }
+
+  // Accordion Category Section
+  const CategoryAccordion = ({ category }) => {
+    const isExpanded = expandedCategories.includes(category.id)
+    const ratingInfo = useMemo(() => getRatingInfo(category.bots[0]?.rating || category.minElo), [category, getRatingInfo])
+
+    return (
+      <div className="card overflow-hidden">
+        <button
+          onClick={() => toggleCategory(category.id)}
+          className="w-full px-4 py-4 flex items-center justify-between gap-4 bg-komaru-bg/50 hover:bg-komaru-accent/5 transition-colors"
+        >
+          <div className="flex items-center gap-3">
+            <span className="text-2xl">{category.emoji}</span>
+            <div>
+              <h4 className="font-semibold text-komaru-text">{category.title}</h4>
+              <p className="text-sm text-komaru-textMuted">{category.bots.length} ботов</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className={`text-sm font-medium px-2 py-1 rounded-full ${ratingInfo.bg} ${ratingInfo.border} ${ratingInfo.color}`}>
+              {ratingInfo.label}
+            </span>
+            {isExpanded ? (
+              <ChevronUp className="w-5 h-5 text-komaru-accent transition-transform" />
+            ) : (
+              <ChevronDown className="w-5 h-5 text-komaru-textMuted transition-transform" />
+            )}
+          </div>
+        </button>
+
+        {isExpanded && (
+          <div className="p-4 border-t border-komaru-border bg-komaru-bg/30 animate-in slide-in-from-top-2 duration-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+              {category.bots.map(bot => (
+                <BotCard
+                  key={bot.id}
+                  bot={bot}
+                  isSelected={selectedBot?.id === bot.id}
+                  onClick={() => handleSelectBot(bot)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // Right Sidebar - Sticky Panel with Selected Bot Details & Launch Controls
+  const RightSidebar = useMemo(() => {
+    if (!selectedBot) return null
+
+    const ratingInfo = getRatingInfo(selectedBot.rating)
+    const isCelebrity = selectedBot.isCelebrity || selectedBot.isStockfish
+    const isGrandmaster = GRANDMASTER_BOTS.some(gm => gm.id === selectedBot.id)
+
+    return (
+      <div className="lg:col-span-4">
+        <div className="sticky top-20 md:sticky md:top-20 z-10 animate-in slide-in-from-right-4 duration-300 space-y-4 max-h-[calc(100vh-8rem)] overflow-y-auto">
+          {/* Selected Bot Profile Card */}
+          <div className="card relative overflow-hidden border-2 border-komaru-accent/50 bg-gradient-to-r from-komaru-bg to-komaru-sbg">
+            {/* Blue accent bar on left */}
+            <div className="absolute left-0 top-0 bottom-0 w-1 bg-komaru-accent" />
+
+            <div className="p-4 md:p-6 flex flex-col items-center text-center gap-4">
+              {/* Large Avatar in Blue Frame */}
+              <div className="relative flex-shrink-0 w-full">
+                <div className="w-28 h-28 md:w-32 md:h-32 mx-auto rounded-2xl border-4 border-komaru-accent bg-gradient-to-br from-komaru-accent/10 to-komaru-accentDark/10 overflow-hidden flex items-center justify-center">
+                  {isGrandmaster && GM_BADGES[selectedBot.id] ? (
+                    <>
+                      <div className="absolute inset-0 bg-gradient-to-br" style={{ background: `linear-gradient(135deg, ${GM_BADGES[selectedBot.id].gradient.replace('from-', '').replace('to-', '')})` }} />
+                      <span className="relative text-4xl md:text-5xl font-bold text-white drop-shadow-lg z-10">{GM_BADGES[selectedBot.id].initials}</span>
+                      <div className="absolute bottom-1 right-1 z-10">
+                        <Crown className="w-8 h-8 text-yellow-300 drop-shadow-lg" />
+                      </div>
+                    </>
+                  ) : (
+                    <BotAvatar avatar={selectedBot.avatar} size={112} isCelebrity={isCelebrity} />
+                  )}
+                  {isCelebrity && selectedBot.title && (
+                    <div className="absolute bottom-1 right-1 bg-komaru-accent text-white text-xs font-bold px-1.5 py-0.5 rounded">
+                      {selectedBot.title}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Bot Info */}
+              <div className="flex-1 min-w-0 w-full">
+                <div className="flex flex-col items-center gap-2">
+                  <h2 className="text-2xl md:text-3xl font-bold text-komaru-text truncate w-full text-center">{selectedBot.name}</h2>
+                  <span className={`text-xl md:text-2xl font-bold ${ratingInfo.color} bg-gradient-to-r ${ratingInfo.color.replace('text-', 'from-').replace('400', '500')} to-transparent bg-clip-text`}>
+                    {selectedBot.rating}
+                  </span>
+                  <span className={`text-sm font-medium px-3 py-1 rounded-full ${ratingInfo.bg} ${ratingInfo.border} ${ratingInfo.color}`}>
+                    {ratingInfo.label}
+                  </span>
+                  {isCelebrity && (
+                    <span className="flex items-center gap-1 text-sm text-komaru-accent bg-komaru-accent/10 px-3 py-1 rounded-full border border-komaru-accent/20">
+                      <Crown className="w-4 h-4" />
+                      {isGrandmaster ? 'Гроссмейстер' : 'Знаменитость'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-komaru-textMuted mt-2 md:mt-1 max-w-2xl text-center">{selectedBot.blurb}</p>
+              </div>
+
+              {/* Live Quote Bubble */}
+              {quote && (
+                <div className="relative bg-komaru-accent/10 border border-komaru-accent/30 rounded-xl p-4 max-w-md md:max-w-lg shadow-lg w-full">
+                  <div className="absolute -top-2 left-4 w-4 h-4 bg-komaru-accent/10 border-l border-t border-komaru-accent/30 rotate-45" />
+                  <p className="text-komaru-text italic text-base md:text-lg leading-relaxed text-center">"{quote}"</p>
+                  <div className="absolute bottom-2 right-2 flex items-center gap-1 text-xs text-komaru-accent/70">
+                    <Zap className="w-3 h-3 animate-pulse" />
+                    <span>LIVE</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Launch Controls Panel */}
+          <div className="card p-4 md:p-6 bg-gradient-to-r from-komaru-bg to-komaru-sbg border-2 border-komaru-accent/50 space-y-4">
+            <TimeControlGrid />
+            <ColorSelector />
+            <div className="flex flex-col gap-3">
+              {selectedBot?.isStockfish && <StockfishLevelSelector />}
+              <button
+                onClick={() => handleChallengeBot(selectedBot)}
+                disabled={!selectedBot || !!gameState}
+                className="w-full py-4 md:py-5 bg-komaru-accent hover:bg-komaru-accentDark text-white font-bold text-lg md:text-xl rounded-xl transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-komaru-accent/30 flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+              >
+                <Play className="w-6 h-6" />
+                <span>ИГРАТЬ</span>
+                <Zap className="w-6 h-6" />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
-  )
+    )
+  }, [selectedBot, quote, getRatingInfo, handleChallengeBot, selectedTimeControl, selectedColor, selectedStockfishLevel, gameState, handleSelectBot])
 
-  // Active Game View
+  // Main Bot Selection View (Left Column)
+  const BotSelectionView = useMemo(() => {
+    if (gameState || gameOver) return null
+
+    return (
+      <div className="lg:col-span-8 space-y-6 animate-in fade-in duration-300">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold text-komaru-text flex items-center gap-3">
+              <Bot className="w-7 h-7 text-komaru-accent" />
+              Игра против ботов
+            </h1>
+            <p className="text-komaru-textMuted mt-1">Выбери соперника: 13 уникальных личностей + 10 уровней Stockfish</p>
+          </div>
+          <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-komaru-bg border border-komaru-border rounded-lg">
+            <Shield className="w-4 h-4 text-komaru-accent" />
+            <span className="text-sm font-medium text-komaru-text">Нерейтинговые • Без изменений Эло</span>
+          </div>
+        </div>
+
+        {/* Grandmaster Showcase Section */}
+        <div className="card overflow-hidden">
+          <div className="p-4 border-b border-komaru-border">
+            <h3 className="text-lg font-semibold text-komaru-text flex items-center gap-2">
+              <Crown className="w-5 h-5 text-yellow-400" />
+              Гроссмейстеры и Легенды
+            </h3>
+            <p className="text-sm text-komaru-textMuted mt-1">Мировые чемпионы и элитные гроссмейстеры с уникальными стилями</p>
+          </div>
+          <div className="p-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              {GRANDMASTER_BOTS.map(bot => (
+                <GrandmasterBadge
+                  key={bot.id}
+                  bot={bot}
+                  isSelected={selectedBot?.id === bot.id}
+                  onClick={() => handleSelectBot(bot)}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Other Celebrities Section */}
+        {(CELEBRITY_BOTS.length > GRANDMASTER_BOTS.length) && (
+          <div className="card overflow-hidden">
+            <div className="p-4 border-b border-komaru-border">
+              <h3 className="text-lg font-semibold text-komaru-text flex items-center gap-2">
+                <Star className="w-5 h-5 text-komaru-accent" />
+                Знаменитости и Стримеры
+              </h3>
+              <p className="text-sm text-komaru-textMuted mt-1">Популярные шахматисты и контент-креаторы</p>
+            </div>
+            <div className="p-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {CELEBRITY_BOTS.filter(bot => !GRANDMASTER_BOTS.some(gm => gm.id === bot.id)).map(bot => (
+                  <BotCard
+                    key={bot.id}
+                    bot={bot}
+                    isSelected={selectedBot?.id === bot.id}
+                    onClick={() => handleSelectBot(bot)}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Accordion Categories */}
+        <div className="space-y-3">
+          {CATEGORIES.map(category => (
+            <CategoryAccordion key={category.id} category={category} />
+          ))}
+        </div>
+
+        {/* Empty State */}
+        {!selectedBot && !gameState && !gameOver && (
+          <div className="card flex flex-col items-center justify-center py-16">
+            <div className="w-20 h-20 rounded-full bg-komaru-bg border border-komaru-border flex items-center justify-center mb-6">
+              <Bot className="w-10 h-10 text-komaru-accent" />
+            </div>
+            <h3 className="text-xl font-bold text-komaru-text mb-2">Выбери бота для игры</h3>
+            <p className="text-komaru-textMuted text-center max-w-md mb-6">
+              Каждый бот имеет уникальный стиль и личность. Нажми на любого, чтобы увидеть его профиль и начать игру!
+            </p>
+            <p className="text-xs text-komaru-textDim text-center">
+              {socket ? 'Подключено к серверу' : 'Подключение...'}
+            </p>
+          </div>
+        )}
+      </div>
+    )
+  }, [gameState, gameOver, selectedBot, socket, handleSelectBot, CATEGORIES, GRANDMASTER_BOTS, CELEBRITY_BOTS])
+
+  // Active Game View (Full Width during game)
   const ActiveGameView = useMemo(() => {
     if (!gameState && !gameOver) return null
     if (!selectedBot) return null
@@ -834,7 +974,7 @@ export default function BotsView({ socket, user, onNavigate }) {
     const ratingInfo = getRatingInfo(selectedBot.rating)
 
     return (
-      <div className="flex flex-col gap-6 animate-in fade-in duration-300">
+      <div className="lg:col-span-12 flex flex-col gap-6 animate-in fade-in duration-300">
         {/* Bot Info Bar */}
         <div className="card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-l-4 border-komaru-accent">
           <div className="flex items-center gap-4">
@@ -964,71 +1104,18 @@ export default function BotsView({ socket, user, onNavigate }) {
         </div>
 
         {/* Launch Panel at bottom during game */}
-        <LaunchPanel />
+        <RightSidebar />
       </div>
     )
-  }, [gameState, gameOver, selectedBot, selectedTimeControl, whiteTime, blackTime, clockRunning, myColor, thinking, botMove, result, getRatingInfo, handleSwitchColor, handleResign, handleNewGame, handleBoardMove, handleTimeChange, handleChallengeBot, localBotEngine])
-
-  // Main View - Bot Selection
-  const BotSelectionView = useMemo(() => {
-    if (gameState || gameOver) return null
-
-    return (
-      <div className="flex flex-col gap-6 animate-in fade-in duration-300">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-komaru-text flex items-center gap-3">
-              <Bot className="w-7 h-7 text-komaru-accent" />
-              Игра против ботов
-            </h1>
-            <p className="text-komaru-textMuted mt-1">Выбери соперника: 12 уникальных личностей + 8 уровней Stockfish + знаменитости</p>
-          </div>
-          <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-komaru-bg border border-komaru-border rounded-lg">
-            <Shield className="w-4 h-4 text-komaru-accent" />
-            <span className="text-sm font-medium text-komaru-text">Нерейтинговые • Без изменений Эло</span>
-          </div>
-        </div>
-
-        {/* Selected Bot Card (Top) */}
-        {SelectedBotCard}
-
-        {/* Celebrity Hero Bar */}
-        {!selectedBot && CelebrityHeroBar}
-
-        {/* Accordion Categories */}
-        <div className="flex flex-col gap-3">
-          {CATEGORIES.map(category => (
-            <CategoryAccordion key={category.id} category={category} />
-          ))}
-        </div>
-
-        {/* Empty State */}
-        {!selectedBot && !gameState && !gameOver && (
-          <div className="card flex flex-col items-center justify-center py-16">
-            <div className="w-20 h-20 rounded-full bg-komaru-bg border border-komaru-border flex items-center justify-center mb-6">
-              <Bot className="w-10 h-10 text-komaru-accent" />
-            </div>
-            <h3 className="text-xl font-bold text-komaru-text mb-2">Выбери бота для игры</h3>
-            <p className="text-komaru-textMuted text-center max-w-md mb-6">
-              Каждый бот имеет уникальный стиль и личность. Нажми на любого, чтобы увидеть его профиль и начать игру!
-            </p>
-            <p className="text-xs text-komaru-textDim text-center">
-              {socket ? 'Подключено к серверу' : 'Подключение...'}
-            </p>
-          </div>
-        )}
-
-        {/* Launch Panel at bottom */}
-        {selectedBot && <LaunchPanel />}
-      </div>
-    )
-  }, [gameState, gameOver, selectedBot, socket, SelectedBotCard, CelebrityHeroBar, LaunchPanel])
+  }, [gameState, gameOver, selectedBot, selectedTimeControl, whiteTime, blackTime, clockRunning, myColor, thinking, botMove, result, getRatingInfo, handleSwitchColor, handleResign, handleNewGame, handleBoardMove, handleTimeChange, handleChallengeBot, localBotEngine, RightSidebar])
 
   return (
     <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6">
-      {BotSelectionView}
-      {ActiveGameView}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {BotSelectionView}
+        {RightSidebar}
+        {ActiveGameView}
+      </div>
 
       {/* Notifications */}
       {notifications.length > 0 && (

@@ -1,10 +1,11 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { Chess } from 'chess.js'
 import { RotateCw, Undo2, RotateCcw, Volume2, VolumeX, Crown, Download } from 'lucide-react'
-import { GameClock, TIME_CONTROLS } from './GameClock'
+import { PlayerTimer } from './PlayerTimer'
+import { TIME_CONTROLS } from './GameClock'
 import {
   SQUARE_SIZE, BOARD_SIZE, COLORS, PIECE_SVG, getPieceKey,
-  squareToCoords, coordsToSquare, formatTime, TIME_CONTROLS as TC
+  squareToCoords, coordsToSquare
 } from '../utils/chess'
 import { useAudio } from '../hooks/useAudio'
 
@@ -34,6 +35,7 @@ function ChessBoard({
   lastMove = null,
   check = false,
   highlightSquares = [],
+  showTimerSidebar = true,
   // Premove callbacks
   onPremove = null,
   isOpponentTurn = false,
@@ -420,14 +422,23 @@ function ChessBoard({
         ))}
       </div>
 
-      {/* Board with Clocks */}
+      {/* Board with Player Timers on Left Sidebar */}
       <div className="flex items-start gap-6 w-full justify-center flex-wrap">
-        <div className="w-40 flex flex-col items-center">
-          <div className="text-center mb-2">
-            <div className="text-xs text-komaru-textMuted uppercase tracking-wide">Black</div>
-            <div className="text-lg font-bold text-komaru-text">Player</div>
-            <div className="text-xs text-komaru-textDim">Rating: 1500</div>
-          </div>
+        {/* Left Sidebar - Player Timers */}
+        <div className="w-48 flex flex-col items-center">
+          <PlayerTimer
+            whiteTime={whiteTime}
+            blackTime={blackTime}
+            activeColor={game.turn()}
+            isRunning={clockRunning && !gameOver}
+            onTimeUp={handleClockTick}
+            increment={currentTimeControl.increment}
+            initialTime={currentTimeControl.initial}
+            whiteName="White"
+            blackName="Black"
+            vertical={true}
+            compact={false}
+          />
         </div>
 
         <div className="relative">
@@ -692,26 +703,7 @@ function ChessBoard({
             </svg>
           </div>
         </div>
-
-        <div className="w-40 flex flex-col items-center">
-          <div className="text-center mb-2">
-            <div className="text-xs text-komaru-textMuted uppercase tracking-wide">White</div>
-            <div className="text-lg font-bold text-komaru-text">Player</div>
-            <div className="text-xs text-komaru-textDim">Rating: 1500</div>
-          </div>
-        </div>
       </div>
-
-      {/* Game Clock */}
-      <GameClock
-        whiteTime={whiteTime}
-        blackTime={blackTime}
-        activeColor={game.turn()}
-        isRunning={clockRunning && !gameOver}
-        onTimeUp={handleClockTick}
-        increment={currentTimeControl.increment}
-        initialTime={currentTimeControl.initial}
-      />
 
       {/* Evaluation Bar (Analysis Mode) */}
       {analysisMode && evaluation !== null && (

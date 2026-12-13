@@ -99,12 +99,16 @@ function Header({
           >
             <Menu className="w-6 h-6" />
           </button>
-          <h1 className="text-xl md:text-2xl font-bold text-[var(--komaru-text)] flex items-center gap-2 whitespace-nowrap">
-            <Crown className="w-7 h-7 text-[var(--komaru-accent)]" />
-            <span className="bg-gradient-to-r from-[var(--komaru-text)] to-[var(--komaru-accent)] bg-clip-text text-transparent">
+          <button
+            onClick={() => onNavigate && onNavigate('home')}
+            className="flex items-center gap-2 hover:opacity-95 transition-opacity text-left group cursor-pointer focus:outline-none"
+            aria-label="KomaruChess Home"
+          >
+            <Crown className="w-7 h-7 text-[var(--komaru-accent)] group-hover:scale-105 transition-transform" />
+            <span className="text-xl md:text-2xl font-bold bg-gradient-to-r from-[var(--komaru-text)] to-[var(--komaru-accent)] bg-clip-text text-transparent">
               KomaruChess
             </span>
-          </h1>
+          </button>
 
           <div className="relative hidden md:block flex-1 max-w-md" ref={searchRef}>
             <form onSubmit={handleSearch} className="relative">
