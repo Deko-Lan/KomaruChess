@@ -1,7 +1,7 @@
 // Translation dictionaries for 16 languages: ru, en, vi, ky, kk, uz, de, fr, es, pt, tr, ko, ja, zh, ar, hi
 // Unknown / unsupported codes always fall back to English (en) so no button stays empty.
 
-export const DEFAULT_LANGUAGE = 'en'
+export const DEFAULT_LANGUAGE = 'ru'
 
 export const LANGUAGES = [
   { code: 'ru', label: 'Русский', short: 'RU', flag: '🇷🇺' },

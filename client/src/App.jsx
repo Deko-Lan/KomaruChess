@@ -31,10 +31,7 @@ function ViewContent({ currentView, socket, user, onNavigate }) {
     case 'friends':
       return (
         <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6">
-          <div className="card flex flex-col items-center justify-center py-16">
-            <h2 className="text-2xl font-bold text-komaru-text mb-2">Друзья</h2>
-            <p className="text-komaru-textMuted">Скоро...</p>
-          </div>
+          <FriendsView user={user} onNavigate={navigateTo} />
         </div>
       )
     case 'leaderboard':

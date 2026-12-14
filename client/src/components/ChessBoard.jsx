@@ -68,6 +68,28 @@ function ChessBoard({
     setEnabled: setAudioEnabled
   } = useAudio()
 
+  // Calculate material balance from current board state
+  const materialBalance = useMemo(() => {
+    const board = game.board()
+    let whiteMaterial = 0
+    let blackMaterial = 0
+
+    for (let rank = 0; rank < 8; rank++) {
+      for (let file = 0; file < 8; file++) {
+        const piece = board[rank][file]
+        if (piece) {
+          const value = PIECE_VALUES[piece.type] || 0
+          if (piece.color === 'w') {
+            whiteMaterial += value
+          } else {
+            blackMaterial += value
+          }
+        }
+      }
+    }
+    return whiteMaterial - blackMaterial
+  }, [game])
+
   useEffect(() => {
     setAudioEnabled(enableSounds)
   }, [enableSounds, setAudioEnabled])

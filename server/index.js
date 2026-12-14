@@ -698,8 +698,8 @@ io.on('connection', (socket) => {
       data.games.push(game)
       saveData(data)
 
-      io.to(player1.socketId).emit('matchFound', { game, color: 'white', opponent: { id: player2.userId, username: player2.username } })
-      io.to(player2.socketId).emit('matchFound', { game, color: 'black', opponent: { id: player1.userId, username: player1.username } })
+      io.to(player1.socketId).emit('matchFound', { game, color: 'white', opponent: { id: player2.userId, username: player2.username, anonymityEnabled: player2.anonymityEnabled } })
+      io.to(player2.socketId).emit('matchFound', { game, color: 'black', opponent: { id: player1.userId, username: player1.username, anonymityEnabled: player1.anonymityEnabled } })
     } else {
       socket.emit('searching', { timeControl })
     }
@@ -789,8 +789,8 @@ io.on('connection', (socket) => {
     data.games.push(newGame)
     saveData(data)
 
-    io.to(oldGame.white).emit('matchFound', { game: newGame, color: 'black', opponent: { id: oldGame.black, username: data.users.find(u => u.id === oldGame.black)?.username } })
-    io.to(oldGame.black).emit('matchFound', { game: newGame, color: 'white', opponent: { id: oldGame.white, username: data.users.find(u => u.id === oldGame.white)?.username } })
+    io.to(oldGame.white).emit('matchFound', { game: newGame, color: 'black', opponent: { id: oldGame.black, username: data.users.find(u => u.id === oldGame.black)?.username, anonymityEnabled: data.users.find(u => u.id === oldGame.black)?.anonymityEnabled } })
+    io.to(oldGame.black).emit('matchFound', { game: newGame, color: 'white', opponent: { id: oldGame.white, username: data.users.find(u => u.id === oldGame.white)?.username, anonymityEnabled: data.users.find(u => u.id === oldGame.white)?.anonymityEnabled } })
   })
 
   socket.on('sendMessage', ({ gameId, message }) => {
@@ -803,7 +803,9 @@ io.on('connection', (socket) => {
     }
 
     const opponentId = game.white === socket.userId ? game.black : game.white
-    io.to(opponentId).emit('chatMessage', { from: socket.username, message, timestamp: new Date().toISOString() })
+    const opponent = data.users.find(u => u.id === opponentId)
+    const isAnonymous = opponent && opponent.anonymityEnabled
+    io.to(opponentId).emit('chatMessage', { from: isAnonymous ? 'Anonymous' : socket.username, message, timestamp: new Date().toISOString() })
   })
 
   socket.on('disconnect', () => {

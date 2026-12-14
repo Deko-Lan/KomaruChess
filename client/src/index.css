@@ -50,7 +50,7 @@
   --komaru-warning-border: #F59E0B;
   --komaru-info-bg: #1E3A5F;
   --komaru-info-border: #3B82F6;
-  /* Color theme variables */
+  /* Color theme variables (can be overridden via inline styles) */
   --accent-primary: #00B4D8;
   --accent-hover: #90E0EF;
   --accent-soft: #E0F2FE;
@@ -58,7 +58,6 @@
   --board-light: #E0F2FE;
 }
 
-/* Light theme */
 [data-theme="light"] {
   --komaru-bg: #F1F5F9;
   --komaru-sbg: #FFFFFF;

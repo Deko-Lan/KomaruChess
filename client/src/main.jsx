@@ -4,6 +4,7 @@ import App from './App'
 import { AuthProvider } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import './index.css'
+import './utils/themeInit'
 
 const appRoot = document.getElementById('root')
 if (!appRoot) {

@@ -1,15 +1,12 @@
-import { useState, useRef, useEffect } from 'react'
-import { Globe, Flag, ChevronDown, Check, Sun, Moon, Trash2 } from 'lucide-react'
+import { useState, useRef, useEffect, useMemo } from 'react'
+import { Globe, Flag, ChevronDown, Check, Sun, Moon, Trash2, Search, X, Eye, EyeOff, Palette, Dropper, Shield } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
-import { t, getCountryName } from '../../locales/translations'
+import { t, getCountryName, LANGUAGES: ALL_LANGUAGES } from '../../locales/translations'
 import { getFlagEmoji } from '../../services/geoip'
+import { ColorPicker } from './ColorPicker'
 
-const LANGUAGES = [
-  { code: 'ru', label: 'Русский', short: 'RU', flag: '🇷🇺' },
-  { code: 'vi', label: 'Tiếng Việt', short: 'VI', flag: '🇻🇳' },
-  { code: 'en', label: 'English', short: 'EN', flag: '🇬🇧' },
-]
+const LANGUAGES = ALL_LANGUAGES
 
 const COUNTRY_CODES = [
   'RU', 'KZ', 'KG', 'BY', 'US', 'CN', 'IN', 'DE', 'FR', 'GB',
@@ -18,11 +15,12 @@ const COUNTRY_CODES = [
 ]
 
 function SettingsView({ user, onNavigate }) {
-  const { language, changeLanguage, geoCountry, changeCountry, resetCache } = useAuth()
+  const { language, changeLanguage, geoCountry, changeCountry, resetCache, updateUser } = useAuth()
   const { theme, toggleTheme, isDark, setTheme } = useTheme()
   const lang = language || 'ru'
   const [showCountryDropdown, setShowCountryDropdown] = useState(false)
   const [showResetConfirm, setShowResetConfirm] = useState(false)
+  const [languageSearch, setLanguageSearch] = useState('')
   const [selectedColor, setSelectedColor] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('komaru_accent_color') || '#00B4D8'
@@ -30,12 +28,27 @@ function SettingsView({ user, onNavigate }) {
     return '#00B4D8'
   })
   const countryRef = useRef(null)
+  const languageRef = useRef(null)
 
-  // Close country dropdown on outside click
+  // Filter languages based on search
+  const filteredLanguages = useMemo(() => {
+    if (!languageSearch) return LANGUAGES
+    const search = languageSearch.toLowerCase()
+    return LANGUAGES.filter(l =>
+      l.label.toLowerCase().includes(search) ||
+      l.code.toLowerCase().includes(search) ||
+      l.short.toLowerCase().includes(search)
+    )
+  }, [languageSearch])
+
+  // Combined useEffect for dropdown closing
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (countryRef.current && !countryRef.current.contains(event.target)) {
         setShowCountryDropdown(false)
+      }
+      if (languageRef.current && !languageRef.current.contains(event.target)) {
+        setLanguageSearch('')
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
@@ -50,54 +63,111 @@ function SettingsView({ user, onNavigate }) {
 
   const currentCountry = getCountry(geoCountry || user?.country || 'RU')
 
-  // Save color theme to localStorage
+  // Save color theme to localStorage and apply CSS variables immediately
   const saveColorTheme = (color) => {
     setSelectedColor(color)
     localStorage.setItem('komaru_accent_color', color)
-    // Update CSS variables via inline style or class
-    const root = document.documentElement
-    root.style.setProperty('--accent-primary', color)
-    root.style.setProperty('--accent-hover', adjustColorBrightness(color, 1.5))
-    root.style.setProperty('--accent-soft', adjustColorBrightness(color, 0.8))
-    // Board colors - derive from accent
-    const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
-    const boardDark = isDark ? adjustColorBrightness(color, 0.6) : '#0284C7'
-    const boardLight = isDark ? '#E0F2FE' : adjustColorBrightness(color, 0.95)
-    root.style.setProperty('--board-dark', boardDark)
-    root.style.setProperty('--board-light', boardLight)
+
+    // Apply color to CSS variables for immediate visual feedback
+    if (typeof window !== 'undefined') {
+      const root = document.documentElement
+      const isDark = root.getAttribute('data-theme') === 'dark'
+
+      const adjustColorBrightness = (hex, factor) => {
+        const num = parseInt(hex.replace('#', ''), 16)
+        const amt = Math.round(255 * factor)
+        const r = Math.min(255, Math.max(0, ((num >> 16) & 0xff) * amt / 255))
+        const g = Math.min(255, Math.max(0, (((num >> 8) & 0xff) * amt / 255)))
+        const b = Math.min(255, Math.max(0, ((num & 0xff) * amt / 255)))
+        return `rgb(${r}, ${g}, ${b})`
+      }
+
+      root.style.setProperty('--accent-primary', color)
+      root.style.setProperty('--accent-hover', adjustColorBrightness(color, 1.5))
+      root.style.setProperty('--accent-soft', adjustColorBrightness(color, 0.8))
+      root.style.setProperty('--board-dark', isDark ? adjustColorBrightness(color, 0.6) : '#0284C7')
+      root.style.setProperty('--board-light', isDark ? '#E0F2FE' : adjustColorBrightness(color, 0.95))
+
+      // Also update komaru- prefix variables for consistency
+      root.style.setProperty('--komaru-accent', color)
+      root.style.setProperty('--komaru-accent-hover', adjustColorBrightness(color, 1.5))
+      root.style.setProperty('--komaru-accent-light', adjustColorBrightness(color, 0.8))
+      root.style.setProperty('--komaru-accent-dark', isDark ? adjustColorBrightness(color, 0.6) : '#0284C7')
+      root.style.setProperty('--komaru-btn-primary-bg', color)
+      root.style.setProperty('--komaru-btn-primary-hover', adjustColorBrightness(color, 1.5))
+      root.style.setProperty('--komaru-btn-outline-border', color)
+      root.style.setProperty('--komaru-btn-outline-text', color)
+      root.style.setProperty('--komaru-btn-outline-hover-bg', adjustColorBrightness(color, 0.8))
+    }
   }
 
-  // Helper to adjust color brightness
-  const adjustColorBrightness = (hex, factor) => {
-    const num = parseInt(hex.replace('#', ''), 16)
-    const amt = Math.round(255 * factor)
-    const r = Math.min(255, Math.max(0, ((num >> 16) & 0xff) * amt / 255))
-    const g = Math.min(255, Math.max(0, (((num >> 8) & 0xff) * amt / 255)))
-    const b = Math.min(255, Math.max(0, ((num & 0xff) * amt / 255)))
-    return `rgb(${r}, ${g}, ${b})`
-  }
-
+  // Apply saved color on mount and when theme changes
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedColor = localStorage.getItem('komaru_accent_color')
       if (savedColor) {
         setSelectedColor(savedColor)
+        // Apply the color to CSS variables
         const root = document.documentElement
+        const isDark = root.getAttribute('data-theme') === 'dark'
+
+        const adjustColorBrightness = (hex, factor) => {
+          const num = parseInt(hex.replace('#', ''), 16)
+          const amt = Math.round(255 * factor)
+          const r = Math.min(255, Math.max(0, ((num >> 16) & 0xff) * amt / 255))
+          const g = Math.min(255, Math.max(0, (((num >> 8) & 0xff) * amt / 255)))
+          const b = Math.min(255, Math.max(0, ((num & 0xff) * amt / 255)))
+          return `rgb(${r}, ${g}, ${b})`
+        }
+
         root.style.setProperty('--accent-primary', savedColor)
         root.style.setProperty('--accent-hover', adjustColorBrightness(savedColor, 1.5))
         root.style.setProperty('--accent-soft', adjustColorBrightness(savedColor, 0.8))
-        const isDark = root.getAttribute('data-theme') === 'dark'
         root.style.setProperty('--board-dark', isDark ? adjustColorBrightness(savedColor, 0.6) : '#0284C7')
         root.style.setProperty('--board-light', isDark ? '#E0F2FE' : adjustColorBrightness(savedColor, 0.95))
+
+        root.style.setProperty('--komaru-accent', savedColor)
+        root.style.setProperty('--komaru-accent-hover', adjustColorBrightness(savedColor, 1.5))
+        root.style.setProperty('--komaru-accent-light', adjustColorBrightness(savedColor, 0.8))
+        root.style.setProperty('--komaru-accent-dark', isDark ? adjustColorBrightness(savedColor, 0.6) : '#0284C7')
+        root.style.setProperty('--komaru-btn-primary-bg', savedColor)
+        root.style.setProperty('--komaru-btn-primary-hover', adjustColorBrightness(savedColor, 1.5))
+        root.style.setProperty('--komaru-btn-outline-border', savedColor)
+        root.style.setProperty('--komaru-btn-outline-text', savedColor)
+        root.style.setProperty('--komaru-btn-outline-hover-bg', adjustColorBrightness(savedColor, 0.8))
       }
     }
-  }, [])
+  }, [theme]) // Re-apply when theme changes
 
   return (
     <div className="flex flex-col h-full w-full max-w-3xl mx-auto px-4 py-6 gap-6">
       <h1 className="text-2xl md:text-3xl font-bold text-komaru-text">
         {t('settings', lang)}
       </h1>
+
+      {/* Anonymity Settings */}
+      <div className="card p-6">
+        <h2 className="text-lg font-semibold text-komaru-text mb-1 flex items-center gap-2">
+          {user?.anonymityEnabled ? <EyeOff className="w-5 h-5 text-komaru-accent" /> : <Eye className="w-5 h-5 text-komaru-accent" />}
+          {lang === 'ru' ? 'Анонимность' : lang === 'vi' ? 'Ẩn danh' : 'Anonymity'}
+        </h2>
+        <p className="text-sm text-komaru-textMuted mb-4">
+          {lang === 'ru'
+            ? 'Скрыть ваш никнейм и флаг страны в партиях от оппонентов.'
+            : lang === 'vi'
+            ? 'Ẩn biệt danh và cờ quốc gia của bạn trong các ván cờ với đối thủ.'
+            : 'Hide your nickname and country flag from opponents in games.'}
+        </p>
+        <button
+          onClick={() => updateUser({ anonymityEnabled: !user?.anonymityEnabled })}
+          className={`btn-outline flex items-center gap-2 ${user?.anonymityEnabled ? 'border-komaru-accent text-komaru-accent' : ''}`}
+        >
+          {user?.anonymityEnabled ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+          {user?.anonymityEnabled
+            ? (lang === 'ru' ? 'Анонимность включена' : lang === 'vi' ? 'Đã bật ẩn danh' : 'Anonymity enabled')
+            : (lang === 'ru' ? 'Анонимность выключена' : lang === 'vi' ? 'Đã tắt ẩn danh' : 'Anonymity disabled')}
+        </button>
+      </div>
 
       {/* Language */}
       <div className="card p-6">
@@ -112,25 +182,54 @@ function SettingsView({ user, onNavigate }) {
             ? 'Chọn ngôn ngữ giao diện. Lựa chọn của bạn được lưu và độc lập với IP/VPN.'
             : 'Choose the interface language. Your choice is saved and independent of your IP/VPN.'}
         </p>
-        <div className="flex flex-col gap-2">
-          {LANGUAGES.map(l => (
-            <button
-              key={l.code}
-              onClick={() => changeLanguage(l.code)}
-              className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
-                lang === l.code
-                  ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
-                  : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
-              }`}
-            >
-              <span className="flex items-center gap-3">
-                <span className="text-xl">{l.flag}</span>
-                <span className="font-medium">{l.label}</span>
-                <span className="text-xs font-bold uppercase opacity-60">{l.short}</span>
-              </span>
-              {lang === l.code && <Check className="w-5 h-5 text-komaru-accent" />}
-            </button>
-          ))}
+        <div className="flex flex-col gap-2" ref={languageRef}>
+          {/* Language search */}
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-komaru-textMuted" />
+            <input
+              type="text"
+              placeholder={t('searchPlaceholder', lang) || (lang === 'ru' ? 'Поиск языка...' : lang === 'vi' ? 'Tìm kiếm ngôn ngữ...' : 'Search language...')}
+              value={languageSearch}
+              onChange={(e) => setLanguageSearch(e.target.value)}
+              className="w-full px-4 py-2 pl-10 pr-4 bg-komaru-bg border border-komaru-border rounded-xl text-komaru-text placeholder-komaru-textMuted focus:border-komaru-accent focus:outline-none transition-colors"
+            />
+            {languageSearch && (
+              <button
+                onClick={() => setLanguageSearch('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 hover:bg-komaru-border rounded-full"
+              >
+                <X className="w-4 h-4 text-komaru-textMuted" />
+              </button>
+            )}
+          </div>
+          <div className="max-h-60 overflow-y-auto scrollbar-thin">
+            {filteredLanguages.map(l => (
+              <button
+                key={l.code}
+                onClick={() => {
+                  changeLanguage(l.code)
+                  setLanguageSearch('')
+                }}
+                className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
+                  lang === l.code
+                    ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
+                    : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <span className="text-xl">{l.flag}</span>
+                  <span className="font-medium">{l.label}</span>
+                  <span className="text-xs font-bold uppercase opacity-60">{l.short}</span>
+                </span>
+                {lang === l.code && <Check className="w-5 h-5 text-komaru-accent" />}
+              </button>
+            ))}
+            {filteredLanguages.length === 0 && (
+              <div className="px-4 py-3 text-center text-komaru-textMuted">
+                {lang === 'ru' ? 'Язык не найден' : lang === 'vi' ? 'Không tìm thấy ngôn ngữ' : 'Language not found'}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -213,7 +312,7 @@ function SettingsView({ user, onNavigate }) {
         </button>
 
         {/* Color Theme Selector */}
-        <div className="card p-6">
+        <div className="mt-6 border-t border-komaru-border pt-6">
           <h2 className="text-lg font-semibold text-komaru-text mb-1 flex items-center gap-2">
             {lang === 'ru' ? 'Цветовая тема' : lang === 'vi' ? 'Màu chủ đề' : 'Color Theme'}
           </h2>
@@ -225,42 +324,13 @@ function SettingsView({ user, onNavigate }) {
               : 'Select a color theme for pieces and board. Your choice is saved in local storage.'}
           </p>
           <div className="flex flex-col gap-3">
-            {/* Preset colors grid */}
-            <div className="grid grid-cols-4 gap-2">
-              {['#00B4D8', '#10B981', '#8B5CF6', '#EC4899', '#F97316', '#EF4444', '#EAB308', '#3B82F6'].map((color, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => setSelectedColor(color)}
-                  className={`w-10 h-10 rounded-full border-2 transition-all duration-150 ${
-                    selectedColor === color
-                      ? 'border-komaru-accent shadow-lg shadow-komaru-accent/30'
-                      : 'border-transparent'
-                  }`}
-                  style={{ backgroundColor: color }}
-                />
-              ))}
-            </div>
-
-            {/* Custom color picker */}
-            <div className="flex gap-3">
-              <label className="flex items-center gap-2 text-sm text-komaru-textMuted">
-                <span>{lang === 'ru' ? 'Кастомный' : lang === 'vi' ? 'Tùy chỉnh' : 'Custom'}</span>
-                <input
-                  type="color"
-                  value={selectedColor || '#00B4D8'}
-                  onChange={(e) => setSelectedColor(e.target.value)}
-                  className="w-14 h-14 rounded-border appearance-none border border-komaru-border"
-                />
-              </label>
-
-              {/* Save button */}
-              <button
-                onClick={() => saveColorTheme(selectedColor || '#00B4D8')}
-                className="px-4 py-2 rounded-lg bg-komaru-accent text-white font-medium hover:bg-komaru-accentDark transition-colors"
-              >
-                {lang === 'ru' ? 'Сохранить' : lang === 'vi' ? 'Lưu' : 'Save'}
-              </button>
-            </div>
+            {/* Paint-style color picker */}
+            <ColorPicker
+              color={selectedColor || '#00B4D8'}
+              onChange={setSelectedColor}
+              onSave={saveColorTheme}
+              lang={lang}
+            />
           </div>
         </div>
       </div>
@@ -310,3 +380,4 @@ function SettingsView({ user, onNavigate }) {
 }
 
 export default SettingsView
+

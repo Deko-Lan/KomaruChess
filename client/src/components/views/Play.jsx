@@ -1,5 +1,5 @@
 ﻿import { useState, useCallback, useEffect } from 'react'
-import { Zap, Users, Clock, Search, X, RefreshCw, Bell, Shield, Star, UserPlus, MessageSquare } from 'lucide-react'
+import { Zap, Users, Clock, Search, X, RefreshCw, Bell, Shield, Star, UserPlus, MessageSquare, Link } from 'lucide-react'
 import ChessBoard from '../ChessBoard'
 import { TIME_CONTROLS } from '../GameClock'
 import { useAudio } from '../../hooks/useAudio'
@@ -189,6 +189,28 @@ export default function PlayView({ socket, user, onNavigate }) {
       rated: true,
     })
   }, [socket, searching, selectedTimeControl.id])
+
+  const handleCreateInviteLink = useCallback(() => {
+    if (!gameId || gameOver) return
+    // Generate a shareable invite link
+    const inviteUrl = `${window.location.origin}/#play?game=${gameId}&color=${myColor}`
+    // Copy to clipboard and show notification
+    navigator.clipboard.writeText(inviteUrl).then(() => {
+      addNotification({
+        type: 'info',
+        message: 'Link copied to clipboard!',
+        title: 'Game Invite Link',
+        autoDismiss: true,
+      })
+    }).catch(() => {
+      addNotification({
+        type: 'error',
+        message: 'Failed to copy link',
+        title: 'Game Invite Link',
+        autoDismiss: true,
+      })
+    })
+  }, [gameId, gameOver, myColor, addNotification])
 
   const handleCancelSearch = useCallback(() => {
     if (!socket || !searching) return
@@ -443,7 +465,7 @@ export default function PlayView({ socket, user, onNavigate }) {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-bold text-komaru-text">{opponent?.name || 'Opponent'}</h3>
+                  <h3 className="text-lg font-bold text-komaru-text">{opponent?.anonymityEnabled ? 'Anonymous' : (opponent?.name || 'Opponent')}</h3>
                   {opponent?.rating && (
                     <span className={`text-sm font-medium px-2 py-0.5 rounded-full ${getRatingInfo(opponent.rating).color} bg-opacity-20`}>
                       {opponent.rating}
@@ -455,6 +477,19 @@ export default function PlayView({ socket, user, onNavigate }) {
                   {opponent?.online && <span className="w-2 h-2 rounded-full bg-green-400" />}
                 </div>
               </div>
+              {gameOver && (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleCreateInviteLink}
+                    disabled={gameOver}
+                    className="btn-ghost text-sm flex items-center gap-1"
+                    title="Copy game invite link"
+                  >
+                    <Link className="w-4 h-4" />
+                    <span>Link</span>
+                  </button>
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <button

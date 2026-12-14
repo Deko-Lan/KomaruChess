@@ -24,6 +24,7 @@ export function sanitizeUser(userObj) {
   const history = Array.isArray(userObj.history) ? userObj.history : []
   const friends = Array.isArray(userObj.friends) ? userObj.friends : []
   const openedPacks = Array.isArray(userObj.openedPacks) ? userObj.openedPacks : []
+  const anonymityEnabled = !!userObj.anonymityEnabled
 
   return {
     id: userObj.id || 'user_' + Date.now(),
@@ -33,6 +34,7 @@ export function sanitizeUser(userObj) {
     country: userObj.country || 'RU',
     avatar: userObj.avatar || null,
     isGuest: !!userObj.isGuest,
+    anonymityEnabled,
     createdAt: userObj.createdAt || new Date().toISOString(),
     rating,
     stats,
@@ -346,6 +348,7 @@ export function AuthProvider({ children }) {
           username: user?.username || serverUser.username,
           createdAt: user?.createdAt || serverUser.createdAt,
           bio: user?.bio || serverUser.bio,
+          anonymityEnabled: user?.anonymityEnabled ?? serverUser.anonymityEnabled,
           // Server ALWAYS wins for crown/admin fields (security)
           isCrownAdmin: serverUser.isCrownAdmin,
           isCreator: serverUser.isCreator,

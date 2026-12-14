@@ -252,7 +252,7 @@ function Header({
                   )}
                 </div>
                 {/* Country flag at top-right */}
-                {user?.country && user.country !== 'UN' && (
+                {!(user?.anonymityEnabled) && user?.country && user.country !== 'UN' && (
                   <img
                     src={getCountryFlag(user.country)}
                     alt={user.country}
