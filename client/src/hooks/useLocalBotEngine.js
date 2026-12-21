@@ -1,32 +1,20 @@
 import { useRef, useCallback } from 'react'
-import Chess from 'chess.js'
+import { Chess } from 'chess.js'
 
-const THINKING_DELAY = 500 // ms before bot thinks
-
-// Evaluate position simple heuristic for bot move selection
-function simpleEval(piece) {
-  const values = {
-    p: 1, n: 3, b: 3, r: 5, q: 9, k: 0,
-    P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0
+// Create a Chess instance from a FEN string (or null for default start position)
+function createGame(fen) {
+  if (fen && fen !== 'start' && fen !== 'startpos') {
+    return new Chess(fen)
   }
-  return values[piece.type] || 0
+  return new Chess()
 }
 
-// Generate legal moves for a piece
-function getLegalMoves(game, color) {
-  return game.moves({ color, verbose: true }) || []
+// Generate legal moves for the side to move
+function getLegalMoves(game) {
+  return game.moves({ verbose: true }) || []
 }
 
-// Make a random legal move for the bot
-function makeRandomMove(game, bot) {
-  const moves = getLegalMoves(game, game.turn())
-  if (moves.length === 0) return null
-
-  const randomIndex = Math.floor(Math.random() * moves.length)
-  return moves[randomIndex]
-}
-
-// Evaluate bot difficulty based on level
+// Determine bot difficulty from bot data
 function getBotLevel(bot) {
   if (bot.isCelebrity) return 'expert'
   if (bot.rating >= 2500) return 'expert'
@@ -35,10 +23,10 @@ function getBotLevel(bot) {
   return 'beginner'
 }
 
-// Determine if bot should make a "clever" move vs random
+// Determine whether the bot should play a "clever" (capture/check preferring) move
+// or a random one, based on difficulty
 function shouldBotBeClever(bot) {
   const level = getBotLevel(bot)
-  // Beginners make more random moves, experts are more calculated
   const randomChance = {
     beginner: 0.7,
     novice: 0.5,
@@ -48,75 +36,111 @@ function shouldBotBeClever(bot) {
   return Math.random() > randomChance
 }
 
-export function useLocalBotEngine(initialFen) {
+export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
   const gameRef = useRef(null)
-  const thinkingRef = useRef(false)
 
-  // Initialize game from FEN
+  // Initialize game from FEN (on first render only)
   if (!gameRef.current) {
-    gameRef.current = new Chess(initialFen)
+    gameRef.current = createGame(initialFen)
   }
   const game = gameRef.current
 
-  const resetGame = useCallback((fen) => {
-    gameRef.current = new Chess(fen)
-    thinkingRef.current = false
-  }, [])
-
   // Apply a player move and return new FEN
   const applyPlayerMove = useCallback((move) => {
-    if (!game.move({ from: move.from, to: move.to, promotion: move.promotion })) {
+    if (!gameRef.current) return null
+    const g = gameRef.current
+    if (!g.move({ from: move.from, to: move.to, promotion: move.promotion })) {
       return null
     }
-    return game.fen()
-  }, [])
+    const fen = g.fen()
+    if (onMoveMade) {
+      onMoveMade({ from: move.from, to: move.to }, fen)
+    }
+    return fen
+  }, [onMoveMade])
 
   // Make bot move after a delay
   const makeBotMoveLocal = useCallback((bot) => {
-    if (thinkingRef.current) return
-    thinkingRef.current = true
+    if (!gameRef.current) return
+    const g = gameRef.current
 
     const level = getBotLevel(bot)
     const delay = level === 'beginner' ? 500 : level === 'novice' ? 300 : 150
 
     setTimeout(() => {
-      let move
+      // Check game over before choosing a move
+      if (g.isCheckmate() || g.isDraw() || g.isStalemate()) {
+        if (onGameEnd) {
+          let result = '1/2-1/2'
+          if (g.isCheckmate()) {
+            result = g.turn() === 'w' ? 'b' : 'w'
+          }
+          onGameEnd({ result })
+        }
+        return
+      }
+
+      // Choose a move for the bot (side to move is the bot's)
+      let move = null
 
       if (shouldBotBeClever(bot)) {
-        // Try to make a slightly better move
-        const legalMoves = getLegalMoves(game, game.turn())
+        const legalMoves = getLegalMoves(g)
         if (legalMoves.length > 0) {
-          // Simple: prefer moves that capture or check
+          // Prefer capturing moves, then random
           const captureMoves = legalMoves.filter(m => {
-            const captured = game.get(m.to)
-            return captured && captured.color !== game.turn()
+            const captured = g.get(m.to)
+            return captured && captured.color !== g.turn()
           })
           if (captureMoves.length > 0) {
             move = captureMoves[Math.floor(Math.random() * captureMoves.length)]
           } else {
             move = legalMoves[Math.floor(Math.random() * legalMoves.length)]
           }
-        } else {
-          move = legalMoves[Math.floor(Math.random() * legalMoves.length)]
         }
       } else {
-        move = makeRandomMove(game, bot)
+        const legalMoves = getLegalMoves(g)
+        if (legalMoves.length > 0) {
+          move = legalMoves[Math.floor(Math.random() * legalMoves.length)]
+        }
       }
 
-      if (move) {
-        game.move({ from: move.from, to: move.to, promotion: move.promotion })
-        // Notify via event - components using this hook should listen
-        // This hook just updates internal state
-        thinkingRef.current = false
-      } else {
-        thinkingRef.current = false
+      if (!move) return
+
+      g.move({ from: move.from, to: move.to, promotion: move.promotion })
+      const fen = g.fen()
+
+      // Notify with the new position after the bot's move
+      if (onMoveMade) {
+        onMoveMade({ from: move.from, to: move.to }, fen)
+      }
+
+      // Check for game end
+      if (g.isCheckmate() || g.isDraw() || g.isStalemate()) {
+        if (onGameEnd) {
+          let result = '1/2-1/2'
+          if (g.isCheckmate()) {
+            result = g.turn() === 'w' ? 'b' : 'w'
+          }
+          onGameEnd({ result })
+        }
       }
     }, delay)
-  }, [])
+  }, [onMoveMade, onGameEnd])
+
+  // Reset the game with a new FEN
+  const resetGame = useCallback((fen) => {
+    gameRef.current = createGame(fen)
+    if (onMoveMade) {
+      // Notify with the reset position
+      const fenToEmit = gameRef.current.fen()
+      onMoveMade(null, fenToEmit)
+    }
+  }, [onMoveMade])
 
   return {
-    resetGame,
+    game,
     applyPlayerMove,
-    makeBotMoveLocal
+    makeBotMoveLocal,
+    resetGame
   }
 }

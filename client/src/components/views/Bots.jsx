@@ -6,6 +6,7 @@ import { TIME_CONTROLS } from '../GameClock'
 import { BOTS } from '../../utils/chess'
 import { useAudio } from '../../hooks/useAudio'
 import { useTheme } from '../../context/ThemeContext'
+import { useLocalBotEngine } from '../../hooks/useLocalBotEngine'
 
 // Helper to render bot avatar with image fallback
 function BotAvatar({ avatar, size = 64, className = '', isCelebrity = false }) {
