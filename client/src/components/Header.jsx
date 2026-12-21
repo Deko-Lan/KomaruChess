@@ -1,10 +1,8 @@
-import { Menu, Crown, ChevronDown, Search, Bell, X, Sun, Moon, Globe } from 'lucide-react'
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { Menu, Crown, ChevronDown, Bell, Globe } from 'lucide-react'
+import { useState, useRef, useCallback } from 'react'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../context/AuthContext'
 import { t } from '../locales/translations'
-import AvatarUploadModal from './AvatarUploadModal'
-import api from '../services/api'
 
 const LANGUAGES = [
   { code: 'ru', label: 'Русский', short: 'RU' },
@@ -22,29 +20,17 @@ function Header({
   sidebarOpen,
   onToggleSidebar
 }) {
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [langMenuOpen, setLangMenuOpen] = useState(false)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const { theme, toggleTheme, isDark } = useTheme()
-  const { language, changeLanguage } = useAuth()
+  const { language, changeLanguage, setUser } = useAuth()
   const lang = language || 'ru'
 
-  const handleAvatarUpload = useCallback(async (dataUrl) => {
-    try {
-      const updatedUser = { ...user, avatar: dataUrl }
-      setUser(updatedUser)
-      await api.updateProfile({ avatar: dataUrl })
-      const serverUser = await api.getMe()
-      setUser(serverUser)
-    } catch (err) {
-      console.error('Failed to persist avatar to server:', err)
-    }
-  }, [user, setUser])
+  const langMenuRef = useRef(null)
+  const notificationsRef = useRef(null)
 
-  useEffect(() => {
+  useCallback(() => {
     const handleClickOutside = (event) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
-        setUserMenuOpen(false)
-      }
       if (notificationsRef.current && !notificationsRef.current.contains(event.target)) {
         setNotificationsOpen(false)
       }
@@ -55,22 +41,6 @@ function Header({
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
-
-  useEffect(() => {
-    setSearchQuery(searchValue || '')
-  }, [searchValue])
-
-  const handleSearch = (e) => {
-    e.preventDefault()
-    if (searchQuery.trim() && onSearch) {
-      onSearch(searchQuery.trim())
-    }
-  }
-
-  const getInitials = (name) => {
-    if (!name) return '?'
-    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
-  }
 
   const getCountryFlag = (countryCode) => {
     if (!countryCode || countryCode === 'UN') return null
@@ -93,7 +63,6 @@ function Header({
           <button
             onClick={() => {
               onNavigate && onNavigate('/')
-              onResetGame?.()
             }}
             className="flex items-center gap-2 hover:opacity-95 transition-opacity text-left group cursor-pointer focus:outline-none"
             aria-label="KomaruChess Home"
