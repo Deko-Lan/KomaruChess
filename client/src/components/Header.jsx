@@ -1,4 +1,4 @@
-import { Menu, Crown, User, LogOut, Settings, ChevronDown, Search, Bell, X, Sun, Moon, Globe } from 'lucide-react'
+import { Menu, Crown, ChevronDown, Search, Bell, X, Sun, Moon, Globe } from 'lucide-react'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../context/AuthContext'
@@ -15,8 +15,6 @@ const LANGUAGES = [
 function Header({
   currentView,
   onNavigate,
-  onSearch,
-  searchValue,
   user,
   onUserAction,
   notifications,
@@ -24,17 +22,10 @@ function Header({
   sidebarOpen,
   onToggleSidebar
 }) {
-  const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [langMenuOpen, setLangMenuOpen] = useState(false)
-  const [showAvatarModal, setShowAvatarModal] = useState(false)
-  const [searchQuery, setSearchQuery] = useState(searchValue || '')
-  const userMenuRef = useRef(null)
-  const notificationsRef = useRef(null)
-  const langMenuRef = useRef(null)
-  const searchRef = useRef(null)
   const { theme, toggleTheme, isDark } = useTheme()
-  const { language, changeLanguage, setUser } = useAuth()
+  const { language, changeLanguage } = useAuth()
   const lang = language || 'ru'
 
   const handleAvatarUpload = useCallback(async (dataUrl) => {
@@ -91,7 +82,7 @@ function Header({
   return (
     <header className="bg-[var(--komaru-card)] border-b border-[var(--komaru-border)] px-4 md:px-8 py-3 sticky top-0 z-30">
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4 flex-1 min-w-0">
+        <div className="flex items-center gap-4">
           <button
             onClick={onToggleSidebar}
             className="p-2 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors text-[var(--komaru-text)]"
@@ -112,20 +103,6 @@ function Header({
               KomaruChess
             </span>
           </button>
-
-          <div className="relative hidden md:block flex-1 max-w-md" ref={searchRef}>
-            <form onSubmit={handleSearch} className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--komaru-text-muted)]" />
-              <input
-                type="search"
-                placeholder={t('searchPlaceholder', lang)}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 bg-[var(--komaru-bg)] border border-[var(--komaru-border)] rounded-lg text-[var(--komaru-text)] placeholder-[var(--komaru-text-muted)] focus:outline-none focus:border-[var(--komaru-accent)] focus:ring-1 focus:ring-[var(--komaru-accent)] transition-all"
-                aria-label={t('searchPlaceholder', lang)}
-              />
-            </form>
-          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -233,105 +210,8 @@ function Header({
               </div>
             )}
           </div>
-
-          {/* User Menu */}
-          <div className="relative" ref={userMenuRef}>
-            <button
-              onClick={() => setUserMenuOpen(!userMenuOpen)}
-              className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors"
-              aria-label="Меню пользователя"
-              aria-expanded={userMenuOpen}
-            >
-              <div className="relative w-8 h-8 rounded-full bg-gradient-to-br from-[var(--komaru-accent)] to-[var(--komaru-accent-dark)] flex items-center justify-center">
-                {/* Inner wrapper with overflow-hidden for the image */}
-                <div className="absolute inset-0 rounded-full overflow-hidden">
-                  {user?.avatar ? (
-                    <img src={user.avatar} alt="" className="w-8 h-8 rounded-full object-cover" referrerPolicy="no-referrer" crossOrigin="anonymous" />
-                  ) : (
-                    <span className="text-sm font-bold text-[var(--komaru-text-on-accent)]">{getInitials(user?.username || user?.name)}</span>
-                  )}
-                </div>
-                {/* Country flag at top-right */}
-                {!(user?.anonymityEnabled) && user?.country && user.country !== 'UN' && (
-                  <img
-                    src={getCountryFlag(user.country)}
-                    alt={user.country}
-                    className="absolute -top-1 -right-1 w-5 h-5 rounded-full border-2 border-[var(--komaru-bg)] object-cover"
-                    referrerPolicy="no-referrer"
-                    crossOrigin="anonymous"
-                  />
-                )}
-              </div>
-              <span className="hidden sm:block font-medium text-[var(--komaru-text)] flex items-center gap-1.5">
-                {user?.username || user?.name || 'Игрок'}
-                {user?.isCrownAdmin && (
-                  <span className="flex items-center gap-1 text-yellow-400">
-                    <Crown className="w-4 h-4" />
-                    <span className="text-xs font-medium bg-gradient-to-r from-yellow-400 to-yellow-600 bg-clip-text text-transparent">
-                      {t('creator', lang)}
-                    </span>
-                  </span>
-                )}
-              </span>
-              <ChevronDown className="w-4 h-4 text-[var(--komaru-text-muted)] hidden sm:block" />
-            </button>
-
-            {userMenuOpen && (
-              <div className="absolute right-0 mt-2 w-56 bg-[var(--komaru-card)] border border-[var(--komaru-border)] rounded-xl shadow-xl py-2 z-20 animate-in fade-in-0 zoom-in-95 duration-150">
-                <div className="px-4 py-3 border-b border-[var(--komaru-border)]">
-                  <div className="flex items-center gap-2 mb-2">
-                    <p className="font-medium text-[var(--komaru-text)] flex-1">{user?.username || user?.name || 'Игрок'}</p>
-                    {user?.country && user.country !== 'UN' && (
-                      <img
-                        src={getCountryFlag(user.country)}
-                        alt={user.country}
-                        className="w-6 h-4 rounded object-cover"
-                        referrerPolicy="no-referrer"
-                        crossOrigin="anonymous"
-                      />
-                    )}
-                  </div>
-                  <p className="text-sm text-[var(--komaru-text-muted)]">{user?.email || ''}</p>
-                  {user?.rating && (
-                    <p className="text-sm text-[var(--komaru-accent)] font-medium mt-1">Рейтинг: {user.rating.blitz ?? 400} Elo</p>
-                  )}
-                </div>
-                <button
-                  onClick={() => { onNavigate('profile'); setUserMenuOpen(false); }}
-                  className="flex items-center gap-3 px-4 py-2 text-[var(--komaru-text-muted)] hover:text-[var(--komaru-text)] hover:bg-[var(--komaru-hover-bg)] transition-colors w-full text-left"
-                >
-                  <User className="w-5 h-5" />
-                  {t('profile', lang)}
-                </button>
-                <a
-                  href="/settings"
-                  onClick={(e) => { e.preventDefault(); onUserAction('settings'); setUserMenuOpen(false); }}
-                  className="flex items-center gap-3 px-4 py-2 text-[var(--komaru-text-muted)] hover:text-[var(--komaru-text)] hover:bg-[var(--komaru-hover-bg)] transition-colors"
-                >
-                  <Settings className="w-5 h-5" />
-                  {t('settings', lang)}
-                </a>
-                <hr className="my-2 border-[var(--komaru-border)]" />
-                <button
-                  onClick={() => { onUserAction('logout'); setUserMenuOpen(false); }}
-                  className="flex items-center gap-3 px-4 py-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors w-full text-left"
-                >
-                  <LogOut className="w-5 h-5" />
-                  {t('logout', lang)}
-                </button>
-              </div>
-            )}
-          </div>
         </div>
       </div>
-
-      {/* Avatar Upload Modal */}
-      <AvatarUploadModal
-        open={showAvatarModal}
-        onClose={() => setShowAvatarModal(false)}
-        onAvatar={handleAvatarUpload}
-        lang={lang}
-      />
     </header>
   )
 }

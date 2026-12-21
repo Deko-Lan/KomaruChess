@@ -10,6 +10,7 @@ import LearnView from './components/views/Learn'
 import LoginView from './components/views/LoginView'
 import ProfileView from './components/views/ProfileView'
 import SettingsView from './components/views/Settings'
+import FriendsView from './components/views/FriendsView'
 import { useAuth } from './context/AuthContext'
 import { useSocket } from './hooks/useSocket'
 
@@ -56,7 +57,6 @@ function App() {
   const { user, isAuthenticated, loading: authLoading, isGuest, guestLogin, logout, resetCache } = useAuth()
   const [currentView, setCurrentView] = useState('play')
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [headerSearch, setHeaderSearch] = useState('')
   const [notifications, setNotifications] = useState([])
 
   // Initialize socket connection when authenticated (not guest)
@@ -227,12 +227,10 @@ function App() {
   return (
     <ErrorBoundary>
       <div className="min-h-screen bg-komaru-bg flex flex-col">
-        {/* Header */}
+        {/* Header - now only has logo, search, language/theme, notifications; profile moved to Sidebar */}
         <Header
           currentView={currentView}
           onNavigate={navigateTo}
-          onSearch={handleSearch}
-          searchValue={headerSearch}
           user={user}
           onUserAction={handleUserAction}
           notifications={notifications}
@@ -244,11 +242,10 @@ function App() {
 
         {/* Main Layout */}
         <div className="flex flex-1 overflow-hidden">
-          {/* Sidebar */}
+          {/* Sidebar - now has profile block and quick actions at bottom */}
           <Sidebar
             currentView={currentView}
             onNavigate={navigateTo}
-            onQuickPlay={handleQuickPlay}
             user={user}
             open={sidebarOpen}
             onClose={() => setSidebarOpen(false)}

@@ -1,12 +1,27 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
-import { Globe, Flag, ChevronDown, Check, Sun, Moon, Trash2, Search, X, Eye, EyeOff, Palette, Dropper, Shield } from 'lucide-react'
+import { Globe, Flag, ChevronDown, Check, Sun, Moon, Trash2, Search, X, Eye, EyeOff, Palette, Pipette, Shield } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
-import { t, getCountryName, LANGUAGES: ALL_LANGUAGES } from '../../locales/translations'
+import { t, getCountryName, LANGUAGES } from '../../locales/translations'
 import { getFlagEmoji } from '../../services/geoip'
 import { ColorPicker } from './ColorPicker'
+import { PIECE_SETS, DEFAULT_PIECE_SET, loadPieceSet, getSavedPieceSet, savePieceSet } from '../../utils/pieceSets'
 
-const LANGUAGES = ALL_LANGUAGES
+
+// Board color schemes (default: blue-white, like Lichess)
+const BOARD_SCHEMES = [
+  { id: 'blue-white', label: 'Blue-White', light: '#fff8c9', dark: '#3298db' },
+  { id: 'green-black', label: 'Green-Black', light: '#eeeed2', dark: '#779552' },
+  { id: 'brown-blue', label: 'Brown-Blue', light: '#f0d9b5', dark: '#b58863' },
+  { id: 'purple-orange', label: 'Purple-Orange', light: '#e6c9f5', dark: '#a267b8' },
+  { id: 'gray-red', label: 'Gray-Red', light: '#f2f2f2', dark: '#9999ff' },
+]
+
+const BACKGROUND_OPTIONS = [
+  { id: 'default', label: 'Default', color: '#0B0D10' },
+  { id: 'dark', label: 'Dark', color: '#0B0D10' },
+  { id: 'light', label: 'Light', color: '#F1F5F9' },
+]
 
 const COUNTRY_CODES = [
   'RU', 'KZ', 'KG', 'BY', 'US', 'CN', 'IN', 'DE', 'FR', 'GB',
@@ -29,6 +44,25 @@ function SettingsView({ user, onNavigate }) {
   })
   const countryRef = useRef(null)
   const languageRef = useRef(null)
+  const [boardTab, setBoardTab] = useState('boards')
+  const [boardScheme, setBoardScheme] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('komaru_board_scheme') || 'blue-white'
+    }
+    return 'blue-white'
+  })
+  const [pieceSetState, setPieceSetState] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('komaru_piece_set') || DEFAULT_PIECE_SET
+    }
+    return DEFAULT_PIECE_SET
+  })
+  const [boardBg, setBoardBg] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('komaru_board_bg') || 'default'
+    }
+    return 'default'
+  })
 
   // Filter languages based on search
   const filteredLanguages = useMemo(() => {
@@ -138,6 +172,23 @@ function SettingsView({ user, onNavigate }) {
       }
     }
   }, [theme]) // Re-apply when theme changes
+
+  // Apply board scheme to CSS variables
+  const applyBoardScheme = (scheme) => {
+    const root = document.documentElement
+    root.style.setProperty('--board-dark', scheme.dark)
+    root.style.setProperty('--board-light', scheme.light)
+  }
+
+  // Save board scheme to localStorage
+  const saveBoardScheme = (schemeId) => {
+    localStorage.setItem('komaru_board_scheme', schemeId)
+  }
+
+  // Save board background to localStorage
+  const saveBoardBg = (bgId) => {
+    localStorage.setItem('komaru_board_bg', bgId)
+  }
 
   return (
     <div className="flex flex-col h-full w-full max-w-3xl mx-auto px-4 py-6 gap-6">
@@ -332,6 +383,291 @@ function SettingsView({ user, onNavigate }) {
               lang={lang}
             />
           </div>
+        </div>
+      </div>
+
+      {/* Board & Pieces Section */}
+      <div className="card p-6">
+        <h2 className="text-lg font-semibold text-komaru-text mb-1 flex items-center gap-2">
+          {lang === 'ru' ? 'Доска и фигуры' : lang === 'vi' ? 'Bàn và quân cờ' : 'Board & Pieces'}
+        </h2>
+        <p className="text-sm text-komaru-textMuted mb-4">
+          {lang === 'ru'
+            ? 'Выберите цветовую схему доски, набор фигур и фон. Выбор сохраняется в локальном хранилище.'
+            : lang === 'vi'
+            ? 'Chọn màu sắc bàn, bộ quân cờ và nền. Lựa chọn của bạn được lưu trong bộ nhớ cục bộ.'
+            : 'Choose board color scheme, piece set and background. Your choice is saved in local storage.'}
+        </p>
+
+        <div className="flex flex-col lg:flex-row gap-6">
+          {/* Left: Tabs & controls */}
+          <div className="flex-1 min-w-0">
+            {/* Tabs */}
+            <div className="flex border-b border-komaru-border mb-6">
+              <button
+                onClick={() => setBoardTab('boards')}
+                className={`flex items-center gap-2 px-4 py-3 border-b-2 font-medium transition-colors ${
+                  boardTab === 'boards'
+                    ? 'border-komaru-accent text-komaru-accent'
+                    : 'border-transparent text-komaru-textMuted hover:text-komaru-text'
+                }`}
+              >
+                {lang === 'ru' ? 'Доски' : lang === 'vi' ? 'Bàn' : 'Boards'}
+              </button>
+              <button
+                onClick={() => setBoardTab('pieces')}
+                className={`flex items-center gap-2 px-4 py-3 border-b-2 font-medium transition-colors ${
+                  boardTab === 'pieces'
+                    ? 'border-komaru-accent text-komaru-accent'
+                    : 'border-transparent text-komaru-textMuted hover:text-komaru-text'
+                }`}
+              >
+                {lang === 'ru' ? 'Фигуры' : lang === 'vi' ? 'Quân cờ' : 'Pieces'}
+              </button>
+              <button
+                onClick={() => setBoardTab('background')}
+                className={`flex items-center gap-2 px-4 py-3 border-b-2 font-medium transition-colors ${
+                  boardTab === 'background'
+                    ? 'border-komaru-accent text-komaru-accent'
+                    : 'border-transparent text-komaru-textMuted hover:text-komaru-text'
+                }`}
+              >
+                {lang === 'ru' ? 'Фон' : lang === 'vi' ? 'Nền' : 'Background'}
+              </button>
+            </div>
+
+            {/* Boards tab content */}
+            {boardTab === 'boards' && (
+              <>
+                <p className="text-sm text-komaru-textMuted mb-4">
+                  {lang === 'ru'
+                    ? 'Цветовая схема доски по умолчанию — голубо-белая.'
+                    : lang === 'vi'
+                    ? 'Màu sẵn của bàn cờ mặc định là trắng xanh.'
+                    : 'Default board color scheme is blue-white.'}
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {BOARD_SCHEMES.map((scheme) => (
+                    <button
+                      key={scheme.id}
+                      onClick={() => {
+                        setBoardScheme(scheme.id)
+                        saveBoardScheme(scheme.id)
+                        applyBoardScheme(scheme)
+                      }}
+                      className={`flex items-center gap-3 px-4 py-4 rounded-xl border transition-all ${
+                        boardScheme === scheme.id
+                          ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
+                          : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
+                      }`}
+                    >
+                      <div className="w-10 h-10 rounded-lg border border-komaru-border flex items-center justify-center overflow-hidden relative">
+                        <div className="absolute inset-0 flex">
+                          <div className="w-1/2 h-full" style={{ backgroundColor: scheme.light }} />
+                          <div className="w-1/2 h-full" style={{ backgroundColor: scheme.dark }} />
+                        </div>
+                      </div>
+                      <div>
+                        <span className="font-medium text-komaru-text">{scheme.label}</span>
+                        <div className="text-xs text-komaru-textMuted">{scheme.light} / {scheme.dark}</div>
+                      </div>
+                      {boardScheme === scheme.id && <Check className="w-4 h-4 text-komaru-accent ml-auto" />}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {/* Pieces tab content */}
+            {boardTab === 'pieces' && (
+              <>
+                <p className="text-sm text-komaru-textMuted mb-4">
+                  {lang === 'ru'
+                    ? 'Выберите набор фигур. Выбор сохраняется в локальном хранилище.'
+                    : lang === 'vi'
+                    ? 'Chọn bộ quân cờ. Lựa chọn của bạn được lưu trong bộ nhớ cục bộ.'
+                    : 'Choose a piece set. Your choice is saved in local storage.'}
+                </p>
+                <div className="flex flex-col gap-2">
+                  {PIECE_SETS.map((pieceSet) => (
+                    <button
+                      key={pieceSet.id}
+                      onClick={() => {
+                        savePieceSet(pieceSet.id)
+                        setPieceSetState(pieceSet.id)
+                        if (typeof window !== 'undefined') {
+                          const root = document.documentElement
+                          root.style.setProperty('--komaru-piece-set', pieceSet.id)
+                        }
+                        onNavigate?.({ type: 'pieceSet', value: pieceSet.id })
+                      }}
+                      className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
+                        pieceSetState === pieceSet.id
+                          ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
+                          : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-xl font-medium">{pieceSet.label}</span>
+                        <span className="font-medium">{pieceSet.label}</span>
+                        <span className="text-xs font-bold uppercase opacity-60">{pieceSet.id}</span>
+                      </span>
+                      {pieceSetState === pieceSet.id && <Check className="w-5 h-5 text-komaru-accent" />}
+                    </button>
+                  ))}
+                  <button
+                    key="default"
+                    onClick={() => {
+                      savePieceSet(DEFAULT_PIECE_SET)
+                      setPieceSetState(DEFAULT_PIECE_SET)
+                      if (typeof window !== 'undefined') {
+                        const root = document.documentElement
+                        root.style.setProperty('--komaru-piece-set', DEFAULT_PIECE_SET)
+                      }
+                      onNavigate?.({ type: 'pieceSet', value: DEFAULT_PIECE_SET })
+                    }}
+                    className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
+                      pieceSetState === DEFAULT_PIECE_SET
+                        ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
+                        : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <span className="w-8 h-8 rounded-lg flex items-center justify-center text-xl font-medium">Default</span>
+                      <span className="font-medium">Default</span>
+                      <span className="text-xs font-bold uppercase opacity-60">cburnett</span>
+                    </span>
+                    {pieceSetState === DEFAULT_PIECE_SET && <Check className="w-5 h-5 text-komaru-accent" />}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {/* Background tab content */}
+            {boardTab === 'background' && (
+              <>
+                <p className="text-sm text-komaru-textMuted mb-4">
+                  {lang === 'ru'
+                    ? 'Фон приложения. Выбор сохраняется в локальном хранилище.'
+                    : lang === 'vi'
+                    ? 'Nền tảng ứng dụng. Lựa chọn của bạn được lưu trong bộ nhớ cục bộ.'
+                    : 'Application background. Your choice is saved in local storage.'}
+                </p>
+                <div className="grid grid-cols-3 gap-3">
+                  {BACKGROUND_OPTIONS.map((bg) => (
+                    <button
+                      key={bg.id}
+                      onClick={() => {
+                        setBoardBg(bg.id)
+                        saveBoardBg(bg.id)
+                        if (typeof window !== 'undefined') {
+                          document.documentElement.style.setProperty('--komaru-sbg', bg.color)
+                        }
+                      }}
+                      className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
+                        boardBg === bg.id
+                          ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
+                          : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="w-8 h-8 rounded-lg border border-komaru-border" style={{ backgroundColor: bg.color }} />
+                        <span className="font-medium">{bg.label}</span>
+                      </span>
+                      {boardBg === bg.id && <Check className="w-5 h-5 text-komaru-accent" />}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Right: Live board preview */}
+          <div className="w-48 h-64 lg:w-64 lg:h-80 flex flex-col items-center justify-center border border-komaru-border rounded-xl bg-komaru-card overflow-hidden relative">
+            <div className="absolute inset-0 grid grid-cols-8 grid-rows-8" style={{ width: '100%', height: '100%' }}>
+              {[...Array(64)].map((_, i) => {
+                const row = Math.floor(i / 8)
+                const col = i % 8
+                const isLight = (row + col) % 2 === 0
+                return (
+                  <div
+                    key={i}
+                    className="aspect-square"
+                    style={{ backgroundColor: isLight ? '#ffffff' : '#5b89a8' }}
+                  />
+                )
+              })}
+            </div>
+            <div className="absolute bottom-2 left-2 text-[10px] text-komaru-textMuted font-mono">
+              {lang === 'ru' ? 'Предпросмотр' : lang === 'vi' ? 'Xem trước' : 'Preview'}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Piece Set Selector */}
+      <div className="card p-6">
+        <h2 className="text-lg font-semibold text-komaru-text mb-1 flex items-center gap-2">
+          {lang === 'ru' ? 'Набор фигур' : lang === 'vi' ? 'Bộ quân cờ' : 'Piece Set'}
+        </h2>
+        <p className="text-sm text-komaru-textMuted mb-4">
+          {lang === 'ru'
+            ? 'Выберите стиль шахматных фигур. Выбор сохраняется в локальном хранилище.'
+            : lang === 'vi'
+            ? 'Chọn phong cách quân cờ. Lựa chọn của bạn được lưu trong bộ nhớ cục bộ.'
+            : 'Select a piece set style. Your choice is saved in local storage.'}
+        </p>
+        <div className="flex flex-col gap-2">
+          {PIECE_SETS.map((pSet) => (
+            <button
+              key={pSet.id}
+              onClick={() => {
+                savePieceSet(pSet.id)
+                setPieceSetState(pSet.id)
+                if (typeof window !== 'undefined') {
+                  const root = document.documentElement
+                  root.style.setProperty('--komaru-piece-set', pSet.id)
+                }
+                onNavigate?.({ type: 'pieceSet', value: pSet.id })
+              }}
+              className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
+                pieceSetState === pSet.id
+                  ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
+                  : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <span className="w-8 h-8 rounded-lg flex items-center justify-center text-xl font-medium">{pSet.label}</span>
+                <span className="font-medium">{pSet.label}</span>
+                <span className="text-xs font-bold uppercase opacity-60">{pSet.id}</span>
+              </span>
+              {pieceSetState === pSet.id && <Check className="w-5 h-5 text-komaru-accent" />}
+            </button>
+          ))}
+          <button
+            key="default"
+            onClick={() => {
+              savePieceSet(DEFAULT_PIECE_SET)
+              setPieceSetState(DEFAULT_PIECE_SET)
+              if (typeof window !== 'undefined') {
+                const root = document.documentElement
+                root.style.setProperty('--komaru-piece-set', DEFAULT_PIECE_SET)
+              }
+              onNavigate?.({ type: 'pieceSet', value: DEFAULT_PIECE_SET })
+            }}
+            className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
+              pieceSetState === DEFAULT_PIECE_SET
+                ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
+                : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <span className="w-8 h-8 rounded-lg flex items-center justify-center text-xl font-medium">Default</span>
+              <span className="font-medium">Default</span>
+              <span className="text-xs font-bold uppercase opacity-60">cburnett</span>
+            </span>
+            {pieceSetState === DEFAULT_PIECE_SET && <Check className="w-5 h-5 text-komaru-accent" />}
+          </button>
         </div>
       </div>
 

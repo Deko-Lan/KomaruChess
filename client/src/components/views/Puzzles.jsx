@@ -3,6 +3,7 @@ import { Puzzle, Zap, Trophy, Star, Heart, RotateCw, SkipForward, X, Check, X as
 import ChessBoard from '../ChessBoard'
 import { useAudio } from '../../hooks/useAudio'
 import { Chess } from 'chess.js'
+import { t } from '../../locales/translations'
 
 // Mock puzzle data
 const PUZZLES = [
@@ -243,14 +244,14 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-komaru-text flex items-center gap-3">
             <Puzzle className="w-7 h-7 text-komaru-accent" />
-            Puzzles
+            {t('puzzles')}
           </h1>
-          <p className="text-komaru-textMuted mt-1">Sharpen your tactical vision</p>
+          <p className="text-komaru-textMuted mt-1">{t('sharpenYourTacticalVision')}</p>
         </div>
         <div className="flex items-center gap-2">
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-komaru-bg border border-komaru-border rounded-lg">
             <Brain className="w-4 h-4 text-komaru-accent" />
-            <span className="text-sm font-medium text-komaru-text">Puzzle Rating: {rating}</span>
+            <span className="text-sm font-medium text-komaru-text">{t('puzzleRating', { rating })}</span>
           </div>
         </div>
       </div>
@@ -259,9 +260,9 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
       <div className="card p-2">
         <div className="flex gap-1" role="tablist">
           {[
-            { id: 'practice', label: 'Practice', icon: Target, desc: 'Learn at your own pace' },
-            { id: 'rush', label: 'Puzzle Rush', icon: Flame, desc: '3 minutes, max puzzles' },
-            { id: 'battle', label: 'Puzzle Battle', icon: TrophyIcon, desc: 'Race vs opponent' },
+            { id: 'practice', label: t('practice'), icon: Target, desc: t('learnAtYourOwnPace') },
+            { id: 'rush', label: t('puzzleRush'), icon: Flame, desc: t('threeMinutesMaxPuzzles') },
+            { id: 'battle', label: t('puzzleBattle'), icon: TrophyIcon, desc: t('raceVsOpponentComingSoon') },
           ].map(tab => (
             <button
               key={tab.id}
@@ -292,32 +293,29 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
             <div className="card p-4">
               <h3 className="font-semibold text-komaru-text mb-4 flex items-center gap-2">
                 <Target className="w-5 h-5 text-komaru-accent" />
-                Practice Mode
+                {t('practiceMode')}
               </h3>
               <div className="space-y-2 mb-4">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-komaru-textMuted">Puzzle</span>
+                  <span className="text-komaru-textMuted">{t('puzzle')}</span>
                   <span className="font-bold text-komaru-text">{currentPuzzleIndex + 1} / {PUZZLES.length}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-komaru-textMuted">Rating</span>
-                  <span className="font-bold text-komaru-accent">{currentPracticePuzzle.rating}</span>
+                  {t('rating')}: <span className="font-bold text-komaru-accent">{currentPracticePuzzle.rating}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-komaru-textMuted">Streak</span>
-                  <span className="font-bold text-green-400 flex items-center gap-1">
+                  {t('streak')}: <span className="font-bold text-green-400 flex items-center gap-1">
                     <Flame className="w-4 h-4" />
                     {streak}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-komaru-textMuted">Solved</span>
-                  <span className="font-bold text-komaru-text">{totalSolved}</span>
+                  {t('solved')}: <span className="font-bold text-komaru-text">{totalSolved}</span>
                 </div>
               </div>
 
               <div className="pt-4 border-t border-komaru-border space-y-1">
-                <span className="text-xs text-komaru-textDim block mb-2">Themes</span>
+                <span className="text-xs text-komaru-textDim block mb-2">{t('themes')}</span>
                 <div className="flex flex-wrap gap-1">
                   {currentPracticePuzzle.themes.map(theme => (
                     <span key={theme} className="text-xs px-2 py-1 bg-komaru-bg border border-komaru-border rounded-full text-komaru-textMuted">
@@ -330,7 +328,7 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
               <div className="mt-6 space-y-2">
                 <button onClick={handleRetryPuzzle} disabled={!failed} className="w-full btn-outline">
                   <RotateCw className="w-4 h-4 mr-1" />
-                  Retry
+                  {t('retry')}
                 </button>
                 <button onClick={handleNextPuzzle} disabled={currentPuzzleIndex >= PUZZLES.length - 1} className="w-full btn-primary">
                   <SkipForward className="w-4 h-4 mr-1" />
@@ -349,13 +347,13 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
                   {solved && (
                     <span className="flex items-center gap-1 text-green-400 font-medium animate-in zoom-in">
                       <Check className="w-4 h-4" />
-                      Solved!
+                      {t('solved')}
                     </span>
                   )}
                   {failed && (
                     <span className="flex items-center gap-1 text-red-400 font-medium animate-in shake">
                       <XIcon className="w-4 h-4" />
-                      Try again
+                      {t('tryAgain')}
                     </span>
                   )}
                 </div>
@@ -382,8 +380,8 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
 
               {solved && !showSolution && (
                 <div className="mt-4 p-4 bg-green-500/10 border border-green-500/30 rounded-lg">
-                  <p className="text-green-400 font-medium">Correct! Solution: <span className="font-mono">{puzzle.solution.join(' ')}</span></p>
-                  <button onClick={() => setShowSolution(true)} className="mt-2 btn-outline text-sm">Show Full Solution</button>
+                  <p className="text-green-400 font-medium">{t('correctSolution')}: <span className="font-mono">{puzzle.solution.join(' ')}</span></p>
+                  <button onClick={() => setShowSolution(true)} className="mt-2 btn-outline text-sm">{t('showFullSolution')}</button>
                 </div>
               )}
             </div>
@@ -402,8 +400,8 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
                   <Flame className={`w-8 h-8 ${rushActive ? 'text-komaru-accent' : 'text-komaru-textMuted'}`} />
                 </div>
                 <div>
-                  <h3 className="text-xl font-bold text-komaru-text">Puzzle Rush</h3>
-                  <p className="text-komaru-textMuted">Solve as many puzzles as you can in 3 minutes</p>
+                  <h3 className="text-xl font-bold text-komaru-text">{t('puzzleRush')}</h3>
+                  <p className="text-komaru-textMuted">{t('solveAsManyPuzzlesIn3Minutes')}</p>
                 </div>
               </div>
               <div className="flex items-center gap-6">
@@ -438,17 +436,17 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
               </p>
               <button onClick={handleStartRush} className="btn-primary text-lg px-8 py-3 flex items-center gap-2">
                 <Flame className="w-5 h-5" />
-                Start Rush
+                {t('startRush')}
               </button>
               <div className="mt-6 text-center">
-                <p className="text-sm text-komaru-textMuted">Best Score: <span className="font-bold text-komaru-accent">12</span></p>
+                <p className="text-sm text-komaru-textMuted">{t('bestScore')}: <span className="font-bold text-komaru-accent">12</span></p>
               </div>
             </div>
           ) : (
             <div className="flex flex-col lg:flex-row gap-6">
               <div className="lg:w-64 flex-shrink-0">
                 <div className="card p-4">
-                  <h3 className="font-semibold text-komaru-text mb-4">Progress</h3>
+                  <h3 className="font-semibold text-komaru-text mb-4">{t('progress')}</h3>
                   <div className="space-y-2">
                     <div className="flex justify-between text-sm">
                       <span className="text-komaru-textMuted">Puzzles Solved</span>
@@ -492,8 +490,8 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
               <div className="w-20 h-20 rounded-full bg-green-500/20 flex items-center justify-center mx-auto mb-4">
                 <TrophyIcon className="w-10 h-10 text-green-400" />
               </div>
-              <h3 className="text-2xl font-bold text-komaru-text mb-2">Time's Up!</h3>
-              <p className="text-komaru-textMuted mb-4">You solved <span className="font-bold text-komaru-accent">{rushScore}</span> puzzles</p>
+              <h3 className="text-2xl font-bold text-komaru-text mb-2">{t('timesUp')}</h3>
+              <p className="text-komaru-textMuted mb-4">{t('youSolvedPuzzles', { count: rushScore })}</p>
               <button onClick={handleStartRush} className="btn-primary flex items-center gap-2 mx-auto">
                 <RotateCw className="w-4 h-4" />
                 Play Again
@@ -509,13 +507,13 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
           <div className="w-24 h-24 rounded-full bg-komaru-bg border border-komaru-border flex items-center justify-center mb-6">
             <TrophyIcon className="w-12 h-12 text-komaru-accent" />
           </div>
-          <h3 className="text-2xl font-bold text-komaru-text mb-2">Puzzle Battle</h3>
+          <h3 className="text-2xl font-bold text-komaru-text mb-2">{t('puzzleBattle')}</h3>
           <p className="text-komaru-textMuted text-center max-w-md mb-6">
-            Race against another player to solve the same puzzles. First to solve 3 wins! Coming soon...
+            {t('raceVsOpponentComingSoon')}
           </p>
           <button className="btn-outline" disabled>
             <Zap className="w-4 h-4 mr-1" />
-            Find Opponent
+            {t('findOpponent')}
           </button>
         </div>
       )}

@@ -5,6 +5,7 @@ import { TIME_CONTROLS } from '../GameClock'
 import { useAudio } from '../../hooks/useAudio'
 import { Chess } from 'chess.js'
 import { PlayerTimer } from '../../components/PlayerTimer'
+import { t, DEFAULT_LANGUAGE } from '../../locales/translations'
 
 const RATING_RANGES = [
   { min: 0, max: 800, label: 'Beginner', color: 'text-green-400' },
@@ -35,9 +36,9 @@ const LICHESS_TIME_CONTROLS = [
 ]
 
 const TIME_CATEGORIES = [
-  { id: 'bullet', label: 'Bullet', color: 'text-red-500', bg: 'bg-red-500/10' },
-  { id: 'blitz', label: 'Blitz', color: 'text-orange-500', bg: 'bg-orange-500/10' },
-  { id: 'rapid', label: 'Rapid', color: 'text-green-600', bg: 'bg-green-500/10' },
+  { id: 'bullet', label: t('bullet'), color: 'text-red-500', bg: 'bg-red-500/10' },
+  { id: 'blitz', label: t('blitz'), color: 'text-orange-500', bg: 'bg-orange-500/10' },
+  { id: 'rapid', label: t('rapid'), color: 'text-green-600', bg: 'bg-green-500/10' },
 ]
 
 // Quick Start time controls (subset for quick start tab)
@@ -50,6 +51,7 @@ const QUICK_START_CONTROLS = [
   { id: 'rapid-10', label: '10+0', initial: 600, increment: 0 },
   { id: 'rapid-10-5', label: '10+5', initial: 600, increment: 5 },
   { id: 'rapid-15-10', label: '15+10', initial: 900, increment: 10 },
+  { id: 'custom', label: 'Своя игра', initial: 60, increment: 0 },
 ]
 
 export default function PlayView({ socket, user, onNavigate }) {
@@ -80,6 +82,8 @@ export default function PlayView({ socket, user, onNavigate }) {
         return LICHESS_TIME_CONTROLS
       case 'friend':
         return QUICK_START_CONTROLS
+      case 'custom':
+        return [{ id: 'custom', label: 'Своя игра', initial: 60, increment: 0 }]
       default:
         return QUICK_START_CONTROLS
     }
@@ -128,7 +132,7 @@ export default function PlayView({ socket, user, onNavigate }) {
     }
 
     const handleOpponentLeft = () => {
-      setNotifications(prev => [...prev, { id: Date.now(), type: 'info', message: 'Opponent disconnected' }])
+      setNotifications(prev => [...prev, { id: Date.now(), type: 'info', message: t('opponentDisconnected') }])
       setGameOver(true)
       setResult('draw')
       setClockRunning(false)
@@ -158,7 +162,7 @@ export default function PlayView({ socket, user, onNavigate }) {
     }
 
     const handleError = (data) => {
-      setNotifications(prev => [...prev, { id: Date.now(), type: 'error', message: data.message }])
+      setNotifications(prev => [...prev, { id: Date.now(), type: 'error', message: t('errorOccurred') }])
       playError()
     }
 
@@ -229,7 +233,7 @@ export default function PlayView({ socket, user, onNavigate }) {
   const handleOfferDraw = useCallback(() => {
     if (!socket || !gameId || gameOver) return
     socket.emit('game:draw-offer', { gameId })
-    setNotifications(prev => [...prev, { id: Date.now(), type: 'info', message: 'Draw offered to opponent' }])
+    setNotifications(prev => [...prev, { id: Date.now(), type: 'info', message: t('drawOfferedToOpponent') }])
   }, [socket, gameId, gameOver])
 
   const handleRematch = useCallback(() => {
@@ -294,14 +298,14 @@ export default function PlayView({ socket, user, onNavigate }) {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-komaru-text flex items-center gap-3">
             <Zap className="w-7 h-7 text-komaru-accent" />
-            Play Online
+            {t('playOnline')}
           </h1>
-          <p className="text-komaru-textMuted mt-1">Find a game in seconds — matched by rating</p>
+          <p className="text-komaru-textMuted mt-1">{t('findGameInSeconds')}</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-komaru-bg border border-komaru-border rounded-lg">
             <Shield className="w-4 h-4 text-komaru-accent" />
-            <span className="text-sm font-medium text-komaru-text">Rated games affect your rating</span>
+            <span className="text-sm font-medium text-komaru-text">{t('ratedGamesAffectRating')}</span>
           </div>
         </div>
       </div>
@@ -311,9 +315,10 @@ export default function PlayView({ socket, user, onNavigate }) {
         {/* Tabs: Quick Start, Lobby, Play with Friend */}
         <div className="flex gap-1 mb-4 border-b border-komaru-border">
           {[
-            { id: 'quick', label: 'Quick Start', icon: Zap },
-            { id: 'lobby', label: 'Lobby', icon: Users },
-            { id: 'friend', label: 'Play with Friend', icon: UserPlus },
+            { id: 'quick', label: t('quickStart'), icon: Zap },
+            { id: 'custom', label: t('customGame'), icon: Zap },
+            { id: 'lobby', label: t('lobby'), icon: Users },
+            { id: 'friend', label: t('playWithFriend'), icon: UserPlus },
           ].map(tab => (
             <button
               key={tab.id}
@@ -400,7 +405,7 @@ export default function PlayView({ socket, user, onNavigate }) {
       {gameId && (
         <div className="w-64 card bg-komaru-card border border-komaru-border flex flex-col gap-4 p-4">
           <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-komaru-textMuted mb-2">
-            <Zap className="w-3 h-3 text-komaru-accent" /> WHITE
+            <Zap className="w-3 h-3 text-komaru-accent" /> {t('white')}
           </div>
           <PlayerTimer
             whiteTime={whiteTime}
@@ -433,16 +438,16 @@ export default function PlayView({ socket, user, onNavigate }) {
               </button>
             </div>
             <div className="text-center">
-              <h3 className="text-xl font-bold text-komaru-text">Searching for {selectedTimeControl.label} game...</h3>
-              <p className="text-komaru-textMuted mt-1">Matching you with a player of similar rating</p>
+              <h3 className="text-xl font-bold text-komaru-text">{t('searchingForGame', { timeControl: selectedTimeControl.label })}</h3>
+              <p className="text-komaru-textMuted mt-1">{t('matchingWithSimilarRating')}</p>
               <div className="mt-4 flex items-center justify-center gap-4 text-sm text-komaru-textDim">
                 <span className="flex items-center gap-1">
                   <Bell className="w-4 h-4" />
-                  Sound on
+                  {t('soundOn')}
                 </span>
                 <span className="flex items-center gap-1" id="online-count">
                   <Users className="w-4 h-4" />
-                  <span id="online-value">—</span> в сети
+                  <span id="online-value">—</span> {t('online')}
                 </span>
               </div>
             </div>
@@ -451,7 +456,7 @@ export default function PlayView({ socket, user, onNavigate }) {
               className="btn-secondary flex items-center gap-2 mt-4"
             >
               <X className="w-5 h-5" />
-              Cancel Search
+              {t('cancelSearch')}
             </button>
           </div>
         </div>
@@ -461,11 +466,11 @@ export default function PlayView({ socket, user, onNavigate }) {
           <div className="card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className={`w-14 h-14 rounded-full bg-gradient-to-br ${myColor === 'w' ? 'from-white to-gray-200' : 'from-komaru-bg to-komaru-textDim'} flex items-center justify-center border-2 ${myColor === 'w' ? 'border-gray-300' : 'border-komaru-border'}`}>
-                <span className="text-2xl">{opponent?.name?.charAt(0).toUpperCase() || '?'}</span>
+                <span className="text-2xl">{opponent?.name ? opponent?.name.charAt(0).toUpperCase() : t('anonymous')}</span>
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-bold text-komaru-text">{opponent?.anonymityEnabled ? 'Anonymous' : (opponent?.name || 'Opponent')}</h3>
+                  <h3 className="text-lg font-bold text-komaru-text">{opponent?.anonymityEnabled ? t('anonymous') : (opponent?.name || t('opponent'))}</h3>
                   {opponent?.rating && (
                     <span className={`text-sm font-medium px-2 py-0.5 rounded-full ${getRatingInfo(opponent.rating).color} bg-opacity-20`}>
                       {opponent.rating}
@@ -483,10 +488,10 @@ export default function PlayView({ socket, user, onNavigate }) {
                     onClick={handleCreateInviteLink}
                     disabled={gameOver}
                     className="btn-ghost text-sm flex items-center gap-1"
-                    title="Copy game invite link"
+                    title={t('copyGameInviteLink')}
                   >
                     <Link className="w-4 h-4" />
-                    <span>Link</span>
+                    <span>{t('link')}</span>
                   </button>
                 </div>
               )}
@@ -497,14 +502,14 @@ export default function PlayView({ socket, user, onNavigate }) {
                 disabled={gameOver}
                 className="btn-ghost text-sm"
               >
-                Offer Draw
+                {t('offerDraw')}
               </button>
               <button
                 onClick={handleResign}
                 disabled={gameOver}
                 className="btn-danger text-sm"
               >
-                Resign
+                {t('resign')}
               </button>
             </div>
           </div>
@@ -546,9 +551,9 @@ export default function PlayView({ socket, user, onNavigate }) {
                   </div>
                   <div>
                     <p className="font-bold text-komaru-text">
-                      {result === 'draw' ? 'Draw!' : result === myColor ? 'You Won!' : 'You Lost'}
+                      {result === 'draw' ? t('draw') : result === myColor ? t('youWon') : t('youLost')}
                     </p>
-                    <p className="text-sm text-komaru-textMuted">Game over</p>
+                    <p className="text-sm text-komaru-textMuted">{t('gameOver')}</p>
                   </div>
                 </div>
               ) : (
@@ -564,10 +569,10 @@ export default function PlayView({ socket, user, onNavigate }) {
                   </div>
                   <div>
                     <p className="font-medium text-komaru-text">
-                      {myColor === (gameState ? new Chess(gameState).turn() : 'w') ? 'Your turn' : "Opponent's turn"}
+                      {myColor === (gameState ? new Chess(gameState).turn() : 'w') ? t('yourTurn') : t('opponentsTurn')}
                     </p>
                     <p className="text-sm text-komaru-textMuted">
-                      {selectedTimeControl.label} • {selectedTimeControl.increment > 0 ? `+${selectedTimeControl.increment}s` : 'No increment'}
+                      {selectedTimeControl.label} • {selectedTimeControl.increment > 0 ? `+${selectedTimeControl.increment}s` : t('noIncrement')}
                     </p>
                   </div>
                 </div>
@@ -576,21 +581,21 @@ export default function PlayView({ socket, user, onNavigate }) {
             <div className="flex items-center gap-2">
               {showRematch && (
                 <div className="flex items-center gap-2">
-                  <span className="text-sm text-komaru-textMuted">Rematch?</span>
-                  <button onClick={handleRematch} className="btn-primary text-sm">Accept</button>
-                  <button onClick={handleDeclineRematch} className="btn-outline text-sm">Decline</button>
+                  <span className="text-sm text-komaru-textMuted">{t('rematchQuestion')}</span>
+                  <button onClick={handleRematch} className="btn-primary text-sm">{t('accept')}</button>
+                  <button onClick={handleDeclineRematch} className="btn-outline text-sm">{t('decline')}</button>
                 </div>
               )}
               {!gameOver && !showRematch && (
                 <button onClick={() => setShowRematch(true)} className="btn-outline text-sm">
                   <RefreshCw className="w-4 h-4 mr-1" />
-                  Rematch
+                  {t('rematch')}
                 </button>
               )}
               {gameOver && !showRematch && (
                 <button onClick={() => { setGameId(null); setOpponent(null); }} className="btn-primary">
                   <Search className="w-4 h-4 mr-1" />
-                  New Game
+                  {t('newGame')}
                 </button>
               )}
             </div>
@@ -601,9 +606,9 @@ export default function PlayView({ socket, user, onNavigate }) {
           <div className="w-20 h-20 rounded-full bg-komaru-bg border border-komaru-border flex items-center justify-center mb-6">
             <Zap className="w-10 h-10 text-komaru-accent" />
           </div>
-          <h3 className="text-xl font-bold text-komaru-text mb-2">Ready to Play?</h3>
+          <h3 className="text-xl font-bold text-komaru-text mb-2">{t('readyToPlay')}</h3>
           <p className="text-komaru-textMuted text-center max-w-md mb-6">
-            Select a time control above and click "Play" to find an opponent matched to your rating.
+            {t('selectTimeControlAndClickPlayToFindOpponentMatchedToYourRating')}
           </p>
           <button
             onClick={handleSearch}
@@ -614,7 +619,7 @@ export default function PlayView({ socket, user, onNavigate }) {
             Find Game ({selectedTimeControl.label})
           </button>
           <p className="text-xs text-komaru-textDim mt-4 text-center">
-            {socket ? 'Connected to server' : 'Connecting...'}
+            {socket ? t('connectedToServer') : t('connecting')}
           </p>
         </div>
       )}

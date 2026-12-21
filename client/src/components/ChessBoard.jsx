@@ -4,10 +4,11 @@ import { RotateCw, Undo2, RotateCcw, Volume2, VolumeX, Crown, Download } from 'l
 import { PlayerTimer } from './PlayerTimer'
 import { TIME_CONTROLS } from './GameClock'
 import {
-  SQUARE_SIZE, BOARD_SIZE, COLORS, PIECE_SVG, getPieceKey,
+  SQUARE_SIZE, BOARD_SIZE, COLORS, getPieceKey,
   squareToCoords, coordsToSquare
 } from '../utils/chess'
 import { useAudio } from '../hooks/useAudio'
+import { loadPieceSet, getSavedPieceSet, savePieceSet, PIECE_SETS, DEFAULT_PIECE_SET } from '../utils/pieceSets'
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 
@@ -60,7 +61,21 @@ function ChessBoard({
   // Premove state
   const [premove, setPremove] = useState(PREMOVE_NONE)
   const [premoveLegal, setPremoveLegal] = useState(false)
+  const [pieceSet, setPieceSet] = useState(getSavedPieceSet())
+  const [loadedPieces, setLoadedPieces] = useState({})
+  const [piecesLoading, setPiecesLoading] = useState(false)
   const boardRef = useRef(null)
+
+  // Load piece SVGs when piece set changes
+  useEffect(() => {
+    const loadPieces = async () => {
+      setPiecesLoading(true)
+      const pieces = await loadPieceSet(pieceSet)
+      setLoadedPieces(pieces)
+      setPiecesLoading(false)
+    }
+    loadPieces()
+  }, [pieceSet])
   const lastMoveRef = useRef(null)
 
   const {
@@ -615,13 +630,13 @@ function ChessBoard({
                     )}
 
                     {/* Pieces */}
-                    {piece && pieceKey && PIECE_SVG[pieceKey] && (
+                    {piece && pieceKey && loadedPieces[pieceKey] && (
                       <image
                         x={col * SQUARE_SIZE + 4}
                         y={row * SQUARE_SIZE + 4}
                         width={SQUARE_SIZE - 8}
                         height={SQUARE_SIZE - 8}
-                        href={`data:image/svg+xml;base64,${btoa(PIECE_SVG[pieceKey])}`}
+                        href={loadedPieces[pieceKey]}
                         style={{
                           pointerEvents: 'none',
                           transition: 'transform 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
@@ -868,6 +883,11 @@ function ChessBoard({
             Check
           </span>
         )}
+        {pieceSet !== DEFAULT_PIECE_SET && (
+          <span className="flex items-center gap-1 px-2 py-1 bg-komaru-accent/10 border border-komaru-accent/30 rounded-lg text-komaru-accent text-xs font-medium">
+            <span className="uppercase">{pieceSet}</span>
+          </span>
+        )}
         {/* Premove indicator */}
         {premove && premoveLegal && isOpponentTurn && (
           <span className="flex items-center gap-1 px-2 py-1 bg-komaru-accent/10 border border-komaru-accent/30 rounded-lg text-komaru-accent text-xs font-medium">
@@ -888,15 +908,27 @@ function ChessBoard({
       {promotionSquare && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 backdrop-blur-sm">
           <div className="bg-komaru-card border border-komaru-border rounded-xl p-6 flex gap-3">
-            {['q', 'r', 'b', 'n'].map(piece => (
-              <button
-                key={piece}
-                onClick={() => handlePromotion(piece)}
-                className="w-16 h-16 bg-komaru-bg border border-komaru-border rounded-lg hover:border-komaru-accent hover:bg-komaru-border transition-all flex items-center justify-center"
-              >
-                <span dangerouslySetInnerHTML={{ __html: PIECE_SVG[`${game.turn() === 'w' ? 'w' : 'b'}${piece.toUpperCase()}`] }} />
-              </button>
-            ))}
+            {['q', 'r', 'b', 'n'].map(piece => {
+              const promoPieceKey = `${game.turn() === 'w' ? 'w' : 'b'}${piece.toUpperCase()}`
+              return (
+                <button
+                  key={piece}
+                  onClick={() => handlePromotion(piece)}
+                  className="w-16 h-16 bg-komaru-bg border border-komaru-border rounded-lg hover:border-komaru-accent hover:bg-komaru-border transition-all flex items-center justify-center"
+                >
+                  {loadedPieces && loadedPieces[promoPieceKey] ? (
+                    <image
+                      x="6"
+                      y="6"
+                      width="64"
+                      height="64"
+                      href={loadedPieces[promoPieceKey]}
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  ) : null}
+                </button>
+              )
+            })}
           </div>
         </div>
       )}
