@@ -109,7 +109,7 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) 
           aria-expanded={isMoreExpanded}
           aria-label={isMoreExpanded ? 'Скрыть ещё' : 'Показать ещё'}
         >
-          <span>Ещё</span>
+          <span>{isMoreExpanded ? 'Меньше' : 'Ещё'}</span>
           <svg className="w-4 h-4 transform ${
             isMoreExpanded ? 'rotate-180' : ''
           } transition-transform" viewBox="0 0 24 24" fill="currentColor">
@@ -188,9 +188,9 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) 
         {/* Quick action buttons row */}
         <div className="w-full flex flex-col sm:flex-row gap-2">
           <button
-            onClick={() => onNavigate('profile')}
+            onClick={() => onNavigate('play')}
             className="flex-1 flex items-center gap-2 px-3 py-2 rounded text-sm font-medium text-komaru-accent hover:bg-komaru-accent/10 transition-all duration-200 ease-in-out"
-            aria-label="Профиль"
+            aria-label="Поиск"
           >
             <Search className="w-3.5 h-3.5" />
             <span>{t('search', lang)}</span>
