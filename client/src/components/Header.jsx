@@ -1,4 +1,4 @@
-import { Menu, Crown, ChevronDown, Bell, Globe } from 'lucide-react'
+import { Menu, Crown, ChevronDown, Bell, Globe, Sun, Moon } from 'lucide-react'
 import { useState, useRef, useCallback } from 'react'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../context/AuthContext'

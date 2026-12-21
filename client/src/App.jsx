@@ -20,7 +20,7 @@ const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'lea
 function ViewContent({ currentView, socket, user, onNavigate }) {
   switch (currentView) {
     case 'play':
-      return <PlayView socket={socket} user={user} onNavigate={onNavigate} />
+      return <PlayView socket={socket} user={user} onNavigate={onNavigate} addNotification={addNotification} />
     case 'bots':
       return <BotsView socket={socket} user={user} onNavigate={onNavigate} />
     case 'analysis':
@@ -32,7 +32,7 @@ function ViewContent({ currentView, socket, user, onNavigate }) {
     case 'friends':
       return (
         <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6">
-          <FriendsView user={user} onNavigate={navigateTo} />
+          <FriendsView user={user} onNavigate={onNavigate} />
         </div>
       )
     case 'leaderboard':
@@ -49,7 +49,7 @@ function ViewContent({ currentView, socket, user, onNavigate }) {
     case 'settings':
       return <SettingsView socket={socket} user={user} onNavigate={onNavigate} />
     default:
-      return <PlayView socket={socket} user={user} onNavigate={onNavigate} />
+      return <PlayView socket={socket} user={user} onNavigate={onNavigate} addNotification={addNotification} />
   }
 }
 
@@ -122,7 +122,6 @@ function App() {
 
   // Handle header search
   const handleSearch = useCallback((query) => {
-    setHeaderSearch(query)
     if (query.trim()) {
       console.log('Search:', query)
     }
@@ -238,6 +237,7 @@ function App() {
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
           resetCache={resetCache}
+          addNotification={addNotification}
         />
 
         {/* Main Layout */}

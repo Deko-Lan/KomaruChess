@@ -54,7 +54,7 @@ const QUICK_START_CONTROLS = [
   { id: 'custom', label: 'Своя игра', initial: 60, increment: 0 },
 ]
 
-export default function PlayView({ socket, user, onNavigate }) {
+export default function PlayView({ socket, user, onNavigate, addNotification }) {
   const [selectedTab, setSelectedTab] = useState('quick') // 'quick', 'lobby', 'friend'
   const [selectedTimeControl, setSelectedTimeControl] = useState(LICHESS_TIME_CONTROLS[5]) // 3+2 Blitz
   const [searching, setSearching] = useState(false)

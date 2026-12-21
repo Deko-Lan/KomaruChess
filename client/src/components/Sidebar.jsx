@@ -29,7 +29,7 @@ const TabItem = ({ label, icon, onClick, isActive }) => {
 
 function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) {
   const { username, rating, role } = user || {}
-  const { language } = useAuth()
+  const { language, logout } = useAuth()
   const lang = language || 'ru'
 
   const handleTabChange = useCallback((viewId) => {
@@ -195,18 +195,17 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) 
             <Search className="w-3.5 h-3.5" />
             <span>{t('search', lang)}</span>
           </button>
-          <a
-            href="/settings"
-            onClick={(e) => { e.preventDefault(); onUserAction('settings'); }}
+          <button
+            onClick={() => onNavigate('settings')}
             className="flex-1 flex items-center gap-2 px-3 py-2 rounded text-sm font-medium text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent transition-all duration-200 ease-in-out"
-            aria-url="/settings"
+            aria-label="Settings"
           >
             <SettingsIcon className="w-3.5 h-3.5" />
             <span>{t('settings', lang)}</span>
-          </a>
+          </button>
           {user && (
             <button
-              onClick={() => onUserAction('logout')}
+              onClick={() => logout()}
               className="flex-1 flex items-center gap-2 px-3 py-2 rounded text-sm font-medium text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-all duration-200 ease-in-out"
               aria-label="Выйти"
             >
