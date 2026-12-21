@@ -10,11 +10,11 @@ import { PIECE_SETS, DEFAULT_PIECE_SET, loadPieceSet, getSavedPieceSet, savePiec
 
 // Board color schemes (default: blue-white, like Lichess)
 const BOARD_SCHEMES = [
-  { id: 'blue-white', label: 'Blue-White', light: '#fff8c9', dark: '#3298db' },
-  { id: 'green-black', label: 'Green-Black', light: '#eeeed2', dark: '#779552' },
-  { id: 'brown-blue', label: 'Brown-Blue', light: '#f0d9b5', dark: '#b58863' },
-  { id: 'purple-orange', label: 'Purple-Orange', light: '#e6c9f5', dark: '#a267b8' },
-  { id: 'gray-red', label: 'Gray-Red', light: '#f2f2f2', dark: '#9999ff' },
+  { id: 'blue-white', label: 'Голубо-белая', light: '#fff8c9', dark: '#3298db' },
+  { id: 'green-black', label: 'Зелёно-кремовая', light: '#eeeed2', dark: '#779552' },
+  { id: 'brown-blue', label: 'Коричневая классика', light: '#f0d9b5', dark: '#b58863' },
+  { id: 'purple-orange', label: 'Лавандовая', light: '#e6c9f5', dark: '#a267b8' },
+  { id: 'gray-red', label: 'Серо-сиреневая', light: '#f2f2f2', dark: '#9999ff' },
 ]
 
 const BACKGROUND_OPTIONS = [
@@ -26,7 +26,7 @@ const BACKGROUND_OPTIONS = [
 const COUNTRY_CODES = [
   'RU', 'KZ', 'KG', 'BY', 'US', 'CN', 'IN', 'DE', 'FR', 'GB',
   'JP', 'BR', 'CA', 'AU', 'ES', 'IT', 'KR', 'PL', 'NL', 'TR',
-  'UA', 'VN', 'OTHER', 'ANON',
+  'UA', 'VN', 'OTHER',
 ]
 
 function SettingsView({ user, onNavigate }) {
@@ -196,30 +196,6 @@ function SettingsView({ user, onNavigate }) {
         {t('settings', lang)}
       </h1>
 
-      {/* Anonymity Settings */}
-      <div className="card p-6">
-        <h2 className="text-lg font-semibold text-komaru-text mb-1 flex items-center gap-2">
-          {user?.anonymityEnabled ? <EyeOff className="w-5 h-5 text-komaru-accent" /> : <Eye className="w-5 h-5 text-komaru-accent" />}
-          {lang === 'ru' ? 'Анонимность' : lang === 'vi' ? 'Ẩn danh' : 'Anonymity'}
-        </h2>
-        <p className="text-sm text-komaru-textMuted mb-4">
-          {lang === 'ru'
-            ? 'Скрыть ваш никнейм и флаг страны в партиях от оппонентов.'
-            : lang === 'vi'
-            ? 'Ẩn biệt danh và cờ quốc gia của bạn trong các ván cờ với đối thủ.'
-            : 'Hide your nickname and country flag from opponents in games.'}
-        </p>
-        <button
-          onClick={() => updateUser({ anonymityEnabled: !user?.anonymityEnabled })}
-          className={`btn-outline flex items-center gap-2 ${user?.anonymityEnabled ? 'border-komaru-accent text-komaru-accent' : ''}`}
-        >
-          {user?.anonymityEnabled ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-          {user?.anonymityEnabled
-            ? (lang === 'ru' ? 'Анонимность включена' : lang === 'vi' ? 'Đã bật ẩn danh' : 'Anonymity enabled')
-            : (lang === 'ru' ? 'Анонимность выключена' : lang === 'vi' ? 'Đã tắt ẩn danh' : 'Anonymity disabled')}
-        </button>
-      </div>
-
       {/* Language */}
       <div className="card p-6">
         <h2 className="text-lg font-semibold text-komaru-text mb-1 flex items-center gap-2">
@@ -239,7 +215,7 @@ function SettingsView({ user, onNavigate }) {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-komaru-textMuted" />
             <input
               type="text"
-              placeholder={t('searchPlaceholder', lang) || (lang === 'ru' ? 'Поиск языка...' : lang === 'vi' ? 'Tìm kiếm ngôn ngữ...' : 'Search language...')}
+              placeholder={lang === 'ru' ? 'Поиск языка...' : lang === 'vi' ? 'Tìm kiếm ngôn ngữ...' : 'Search language...'}
               value={languageSearch}
               onChange={(e) => setLanguageSearch(e.target.value)}
               className="w-full px-4 py-2 pl-10 pr-4 bg-komaru-bg border border-komaru-border rounded-xl text-komaru-text placeholder-komaru-textMuted focus:border-komaru-accent focus:outline-none transition-colors"
@@ -253,7 +229,7 @@ function SettingsView({ user, onNavigate }) {
               </button>
             )}
           </div>
-          <div className="max-h-60 overflow-y-auto scrollbar-thin">
+          <div className="max-h-60 overflow-y-auto scrollbar-thin grid grid-cols-2 sm:grid-cols-3 gap-3">
             {filteredLanguages.map(l => (
               <button
                 key={l.code}
@@ -582,8 +558,8 @@ function SettingsView({ user, onNavigate }) {
             )}
           </div>
 
-          {/* Right: Live board preview */}
-          <div className="w-48 h-64 lg:w-64 lg:h-80 flex flex-col items-center justify-center border border-komaru-border rounded-xl bg-komaru-card overflow-hidden relative">
+          {/* Right: Live board preview with figures */}
+          <div className="w-full lg:w-64 lg:h-80 flex flex-col items-center justify-center border border-komaru-border rounded-xl bg-komaru-card overflow-hidden relative">
             <div className="absolute inset-0 grid grid-cols-8 grid-rows-8" style={{ width: '100%', height: '100%' }}>
               {[...Array(64)].map((_, i) => {
                 const row = Math.floor(i / 8)
@@ -601,73 +577,11 @@ function SettingsView({ user, onNavigate }) {
             <div className="absolute bottom-2 left-2 text-[10px] text-komaru-textMuted font-mono">
               {lang === 'ru' ? 'Предпросмотр' : lang === 'vi' ? 'Xem trước' : 'Preview'}
             </div>
+            <div className="absolute top-4 right-4 flex flex-col gap-2">
+              <img src="/pieces/lichess/cburnett/wK.svg" alt="King" className="w-10 h-10" />
+              <img src="/pieces/lichess/cburnett/wN.svg" alt="Knight" className="w-10 h-10" />
+            </div>
           </div>
-        </div>
-      </div>
-
-      {/* Piece Set Selector */}
-      <div className="card p-6">
-        <h2 className="text-lg font-semibold text-komaru-text mb-1 flex items-center gap-2">
-          {lang === 'ru' ? 'Набор фигур' : lang === 'vi' ? 'Bộ quân cờ' : 'Piece Set'}
-        </h2>
-        <p className="text-sm text-komaru-textMuted mb-4">
-          {lang === 'ru'
-            ? 'Выберите стиль шахматных фигур. Выбор сохраняется в локальном хранилище.'
-            : lang === 'vi'
-            ? 'Chọn phong cách quân cờ. Lựa chọn của bạn được lưu trong bộ nhớ cục bộ.'
-            : 'Select a piece set style. Your choice is saved in local storage.'}
-        </p>
-        <div className="flex flex-col gap-2">
-          {PIECE_SETS.map((pSet) => (
-            <button
-              key={pSet.id}
-              onClick={() => {
-                savePieceSet(pSet.id)
-                setPieceSetState(pSet.id)
-                if (typeof window !== 'undefined') {
-                  const root = document.documentElement
-                  root.style.setProperty('--komaru-piece-set', pSet.id)
-                }
-                onNavigate?.({ type: 'pieceSet', value: pSet.id })
-              }}
-              className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
-                pieceSetState === pSet.id
-                  ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
-                  : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
-              }`}
-            >
-              <span className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg flex items-center justify-center text-xl font-medium">{pSet.label}</span>
-                <span className="font-medium">{pSet.label}</span>
-                <span className="text-xs font-bold uppercase opacity-60">{pSet.id}</span>
-              </span>
-              {pieceSetState === pSet.id && <Check className="w-5 h-5 text-komaru-accent" />}
-            </button>
-          ))}
-          <button
-            key="default"
-            onClick={() => {
-              savePieceSet(DEFAULT_PIECE_SET)
-              setPieceSetState(DEFAULT_PIECE_SET)
-              if (typeof window !== 'undefined') {
-                const root = document.documentElement
-                root.style.setProperty('--komaru-piece-set', DEFAULT_PIECE_SET)
-              }
-              onNavigate?.({ type: 'pieceSet', value: DEFAULT_PIECE_SET })
-            }}
-            className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
-              pieceSetState === DEFAULT_PIECE_SET
-                ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
-                : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
-            }`}
-          >
-            <span className="flex items-center gap-3">
-              <span className="w-8 h-8 rounded-lg flex items-center justify-center text-xl font-medium">Default</span>
-              <span className="font-medium">Default</span>
-              <span className="text-xs font-bold uppercase opacity-60">cburnett</span>
-            </span>
-            {pieceSetState === DEFAULT_PIECE_SET && <Check className="w-5 h-5 text-komaru-accent" />}
-          </button>
         </div>
       </div>
 
@@ -710,6 +624,30 @@ function SettingsView({ user, onNavigate }) {
             </button>
           </div>
         )}
+      </div>
+
+      {/* Anonymity Settings */}
+      <div className="card p-6">
+        <h2 className="text-lg font-semibold text-komaru-text mb-1 flex items-center gap-2">
+          {user?.anonymityEnabled ? <EyeOff className="w-5 h-5 text-komaru-accent" /> : <Eye className="w-5 h-5 text-komaru-accent" />}
+          {lang === 'ru' ? 'Анонимность' : lang === 'vi' ? 'Ẩn danh' : 'Anonymity'}
+        </h2>
+        <p className="text-sm text-komaru-textMuted mb-4">
+          {lang === 'ru'
+            ? 'Скрыть ваш никнейм и флаг страны в партиях от оппонентов.'
+            : lang === 'vi'
+            ? 'Ẩn biệt danh và cờ quốc gia của bạn trong các ván cờ với đối thủ.'
+            : 'Hide your nickname and country flag from opponents in games.'}
+        </p>
+        <button
+          onClick={() => updateUser({ anonymityEnabled: !user?.anonymityEnabled })}
+          className={`btn-outline flex items-center gap-2 ${user?.anonymityEnabled ? 'border-komaru-accent text-komaru-accent' : ''}`}
+        >
+          {user?.anonymityEnabled ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+          {user?.anonymityEnabled
+            ? (lang === 'ru' ? 'Анонимность включена' : lang === 'vi' ? 'Đã bật ẩn danh' : 'Anonymity enabled')
+            : (lang === 'ru' ? 'Анонимность выключена' : lang === 'vi' ? 'Đã tắt ẩn danh' : 'Anonymity disabled')}
+        </button>
       </div>
     </div>
   )

@@ -50,12 +50,12 @@ export const PIECE_SETS = [
   { id: 'xkcd', label: 'XKCD' },
 ]
 
-export const DEFAULT_PIECE_SET = 'cburnett'
-
 const PIECE_KEYS = [
   'wK', 'wQ', 'wR', 'wB', 'wN', 'wP',
   'bK', 'bQ', 'bR', 'bB', 'bN', 'bP',
 ]
+
+export const DEFAULT_PIECE_SET = 'cburnett'
 
 const cache = new Map()
 
@@ -67,6 +67,27 @@ export function getSavedPieceSet() {
 export function savePieceSet(setId) {
   if (typeof window === 'undefined') return
   localStorage.setItem('komaru_piece_set', setId)
+}
+
+export const DEFAULT_BOARD_COLORS = {
+  light: '#dee3e6',
+  dark: '#4b7399',
+}
+
+export function getBoardColors() {
+  const saved = localStorage.getItem('komaru_board_colors')
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved)
+      return {
+        light: parsed.light || DEFAULT_BOARD_COLORS.light,
+        dark: parsed.dark || DEFAULT_BOARD_COLORS.dark,
+      }
+    } catch (e) {
+      console.warn('Failed to parse board colors from localStorage')
+    }
+  }
+  return DEFAULT_BOARD_COLORS
 }
 
 async function fetchPieceSVG(setName, pieceKey) {

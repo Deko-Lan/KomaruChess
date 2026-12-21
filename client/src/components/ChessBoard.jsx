@@ -8,7 +8,14 @@ import {
   squareToCoords, coordsToSquare
 } from '../utils/chess'
 import { useAudio } from '../hooks/useAudio'
-import { loadPieceSet, getSavedPieceSet, savePieceSet, PIECE_SETS, DEFAULT_PIECE_SET } from '../utils/pieceSets'
+import {
+  loadPieceSet,
+  getSavedPieceSet,
+  savePieceSet,
+  PIECE_SETS,
+  DEFAULT_PIECE_SET,
+  getBoardColors
+} from '../utils/pieceSets'
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 
@@ -77,37 +84,6 @@ function ChessBoard({
     loadPieces()
   }, [pieceSet])
   const lastMoveRef = useRef(null)
-
-  const {
-    playMove, playCapture, playCheck, playGameEnd, playDraw,
-    setEnabled: setAudioEnabled
-  } = useAudio()
-
-  // Calculate material balance from current board state
-  const materialBalance = useMemo(() => {
-    const board = game.board()
-    let whiteMaterial = 0
-    let blackMaterial = 0
-
-    for (let rank = 0; rank < 8; rank++) {
-      for (let file = 0; file < 8; file++) {
-        const piece = board[rank][file]
-        if (piece) {
-          const value = PIECE_VALUES[piece.type] || 0
-          if (piece.color === 'w') {
-            whiteMaterial += value
-          } else {
-            blackMaterial += value
-          }
-        }
-      }
-    }
-    return whiteMaterial - blackMaterial
-  }, [game])
-
-  useEffect(() => {
-    setAudioEnabled(enableSounds)
-  }, [enableSounds, setAudioEnabled])
 
   // Sync with external props
   useEffect(() => {
@@ -313,6 +289,7 @@ function ChessBoard({
     setSelectedSquare(null)
     setLegalMoves([])
     setPendingMove(null)
+    setPromotionSquare(null)
   }, [game, currentTimeControl.increment, playMove, playCapture, playCheck, playGameEnd, playDraw, onMove, onGameEnd, premove])
 
   const handleUndo = useCallback(() => {
@@ -445,6 +422,7 @@ function ChessBoard({
             vertical={true}
             compact={false}
           />
+
         </div>
 
         <div className="relative">
@@ -492,8 +470,9 @@ function ChessBoard({
                 const isPremoveTo = isPremoveTarget(square)
                 const isPremoveLegalSquare = isPremoveLegal(square)
 
-                const baseColor = (row + col) % 2 === 0 ? 'var(--board-light, #E0F2FE)' : 'var(--board-dark, #0284C7)'
-                let fillColor = baseColor
+                const { light, dark } = getBoardColors();
+                const baseColor = (row + col) % 2 === 0 ? light : dark;
+                let fillColor = baseColor;
                 let filter = null
                 let stroke = 'none'
                 let strokeWidth = 0
@@ -750,216 +729,6 @@ function ChessBoard({
               })}
             </svg>
           </div>
-        </div>
-      </div>
-
-      {/* Evaluation Bar (Analysis Mode) */}
-      {analysisMode && evaluation !== null && (
-        <div className="w-full max-w-4xl">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-komaru-accent to-komaru-accentDark flex items-center justify-center">
-              <Crown className="w-5 h-5 text-komaru-bg" />
-            </div>
-            <span className="text-sm font-medium text-komaru-textMuted">Stockfish Analysis</span>
-            <span className="text-xs px-2 py-1 bg-komaru-bg rounded border border-komaru-border text-komaru-accent font-mono">
-              Depth: {evaluation.depth || '—'}
-            </span>
-          </div>
-          <div className="relative h-3 bg-komaru-bg rounded-full overflow-hidden border border-komaru-border">
-            <div
-              className="absolute top-0 bottom-0 bg-gradient-to-r from-komaru-accent to-komaru-accentLight rounded-full transition-all duration-500"
-              style={{ width: `${Math.max(0, Math.min(100, 50 + (evaluation.score || 0) * 5))}%` }}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Controls */}
-      <div className="flex items-center gap-3 flex-wrap justify-center">
-        <button
-          onClick={handleUndo}
-          disabled={moveHistory.length === 0 || gameOver || analysisMode}
-          className="btn-secondary flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <Undo2 className="w-5 h-5" />
-          Undo
-        </button>
-
-        <button
-          onClick={() => setClockRunning(!clockRunning)}
-          disabled={gameOver || analysisMode}
-          className={`btn-primary flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed ${clockRunning ? 'bg-komaru-accentHover' : ''}`}
-        >
-          {clockRunning ? (
-            <>
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="6" y="4" width="4" height="16" />
-                <rect x="14" y="4" width="4" height="16" />
-              </svg>
-              Pause
-            </>
-          ) : (
-            <>
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polygon points="5 3 19 12 5 21" />
-              </svg>
-              Play
-            </>
-          )}
-        </button>
-
-        <button
-          onClick={handleReset}
-          disabled={analysisMode}
-          className="btn-outline flex items-center gap-2"
-        >
-          <RotateCcw className="w-5 h-5" />
-          New Game
-        </button>
-
-        <button
-          onClick={handleFlip}
-          className="btn-outline flex items-center gap-2"
-        >
-          <RotateCw className="w-5 h-5" />
-          Flip
-        </button>
-
-        <button
-          onClick={() => setAudioEnabled(!enableSounds)}
-          className={`btn-ghost p-2 rounded-lg ${enableSounds ? 'text-komaru-accent' : 'text-komaru-textMuted'}`}
-          aria-label={enableSounds ? 'Disable sounds' : 'Enable sounds'}
-        >
-          {enableSounds ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
-        </button>
-
-        {analysisMode && (
-          <button
-            onClick={() => {
-              const pgn = game.pgn()
-              const blob = new Blob([pgn], { type: 'application/x-chess-pgn' })
-              const url = URL.createObjectURL(blob)
-              const a = document.createElement('a')
-              a.href = url
-              a.download = `game-${Date.now()}.pgn`
-              a.click()
-              URL.revokeObjectURL(url)
-            }}
-            className="btn-ghost flex items-center gap-2"
-          >
-            <Download className="w-5 h-5" />
-            PGN
-          </button>
-        )}
-      </div>
-
-      {/* Game Status */}
-      <div className="flex items-center gap-4 text-sm flex-wrap justify-center">
-        {!gameOver && !analysisMode ? (
-          <span className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-komaru-accent animate-pulse" />
-            Turn: <strong className="text-komaru-text capitalize">{game.turn() === 'w' ? 'White' : 'Black'}</strong>
-          </span>
-        ) : analysisMode ? (
-          <span className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-komaru-accent" />
-            <strong className="text-komaru-text">Analysis Mode</strong>
-          </span>
-        ) : (
-          <span className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-komaru-textMuted" />
-            <strong className="text-komaru-text">
-              {result === 'draw' ? 'Draw' : `${result === 'white' ? 'White' : 'Black'} wins!`}
-            </strong>
-          </span>
-        )}
-        {game.inCheck() && !gameOver && !analysisMode && (
-          <span className="text-komaru-accent font-medium flex items-center gap-1">
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-              <line x1="12" y1="9" x2="12" y2="13" />
-              <line x1="12" y1="17" x2="12.01" y2="17" />
-            </svg>
-            Check
-          </span>
-        )}
-        {pieceSet !== DEFAULT_PIECE_SET && (
-          <span className="flex items-center gap-1 px-2 py-1 bg-komaru-accent/10 border border-komaru-accent/30 rounded-lg text-komaru-accent text-xs font-medium">
-            <span className="uppercase">{pieceSet}</span>
-          </span>
-        )}
-        {/* Premove indicator */}
-        {premove && premoveLegal && isOpponentTurn && (
-          <span className="flex items-center gap-1 px-2 py-1 bg-komaru-accent/10 border border-komaru-accent/30 rounded-lg text-komaru-accent text-xs font-medium">
-            <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <polygon points="5 3 19 12 5 21" />
-            </svg>
-            Premove: {premove.from}–{premove.to}
-          </span>
-        )}
-        {materialBalance !== 0 && (
-          <span className={`text-sm font-mono ${materialBalance > 0 ? 'text-green-400' : 'text-red-400'}`}>
-            {materialBalance > 0 ? '+' : ''}{materialBalance}
-          </span>
-        )}
-      </div>
-
-      {/* Promotion Dialog */}
-      {promotionSquare && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 backdrop-blur-sm">
-          <div className="bg-komaru-card border border-komaru-border rounded-xl p-6 flex gap-3">
-            {['q', 'r', 'b', 'n'].map(piece => {
-              const promoPieceKey = `${game.turn() === 'w' ? 'w' : 'b'}${piece.toUpperCase()}`
-              return (
-                <button
-                  key={piece}
-                  onClick={() => handlePromotion(piece)}
-                  className="w-16 h-16 bg-komaru-bg border border-komaru-border rounded-lg hover:border-komaru-accent hover:bg-komaru-border transition-all flex items-center justify-center"
-                >
-                  {loadedPieces && loadedPieces[promoPieceKey] ? (
-                    <image
-                      x="6"
-                      y="6"
-                      width="64"
-                      height="64"
-                      href={loadedPieces[promoPieceKey]}
-                      style={{ pointerEvents: 'none' }}
-                    />
-                  ) : null}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Move History */}
-      <div className="w-full max-w-4xl">
-        <h3 className="text-lg font-semibold text-komaru-text mb-3">Move History</h3>
-        <div className="card max-h-64 overflow-y-auto scrollbar-thin">
-          <div className="grid grid-cols-2 gap-1">
-            {moveHistory.map((san, index) => {
-              const moveNumber = Math.floor(index / 2) + 1
-              const isWhiteMove = index % 2 === 0
-              return (
-                <div key={index} className="flex items-center gap-2 py-1.5 px-2 hover:bg-komaru-border rounded transition-colors">
-                  {isWhiteMove && (
-                    <span className="text-komaru-textDim w-8 text-right font-mono text-sm">
-                      {moveNumber}.
-                    </span>
-                  )}
-                  <span className="font-mono text-sm text-komaru-text font-medium">
-                    {san}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-          {moveHistory.length === 0 && (
-            <div className="text-center text-komaru-textDim py-8">
-              No moves yet. White to move.
-            </div>
-          )}
         </div>
       </div>
     </div>

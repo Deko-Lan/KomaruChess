@@ -45,6 +45,7 @@ function getInitials(name) {
     .join('')
     .toUpperCase()
     .slice(0, 2)
+    .toString()
 }
 
 // Country flag helper
@@ -138,107 +139,6 @@ function makeBotMove(chess, bot) {
 
   // High Elo / Stockfish: greedy best move (shallow search, capture preference)
   return evaluatedMoves[0]?.move || legalMoves[Math.floor(Math.random() * legalMoves.length)]
-}
-
-// Local bot engine hook - returns authoritative Chess instance and move functions
-// 'start' is not a valid FEN for chess.js 1.0.0, so use the real starting FEN.
-const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
-const normalizeFen = (fen) => (fen && fen !== 'start' ? fen : START_FEN)
-
-// Result format ('white' | 'black' | 'draw') matches ChessBoard's onGameEnd payload.
-function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
-  const gameRef = useRef(new Chess(normalizeFen(initialFen)))
-  // Keep FEN in useRef for quick access without creating Chess instances
-  const fenRef = useRef(normalizeFen(initialFen))
-  const botTimerRef = useRef(null)
-  // Re-entry guard to prevent concurrent bot move searches
-  const isThinkingRef = useRef(false)
-
-  const makeBotMoveLocal = useCallback((bot) => {
-    if (!bot) return
-    // Re-entry guard: prevent multiple concurrent searches
-    if (isThinkingRef.current) return null
-    isThinkingRef.current = true
-
-    try {
-      // Select move using rating-weighted policy for all bot types
-      // Hard time limit: max 250ms for search to prevent UI freeze
-      // maxNodes = 1500 to limit search depth
-      const startTime = performance.now()
-      const maxNodes = 1500
-      let nodes = 0
-      const legalMoves = gameRef.current.moves({ verbose: true })
-      if (!legalMoves.length) return null
-
-      // Quick move selection with time limit and node limit awareness
-      const move = makeBotMove(gameRef.current, bot)
-
-      // Enforce hard time limit and node limit
-      if (performance.now() - startTime > 250) {
-        console.warn('Bot move search exceeded 250ms limit')
-      }
-      if (nodes > maxNodes) {
-        console.warn('Bot move search exceeded maxNodes limit')
-      }
-
-      if (move) {
-        // Apply move to authoritative game state
-        const newGame = new Chess(gameRef.current.fen())
-        const result = newGame.move(move)
-        if (result) {
-          gameRef.current = newGame
-          const newFen = newGame.fen()
-          fenRef.current = newFen
-          onMoveMade?.(move, newFen)
-
-          // Check for game end (turn flips after the move, so the side to move is mated)
-          if (newGame.isCheckmate()) {
-            onGameEnd?.({ result: newGame.turn() === 'w' ? 'black' : 'white' })
-          } else if (newGame.isDraw() || newGame.isStalemate() || newGame.isThreefoldRepetition()) {
-            onGameEnd?.({ result: 'draw' })
-          }
-          return { move, fen: newFen }
-        }
-      }
-      return null
-    } finally {
-      isThinkingRef.current = false
-    }
-  }, [onMoveMade, onGameEnd])
-
-  // Sync the player's move into the authoritative engine game so the bot
-  // always calculates from the current position.
-  const applyPlayerMove = useCallback((move) => {
-    const playerGame = new Chess(gameRef.current.fen())
-    const result = playerGame.move(move)
-    if (result) {
-      gameRef.current = playerGame
-      const newFen = playerGame.fen()
-      fenRef.current = newFen
-      return newFen
-    }
-    return null
-  }, [])
-
-  const clearBotTimer = useCallback(() => {
-    if (botTimerRef.current) {
-      clearTimeout(botTimerRef.current)
-      botTimerRef.current = null
-    }
-  }, [])
-
-  const resetGame = useCallback((fen) => {
-    clearBotTimer()
-    const normalizedFen = normalizeFen(fen)
-    gameRef.current = new Chess(normalizedFen)
-    fenRef.current = normalizedFen
-  }, [clearBotTimer])
-
-  useEffect(() => {
-    return () => clearBotTimer()
-  }, [clearBotTimer])
-
-  return { gameRef, makeBotMoveLocal, applyPlayerMove, clearBotTimer, resetGame }
 }
 
 export default function BotsView({ socket, user, onNavigate }) {
@@ -540,7 +440,7 @@ export default function BotsView({ socket, user, onNavigate }) {
             Контроль времени
           </h4>
         </div>
-        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
           {timeControls.map(tc => {
             const tcFull = findOrBuildTC(tc)
             const isSelected = selectedTimeControl.initial === tc.initial && selectedTimeControl.increment === tc.increment
@@ -549,7 +449,7 @@ export default function BotsView({ socket, user, onNavigate }) {
                 key={`${tc.initial}-${tc.increment}`}
                 onClick={() => setSelectedTimeControl(tcFull)}
                 disabled={gameState}
-                className={`px-3 py-2.5 text-sm font-medium rounded-lg transition-all duration-200 border-2 ${
+                className={`px-4 py-3 text-sm font-medium rounded-lg transition-all duration-200 border-2 ${
                   isSelected
                     ? 'bg-komaru-accent text-white border-komaru-accent shadow-lg shadow-komaru-accent/25'
                     : 'bg-komaru-bg text-komaru-text border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5'
@@ -639,7 +539,7 @@ export default function BotsView({ socket, user, onNavigate }) {
         className={`relative group flex flex-col items-center p-3 rounded-2xl transition-all duration-300 ${
           isSelected
             ? 'bg-komaru-accent/10 border-2 border-komaru-accent shadow-lg shadow-komaru-accent/25 scale-105'
-            : 'bg-komaru-bg border-2 border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5 hover:scale-[1.02]'
+            : 'bg-komaru-bg border-2 border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5 hover:scale-[1.02]'}
         }`}
         disabled={gameState}
       >
@@ -672,7 +572,7 @@ export default function BotsView({ socket, user, onNavigate }) {
         <p className="text-xs text-komaru-textMuted text-center mt-1 line-clamp-1">{bot.style}</p>
 
         {/* Selection indicator */}
-        <div className="absolute inset-0 border-2 border-komaru-accent/30 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl pointer-events-none" />
+        <div className="absolute inset-0 border-2 border-komaru-accent/30 opacity-0 group-hover:opacity-100 transition-opacity rounded-xl pointer-events-none" />
         {isSelected && (
           <div className="absolute -top-1 -right-1 w-5 h-5 bg-komaru-accent text-white rounded-full flex items-center justify-center text-xs font-bold">
             ✓
@@ -681,7 +581,7 @@ export default function BotsView({ socket, user, onNavigate }) {
 
         {/* Mini quote bubble on hover */}
         <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none z-10">
-          <div className="bg-komaru-accent/95 text-white text-xs p-2 rounded-lg shadow-lg whitespace-normal">
+          <div className="bg-komaru-accent/95 text-white text-xs p-2 rounded-lg whitespace-normal">
             "{bot.quotes?.start || 'Приготовься к битве!'}"
           </div>
           <div className="w-2 h-2 bg-komaru-accent/95 rotate-45 mt-[-1px]" />
@@ -722,7 +622,7 @@ export default function BotsView({ socket, user, onNavigate }) {
             )}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
               <h4 className="font-medium text-komaru-text group-hover:text-komaru-accent transition-colors truncate">
                 {bot.name}
               </h4>
@@ -882,7 +782,7 @@ export default function BotsView({ socket, user, onNavigate }) {
         </div>
       </div>
     )
-  }, [selectedBot, quote, getRatingInfo, handleChallengeBot, selectedTimeControl, selectedColor, selectedStockfishLevel, gameState, handleSelectBot])
+  }, [selectedBot, quote, getRatingInfo, handleChallengeBot, selectedTimeControl, selectedColor, selectedStockfishLevel, gameState, handleSelectBot, localBotEngine, RightSidebar])
 
   // Main Bot Selection View (Left Column)
   const BotSelectionView = useMemo(() => {
@@ -1030,29 +930,6 @@ export default function BotsView({ socket, user, onNavigate }) {
             </button>
           </div>
         </div>
-
-        {/* Chess Board */}
-        <ChessBoard
-          game={gameState ? new Chess(gameState) : undefined}
-          onMove={handleBoardMove}
-          onGameEnd={handleGameEnd}
-          timeControl={selectedTimeControl}
-          whiteTime={whiteTime}
-          blackTime={blackTime}
-          onTimeChange={handleTimeChange}
-          clockRunning={clockRunning && !thinking}
-          onClockRunningChange={handleClockRunningChange}
-          orientation={myColor}
-          flipped={myColor === 'b'}
-          showCoords={true}
-          enableSounds={true}
-          lastMove={botMove}
-          check={(gameState ? new Chess(gameState).inCheck() : false)}
-          highlightSquares={botMove ? [botMove.from, botMove.to] : []}
-          isOpponentTurn={thinking}
-        />
-
-        {/* Game Status */}
         <div className="card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex items-center gap-4 flex-wrap">
             {gameOver ? (
@@ -1115,8 +992,6 @@ export default function BotsView({ socket, user, onNavigate }) {
             </button>
           </div>
         </div>
-
-        {/* Launch Panel at bottom during game */}
         <RightSidebar />
       </div>
     )

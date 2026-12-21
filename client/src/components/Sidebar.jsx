@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react'
-import { User as UserIcon, LogOut, Home, Bot, Puzzle, Book, Gift, Users, Target, Trophy, Microscope, Folder, Layout, Settings as SettingsIcon, Bell, MessageCircle, Calendar, Mic, LogIn, Shield, Inbox, Package, Minimize, Crown, Search, Eye } from 'lucide-react'
+import { LogOut, Home, Bot, Puzzle, Book, Users, Trophy, Microscope, Settings as SettingsIcon, MessageCircle, Crown, Eye } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { t } from '../locales/translations'
@@ -7,7 +7,7 @@ import { t } from '../locales/translations'
 // Hash-based tab routing: all views use #play, #bots, #puzzles, etc.
 const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'profile', 'settings']
 
-const TabItem = ({ label, icon, onClick, isActive }) => {
+const TabItem = ({ label, icon: Icon, onClick, isActive }) => {
   const handleClick = (e) => {
     e.preventDefault()
     onClick(label)
@@ -21,7 +21,7 @@ const TabItem = ({ label, icon, onClick, isActive }) => {
           : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'
       }`}
     >
-      <icon className="w-4 h-4" />
+      <Icon className="w-4 h-4" />
       <span>{label}</span>
     </button>
   )
@@ -162,8 +162,10 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) 
       <div className="p-2 border-t border-komaru-border mt-auto flex flex-col items-center gap-2">
         {user && (
           <div className="flex flex-col items-center gap-2">
-            <UserIcon
-              className="w-10 h-10 rounded-full bg-komaru-border border border-komaru-border text-komaru-accent"
+            <img
+              src={typeof user.avatar === 'string' ? user.avatar : '/placeholder-avatar.png'}
+              alt={username || 'User'}
+              className="w-10 h-10 rounded-full object-cover bg-komaru-border border border-komaru-border text-komaru-accent"
             />
             <div className="text-center text-xs text-komaru-textMuted">
               {username || 'User'}
@@ -187,14 +189,6 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) 
 
         {/* Quick action buttons row */}
         <div className="w-full flex flex-col sm:flex-row gap-2">
-          <button
-            onClick={() => onNavigate('play')}
-            className="flex-1 flex items-center gap-2 px-3 py-2 rounded text-sm font-medium text-komaru-accent hover:bg-komaru-accent/10 transition-all duration-200 ease-in-out"
-            aria-label="Поиск"
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span>{t('search', lang)}</span>
-          </button>
           <button
             onClick={() => onNavigate('settings')}
             className="flex-1 flex items-center gap-2 px-3 py-2 rounded text-sm font-medium text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent transition-all duration-200 ease-in-out"

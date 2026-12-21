@@ -292,7 +292,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   }
 
   return (
-    <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6">
+    <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6 min-h-[calc(100vh-64px)]">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
@@ -319,7 +319,9 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
             { id: 'custom', label: t('customGame'), icon: Zap },
             { id: 'lobby', label: t('lobby'), icon: Users },
             { id: 'friend', label: t('playWithFriend'), icon: UserPlus },
-          ].map(tab => (
+          ].map(tab => {
+            const TabIcon = tab.icon
+            return (
             <button
               key={tab.id}
               onClick={() => {
@@ -335,10 +337,11 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                   : 'border-transparent text-komaru-textMuted hover:text-komaru-text hover:bg-komaru-bg'
               }`}
             >
-              <tab.icon className="w-4 h-4" />
+              <TabIcon className="w-4 h-4" />
               <span>{tab.label}</span>
             </button>
-          ))}
+            )
+          })}
         </div>
 
         {/* Time Control Grid - 3 rows x 4 cols (Lichess style) for Lobby, compact for others */}
@@ -352,7 +355,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                     <span className={`text-xs font-semibold uppercase tracking-wider ${category.color}`}>{category.label}</span>
                     <div className="flex-1 h-px bg-komaru-border" />
                   </div>
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-4 gap-3">
                     {LICHESS_TIME_CONTROLS
                       .filter(tc => tc.category === category.id)
                       .map(tc => (
@@ -360,15 +363,15 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                           key={tc.id}
                           onClick={() => !searching && !gameId && setSelectedTimeControl(tc)}
                           disabled={searching || gameId}
-                          className={`p-3 rounded-lg border transition-all duration-200 text-center relative ${
+                          className={`p-4 py-3 rounded-xl border transition-all duration-200 text-center relative ${
                             selectedTimeControl.id === tc.id
                               ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-accent'
                               : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/50'
                           } ${(searching || gameId) ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
-                          <span className="font-bold text-sm">{tc.label}</span>
+                          <span className="font-bold text-base">{tc.label}</span>
                           {selectedTimeControl.id === tc.id && (
-                            <div className="absolute inset-0 border border-komaru-accent/30 pointer-events-none rounded-lg" />
+                            <div className="absolute inset-0 border border-komaru-accent/30 pointer-events-none rounded-xl" />
                           )}
                         </button>
                       ))}
@@ -608,15 +611,15 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           </div>
           <h3 className="text-xl font-bold text-komaru-text mb-2">{t('readyToPlay')}</h3>
           <p className="text-komaru-textMuted text-center max-w-md mb-6">
-            {t('selectTimeControlAndClickPlayToFindOpponentMatchedToYourRating')}
+            Выберите контроль времени и нажмите «Найти игру», чтобы найти соперника, соответствующего вашему рейтингу.
           </p>
           <button
             onClick={handleSearch}
             disabled={!socket}
-            className="btn-primary w-full max-w-xs flex items-center justify-center gap-2"
+            className="btn-primary w-full max-w-xs flex items-center justify-center gap-2 py-3 text-base font-semibold"
           >
             <Zap className="w-5 h-5" />
-            Find Game ({selectedTimeControl.label})
+            Найти игру ({selectedTimeControl.label})
           </button>
           <p className="text-xs text-komaru-textDim mt-4 text-center">
             {socket ? t('connectedToServer') : t('connecting')}

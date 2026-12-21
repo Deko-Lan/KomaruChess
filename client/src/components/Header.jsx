@@ -126,11 +126,19 @@ function Header({
           {user && (
             <div className="flex items-center gap-2 px-3 py-1 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors">
               <img
-                src={user.avatar || '/placeholder-avatar.png'}
+                src={typeof user.avatar === 'string' ? user.avatar : '/placeholder-avatar.png'}
                 alt={user.username}
                 className="w-8 h-8 rounded-full object-cover"
               />
               <span className="text-sm font-medium text-[var(--komaru-text)]">{user.username}</span>
+              {user.role && user.role !== 'user' && (
+                <>
+                  <Crown className="w-4 h-4 text-[var(--komaru-accent)]" />
+                  <span className="text-xs font-bold text-[var(--komaru-accent)] uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--komaru-accent)]/10">
+                    {user.role}
+                  </span>
+                </>
+              )}
             </div>
           )}
 
@@ -172,12 +180,10 @@ function Header({
                         key={notif.id}
                         className={`p-4 border-b border-[var(--komaru-border)] flex items-start gap-3 ${!notif.read ? 'bg-[var(--komaru-accent)]/5' : ''}`}
                       >
-                        <div className="flex-1 min-w-0">
-                          {notif.title && (
-                            <p className="font-medium text-[var(--komaru-text)]">{notif.title}</p>
-                          )}
-                          <p className="text-sm text-[var(--komaru-text-muted)]">{notif.message}</p>
-                        </div>
+                        {notif.title && (
+                          <p className="font-medium text-[var(--komaru-text)]">{notif.title}</p>
+                        )}
+                        <p className="text-sm text-[var(--komaru-text-muted)]">{notif.message}</p>
                         <button
                           onClick={() => onDismissNotification(notif.id)}
                           className="btn-ghost p-1.5 text-[var(--komaru-text-muted)] hover:text-[var(--komaru-text)]"
