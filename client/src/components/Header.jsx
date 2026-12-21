@@ -1,5 +1,5 @@
-import { Menu, Crown, ChevronDown, Bell, Globe, Sun, Moon } from 'lucide-react'
-import { useState, useRef, useCallback } from 'react'
+import { Menu, Crown, ChevronDown, Bell, Globe, Sun, Moon, X } from 'lucide-react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../context/AuthContext'
 import { t } from '../locales/translations'
@@ -29,7 +29,7 @@ function Header({
   const langMenuRef = useRef(null)
   const notificationsRef = useRef(null)
 
-  useCallback(() => {
+  useEffect(() => {
     const handleClickOutside = (event) => {
       if (notificationsRef.current && !notificationsRef.current.contains(event.target)) {
         setNotificationsOpen(false)
@@ -121,6 +121,18 @@ function Header({
               <Moon className="w-5 h-5 text-[var(--komaru-accent)]" />
             )}
           </button>
+
+          {/* User Profile in Top-Right Corner */}
+          {user && (
+            <div className="flex items-center gap-2 px-3 py-1 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors">
+              <img
+                src={user.avatar || '/placeholder-avatar.png'}
+                alt={user.username}
+                className="w-8 h-8 rounded-full object-cover"
+              />
+              <span className="text-sm font-medium text-[var(--komaru-text)]">{user.username}</span>
+            </div>
+          )}
 
           {/* Notifications Bell */}
           <div className="relative" ref={notificationsRef}>

@@ -213,6 +213,7 @@ export const translations = {
     quickStart: 'Быстрый старт',
     lobby: 'Лобби',
     playWithFriend: 'Играть с другом по ссылке',
+    search: 'Поиск',
     customGame: 'Своя игра',
     cancelSearch: 'Отменить поиск',
     opponentDisconnected: 'Соперник отключился',
@@ -281,6 +282,7 @@ export const translations = {
   },
   en: {
     searchPlaceholder: 'Search players, games...',
+    search: 'Search',
     notifications: 'Notifications',
     clearAll: 'Clear all',
     noNotifications: 'No notifications',

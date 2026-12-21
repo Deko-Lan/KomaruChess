@@ -17,7 +17,7 @@ import { useSocket } from './hooks/useSocket'
 // Hash-based routing: all tabs use #play, #bots, #puzzles, etc.
 const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'leaderboard', 'profile', 'settings']
 
-function ViewContent({ currentView, socket, user, onNavigate }) {
+function ViewContent({ currentView, socket, user, onNavigate, addNotification }) {
   switch (currentView) {
     case 'play':
       return <PlayView socket={socket} user={user} onNavigate={onNavigate} addNotification={addNotification} />
@@ -264,6 +264,7 @@ function App() {
               socket={socket}
               user={user}
               onNavigate={navigateTo}
+              addNotification={addNotification}
             />
           </main>
         </div>
