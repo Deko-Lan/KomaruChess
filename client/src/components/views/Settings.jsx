@@ -5,7 +5,7 @@ import { useTheme } from '../../context/ThemeContext'
 import { t, getCountryName, LANGUAGES } from '../../locales/translations'
 import { getFlagEmoji } from '../../services/geoip'
 import { ColorPicker } from './ColorPicker'
-import { PIECE_SETS, DEFAULT_PIECE_SET, loadPieceSet, getSavedPieceSet, savePieceSet } from '../../utils/pieceSets'
+import { PIECE_SETS, DEFAULT_PIECE_SET, getBoardColors, getSavedPieceSet, savePieceSet } from '../../utils/pieceSets'
 
 
 // Board color schemes (default: blue-white, like Lichess)
@@ -57,6 +57,7 @@ function SettingsView({ user, onNavigate }) {
     }
     return 'blue-white'
   })
+  const [customBoardColors, setCustomBoardColors] = useState(() => getBoardColors())
   const [pieceSetState, setPieceSetState] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('komaru_piece_set') || DEFAULT_PIECE_SET
@@ -64,11 +65,10 @@ function SettingsView({ user, onNavigate }) {
     return DEFAULT_PIECE_SET
   })
   const [boardBg, setBoardBg] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('komaru_board_bg') || 'default'
-    }
+    if (typeof window !== 'undefined') return localStorage.getItem('komaru_board_bg') || 'default'
     return 'default'
   })
+  const [customBackgroundImage, setCustomBackgroundImage] = useState(() => localStorage.getItem('komaru_board_bg_image') || '')
 
   // Filter languages based on search
   const filteredLanguages = useMemo(() => {
@@ -102,6 +102,9 @@ function SettingsView({ user, onNavigate }) {
   })
 
   const currentCountry = getCountry(geoCountry || user?.country || 'RU')
+  const activeBoardColors = boardScheme === 'custom'
+    ? customBoardColors
+    : BOARD_SCHEMES.find((scheme) => scheme.id === boardScheme) || BOARD_SCHEMES[0]
 
   // Save color theme to localStorage and apply CSS variables immediately
   const saveColorTheme = (color) => {
@@ -204,9 +207,9 @@ function SettingsView({ user, onNavigate }) {
   }
 
   useEffect(() => {
-    const scheme = BOARD_SCHEMES.find((item) => item.id === boardScheme) || BOARD_SCHEMES[0]
+    const scheme = boardScheme === 'custom' ? customBoardColors : BOARD_SCHEMES.find((item) => item.id === boardScheme) || BOARD_SCHEMES[0]
     applyBoardScheme(scheme)
-  }, [boardScheme])
+  }, [boardScheme, customBoardColors])
 
   // Save board scheme to localStorage
   const saveBoardScheme = (schemeId) => {
@@ -217,6 +220,11 @@ function SettingsView({ user, onNavigate }) {
   const saveBoardBg = (bgId) => {
     localStorage.setItem('komaru_board_bg', bgId)
   }
+
+  useEffect(() => {
+    if (customBackgroundImage) document.documentElement.style.setProperty('--komaru-page-bg-image', `url("${customBackgroundImage}")`)
+    else document.documentElement.style.removeProperty('--komaru-page-bg-image')
+  }, [customBackgroundImage])
 
   return (
     <div className="flex flex-col h-full w-full max-w-3xl mx-auto px-4 py-6 gap-6">
@@ -478,6 +486,13 @@ function SettingsView({ user, onNavigate }) {
                     </button>
                   ))}
                 </div>
+                <div className="mt-5 rounded-xl border border-komaru-border p-4">
+                  <p className="mb-3 text-sm font-semibold text-komaru-text">Свои цвета клеток</p>
+                  <div className="grid grid-cols-2 gap-4">
+                    <label className="flex items-center gap-3 text-sm text-komaru-textMuted">Светлая<input type="color" value={customBoardColors.light} onChange={(event) => { const colors = { ...customBoardColors, light: event.target.value }; setCustomBoardColors(colors); setBoardScheme('custom'); saveBoardScheme('custom') }} className="h-10 w-full cursor-pointer rounded border border-komaru-border bg-komaru-bg p-1" /></label>
+                    <label className="flex items-center gap-3 text-sm text-komaru-textMuted">Тёмная<input type="color" value={customBoardColors.dark} onChange={(event) => { const colors = { ...customBoardColors, dark: event.target.value }; setCustomBoardColors(colors); setBoardScheme('custom'); saveBoardScheme('custom') }} className="h-10 w-full cursor-pointer rounded border border-komaru-border bg-komaru-bg p-1" /></label>
+                  </div>
+                </div>
               </>
             )}
 
@@ -538,6 +553,8 @@ function SettingsView({ user, onNavigate }) {
                       onClick={() => {
                         setBoardBg(bg.id)
                         saveBoardBg(bg.id)
+                        localStorage.removeItem('komaru_board_bg_image')
+                        setCustomBackgroundImage('')
                         if (typeof window !== 'undefined') {
                           document.documentElement.style.setProperty('--komaru-sbg', bg.color)
                         }
@@ -556,6 +573,28 @@ function SettingsView({ user, onNavigate }) {
                     </button>
                   ))}
                 </div>
+                <label className="mt-4 block space-y-2 text-sm text-komaru-text">
+                  <span>Загрузить фон игрового экрана (до 2 МБ)</span>
+                  <input type="file" accept="image/*" className="block w-full text-sm text-komaru-textMuted" onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    if (!file) return
+                    if (!file.type.startsWith('image/') || file.size > 2 * 1024 * 1024) {
+                      window.alert('Выберите изображение размером не более 2 МБ.')
+                      event.target.value = ''
+                      return
+                    }
+                    const reader = new FileReader()
+                    reader.onload = () => {
+                      const image = String(reader.result || '')
+                      localStorage.setItem('komaru_board_bg_image', image)
+                      setCustomBackgroundImage(image)
+                      setBoardBg('custom-image')
+                      saveBoardBg('custom-image')
+                    }
+                    reader.readAsDataURL(file)
+                  }} />
+                  {customBackgroundImage && <button type="button" onClick={() => { localStorage.removeItem('komaru_board_bg_image'); setCustomBackgroundImage(''); setBoardBg('default'); saveBoardBg('default') }} className="btn-ghost text-xs">Убрать изображение</button>}
+                </label>
               </>
             )}
           </div>
@@ -570,7 +609,7 @@ function SettingsView({ user, onNavigate }) {
                 : row === 1 || row === 6 ? 'P' : null
               const color = row < 2 ? 'b' : 'w'
               return (
-                <div key={i} className="aspect-square flex items-center justify-center" style={{ backgroundColor: (row + col) % 2 === 0 ? BOARD_SCHEMES.find((scheme) => scheme.id === boardScheme)?.light : BOARD_SCHEMES.find((scheme) => scheme.id === boardScheme)?.dark }}>
+                <div key={i} className="aspect-square flex items-center justify-center" style={{ backgroundColor: (row + col) % 2 === 0 ? activeBoardColors.light : activeBoardColors.dark }}>
                   {type && <img src={`/pieces/lichess/${pieceSetState}/${color}${type}.svg`} alt={`${color === 'w' ? 'Белые' : 'Чёрные'} ${type}`} className="w-[88%] h-[88%] object-contain" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = `/pieces/lichess/cburnett/${color}${type}.svg` }} />}
                 </div>
               )

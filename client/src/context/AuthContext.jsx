@@ -40,6 +40,7 @@ export function sanitizeUser(userObj) {
     history,
     friends,
     openedPacks,
+    puzzlesSolved: Math.max(0, Math.floor(Number(userObj.puzzlesSolved) || 0)),
     isCrownAdmin: !!userObj.isCrownAdmin,
     isCreator: !!userObj.isCreator,
   }
@@ -174,17 +175,19 @@ export function AuthProvider({ children }) {
 
   const updateUser = useCallback((fields) => {
     if (!fields || typeof fields !== 'object') return null
-    let updated = null
     setUser(prev => {
       if (!prev) return prev
-      updated = sanitizeUser({ ...prev, ...fields })
+      const updated = sanitizeUser({ ...prev, ...fields })
+      saveLocalUser(updated)
       return updated
     })
-    if (updated) saveLocalUser(updated)
-    if ('anonymityEnabled' in fields) {
-      api.updateProfile({ anonymityEnabled: fields.anonymityEnabled }).catch(err => console.warn('Profile sync failed', err))
+    const profileFields = {}
+    if ('anonymityEnabled' in fields) profileFields.anonymityEnabled = fields.anonymityEnabled
+    if ('puzzlesSolved' in fields) profileFields.puzzlesSolved = Math.max(0, Math.floor(Number(fields.puzzlesSolved) || 0))
+    if (Object.keys(profileFields).length) {
+      api.updateProfile(profileFields).catch(err => console.warn('Profile sync failed', err))
     }
-    return updated
+    return true
   }, [])
 
   const saveLocalUser = (userObj) => {

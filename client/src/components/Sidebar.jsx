@@ -7,7 +7,7 @@ import { t } from '../locales/translations'
 // Hash-based tab routing: all views use #play, #bots, #puzzles, etc.
 const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'profile', 'settings']
 
-const TabItem = ({ label, icon: Icon, onClick, isActive }) => {
+const TabItem = ({ label, icon: Icon, onClick, isActive, collapsed }) => {
   const handleClick = (e) => {
     e.preventDefault()
     onClick(label)
@@ -15,19 +15,20 @@ const TabItem = ({ label, icon: Icon, onClick, isActive }) => {
   return (
     <button
       onClick={handleClick}
-      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-left transition-all duration-200 ease-in-out ${
+      title={collapsed ? label : undefined}
+      className={`flex items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${collapsed ? 'justify-center' : 'gap-2 text-left'} ${
         isActive
           ? 'bg-komaru-accent/10 text-komaru-accent'
           : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'
       }`}
     >
       <Icon className="w-4 h-4" />
-      <span>{label}</span>
+      {!collapsed && <span className="truncate">{label}</span>}
     </button>
   )
 }
 
-function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) {
+function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed = false, onClose }) {
   const { username, rating, role } = user || {}
   const { language, logout } = useAuth()
   const lang = language || 'ru'
@@ -50,18 +51,14 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) 
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 w-64 bg-[var(--komaru-sbg)] border-r border-komaru-border flex flex-col z-30 transition-all duration-300 ease-in-out ${open ? 'translate-x-0' : 'transform -translate-x-full'}`}
+      className={`fixed left-0 top-16 bottom-0 ${collapsed ? 'w-[68px]' : 'w-[240px]'} overflow-hidden bg-[var(--komaru-sbg)] border-r border-komaru-border flex flex-col z-30 transition-[width,transform] duration-300 ease-in-out ${open ? 'translate-x-0' : '-translate-x-full'}`}
       aria-label="Основное меню"
     >
       {/* Header / Logo Section */}
       <div className="p-4 border-b border-komaru-border flex items-center justify-center">
-        <button
-          onClick={() => onNavigate('play')}
-          className="flex flex-col items-center gap-1 px-2 py-2 rounded-lg hover:bg-komaru-accent/10 transition-colors text-komaru-accent font-medium"
-          aria-label="KomaruChess"
-        >
-          <Crown className="w-6 h-6 text-[var(--komaru-accent)] mb-1" />
-          <span className="text-xs font-bold">KomaruChess</span>
+        <button onClick={() => onNavigate('play')} className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2'} rounded-lg px-2 py-2 text-komaru-accent transition-colors hover:bg-komaru-accent/10`} aria-label="KomaruChess" title={collapsed ? 'KomaruChess' : undefined}>
+          <img src="/logo.png" alt="KomaruChess" className="h-8 w-8 shrink-0 rounded-md object-contain" />
+          {!collapsed && <span className="truncate text-sm font-bold">KomaruChess</span>}
         </button>
       </div>
 
@@ -71,92 +68,90 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) 
           label={t('play', lang)}
           icon={Home}
           isActive={isActive('play')}
+          collapsed={collapsed}
           onClick={() => handleTabChange('play')}
         />
         <TabItem
           label={t('bots', lang)}
           icon={Bot}
           isActive={isActive('bots')}
+          collapsed={collapsed}
           onClick={() => handleTabChange('bots')}
         />
         <TabItem
           label={t('puzzles', lang)}
           icon={Puzzle}
           isActive={isActive('puzzles')}
+          collapsed={collapsed}
           onClick={() => handleTabChange('puzzles')}
         />
         <TabItem
           label={t('analysis', lang)}
           icon={Microscope}
           isActive={isActive('analysis')}
+          collapsed={collapsed}
           onClick={() => handleTabChange('analysis')}
         />
         <TabItem
           label={t('learn', lang)}
           icon={Book}
           isActive={isActive('learn')}
+          collapsed={collapsed}
           onClick={() => handleTabChange('learn')}
         />
       </nav>
 
       {/* More/Toggle Section */}
       <div className="p-2 border-t border-komaru-border">
-        <button
-          onClick={() => setIsMoreExpanded(!isMoreExpanded)}
-          className={`w-full flex items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-medium text-komaru-text transition-all duration-200 ease-in-out ${
-            isMoreExpanded ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text-muted hover:bg-komaru-accent/10 hover:text-komaru-accent'
-          }`}
-          aria-expanded={isMoreExpanded}
-          aria-label={isMoreExpanded ? 'Скрыть ещё' : 'Показать ещё'}
-        >
-          <span>{isMoreExpanded ? 'Меньше' : 'Ещё'}</span>
-          <svg className="w-4 h-4 transform ${
-            isMoreExpanded ? 'rotate-180' : ''
-          } transition-transform" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M9 5l7 7-7 7" />
-          </svg>
+        <button onClick={() => setIsMoreExpanded(value => !value)} title={collapsed ? 'Ещё' : undefined} aria-expanded={isMoreExpanded} aria-label={isMoreExpanded ? 'Скрыть ещё' : 'Показать ещё'} className={`w-full rounded-lg px-3 py-2 text-sm font-medium text-komaru-text transition-colors ${collapsed ? 'flex justify-center' : 'flex items-center justify-between text-left'} ${isMoreExpanded ? 'bg-komaru-accent/10 text-komaru-accent' : 'hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}>
+          {!collapsed && <span>{isMoreExpanded ? 'Меньше' : 'Ещё'}</span>}
+          <svg className={`h-4 w-4 transition-transform ${isMoreExpanded ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="currentColor"><path d="M9 5l7 7-7 7" /></svg>
         </button>
         {isMoreExpanded && (
-          <div className="mt-2 space-y-1 px-2">
+          <div className="mt-2 space-y-1">
             <button
+              title={collapsed ? 'Играть с друзьями' : undefined}
               onClick={() => {
                 try { sessionStorage.setItem('komaru_play_tab', 'friend') } catch {}
                 onNavigate('play')
                 window.dispatchEvent(new CustomEvent('komaru:select-play-tab', { detail: 'friend' }))
               }}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
+              className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2'} px-3 py-2 rounded-lg text-sm transition-colors duration-150 ${
                 isActive('friends') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'
               }`}
             >
               <Users className="w-4 h-4" />
-              <span>Играть с друзьями</span>
+              {!collapsed && <span>Играть с друзьями</span>}
             </button>
             <button
+              title={collapsed ? 'Турниры' : undefined}
               onClick={() => onNavigate('leaderboard')}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
+              className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2'} px-3 py-2 rounded-lg text-sm transition-colors duration-150 ${
                 isActive('leaderboard') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'
               }`}
             >
               <Trophy className="w-4 h-4" />
-              <span>Турниры</span>
+              {!collapsed && <span>Турниры</span>}
             </button>
             <button
+              title={collapsed ? 'Смотреть за матчами' : undefined}
               onClick={() => onNavigate('spectate')}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
+              className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2'} px-3 py-2 rounded-lg text-sm transition-colors duration-150 ${
                 isActive('spectate') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'
               }`}
             >
               <Eye className="w-4 h-4" />
-              <span>Смотреть за матчами</span>
+              {!collapsed && <span>Смотреть за матчами</span>}
             </button>
             <button
+              title={collapsed ? 'Сообщество' : undefined}
               onClick={() => onNavigate('community')}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
+              className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2'} px-3 py-2 rounded-lg text-sm transition-colors duration-150 ${
                 isActive('community') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'
               }`}
             >
               <MessageCircle className="w-4 h-4" />
-              <span>Сообщество</span>
+              {!collapsed && <span>Сообщество</span>}
             </button>
           </div>
         )}
@@ -166,43 +161,27 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) 
       <div className="p-2 border-t border-komaru-border mt-auto flex flex-col items-center gap-2">
         {user && (
           <div className="flex flex-col items-center gap-2">
-            {user.avatar ? <img src={user.avatar} alt={username || 'Профиль'} className="w-10 h-10 rounded-full object-cover border border-komaru-border" /> : <span className="w-10 h-10 rounded-full bg-komaru-accent/15 text-komaru-accent flex items-center justify-center font-bold">{username?.[0]?.toUpperCase() || '?'}</span>}
+            {user.avatar ? <img src={user.avatar} alt={username || 'Профиль'} title={collapsed ? username : undefined} className="w-10 h-10 rounded-full object-cover border border-komaru-border" /> : <span title={collapsed ? username : undefined} className="w-10 h-10 rounded-full bg-komaru-accent/15 text-komaru-accent flex items-center justify-center font-bold">{username?.[0]?.toUpperCase() || '?'}</span>}
             <div className="flex items-center gap-1 text-center text-xs text-komaru-textMuted">
-              <span>{username || 'Игрок'}</span>
+              {!collapsed && <span>{username || 'Игрок'}</span>}
               {(user.isCrownAdmin || user.isCreator || role) && <Crown className="w-3.5 h-3.5 text-komaru-accent" aria-label="Роль администратора" />}
             </div>
           </div>
         )}
         {!user && (
-          <button
-            onClick={() => onNavigate('profile')}
-            className="w-full py-2 px-3 text-left text-sm text-komaru-accent hover:text-komaru-accent/90 rounded transition-colors"
-            aria-label="Profile"
-          >
-            Войти
+          <button onClick={() => onNavigate('profile')} title={collapsed ? 'Войти' : undefined} className={`w-full rounded px-3 py-2 text-sm text-komaru-accent transition-colors hover:text-komaru-accent/90 ${collapsed ? 'flex justify-center' : 'text-left'}`} aria-label="Войти">
+            {collapsed ? <User className="h-4 w-4" /> : 'Войти'}
           </button>
         )}
 
         {/* Quick action buttons row */}
-        <div className="w-full flex flex-col sm:flex-row gap-2">
-          <button
-            onClick={() => onNavigate('settings')}
-            className="flex-1 flex items-center gap-2 px-3 py-2 rounded text-sm font-medium text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent transition-all duration-200 ease-in-out"
-            aria-label="Settings"
-          >
-            <SettingsIcon className="w-3.5 h-3.5" />
-            <span>{t('settings', lang)}</span>
+        <div className={`w-full gap-2 ${collapsed ? 'flex flex-col' : 'flex flex-col sm:flex-row'}`}>
+          <button onClick={() => onNavigate('settings')} title={collapsed ? t('settings', lang) : undefined} className={`flex-1 rounded py-2 text-sm font-medium text-komaru-text transition-colors hover:bg-komaru-accent/10 hover:text-komaru-accent ${collapsed ? 'flex justify-center px-2' : 'flex items-center gap-2 px-3'}`} aria-label={t('settings', lang)}>
+            <SettingsIcon className="h-3.5 w-3.5" />{!collapsed && <span>{t('settings', lang)}</span>}
           </button>
-          {user && (
-            <button
-              onClick={() => logout()}
-              className="flex-1 flex items-center gap-2 px-3 py-2 rounded text-sm font-medium text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-all duration-200 ease-in-out"
-              aria-label="Выйти"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>{t('logout', lang)}</span>
-            </button>
-          )}
+          {user && <button onClick={() => logout()} title={collapsed ? t('logout', lang) : undefined} className={`flex-1 rounded py-2 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/10 hover:text-red-300 ${collapsed ? 'flex justify-center px-2' : 'flex items-center gap-2 px-3'}`} aria-label={t('logout', lang)}>
+            <LogOut className="h-3.5 w-3.5" />{!collapsed && <span>{t('logout', lang)}</span>}
+          </button>}
         </div>
       </div>
     </aside>

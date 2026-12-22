@@ -1,0 +1,619 @@
+﻿import { useState, useCallback, useEffect, useMemo } from 'react'
+import { BookOpen, Play, CheckCircle, ArrowRight, ArrowLeft, Star, Brain, Target, Crown, Zap, Lock, Unlock, ChevronRight, Menu, X } from 'lucide-react'
+import ChessBoard from '../ChessBoard'
+import { Chess } from 'chess.js'
+import { useAudio } from '../../hooks/useAudio'
+
+// Lesson data structure
+const LESSONS = [
+  {
+    id: 'basics-1',
+    title: 'How Pieces Move',
+    description: 'Learn how each piece moves and captures',
+    category: 'Basics',
+    difficulty: 'Beginner',
+    xp: 50,
+    locked: false,
+    completed: true,
+    steps: [
+      {
+        id: 'king',
+        title: 'The King',
+        fen: '8/8/8/8/8/8/8/4K3 w - - 0 1',
+        instruction: 'The King moves one square in any direction. Click the highlighted squares to see legal moves.',
+        highlightSquares: ['e1', 'd1', 'f1', 'd2', 'e2', 'f2'],
+        expectedMove: null,
+      },
+      {
+        id: 'queen',
+        title: 'The Queen',
+        fen: '8/8/8/8/3Q4/8/8/8 w - - 0 1',
+        instruction: 'The Queen combines Rook and Bishop movement - any number of squares horizontally, vertically, or diagonally.',
+        highlightSquares: ['d4', 'd5', 'd6', 'd7', 'd8', 'd3', 'd2', 'd1', 'a4', 'b4', 'c4', 'e4', 'f4', 'g4', 'h4', 'a1', 'b2', 'c3', 'e5', 'f6', 'g7', 'h8', 'g1', 'f2', 'e3', 'a7', 'b6', 'c5'],
+        expectedMove: null,
+      },
+      {
+        id: 'rook',
+        title: 'The Rook',
+        fen: '8/8/8/8/3R4/8/8/8 w - - 0 1',
+        instruction: 'The Rook moves any number of squares horizontally or vertically.',
+        highlightSquares: ['d4', 'd5', 'd6', 'd7', 'd8', 'd3', 'd2', 'd1', 'a4', 'b4', 'c4', 'e4', 'f4', 'g4', 'h4'],
+        expectedMove: null,
+      },
+      {
+        id: 'bishop',
+        title: 'The Bishop',
+        fen: '8/8/8/8/3B4/8/8/8 w - - 0 1',
+        instruction: 'The Bishop moves any number of squares diagonally. It stays on the same color squares.',
+        highlightSquares: ['d4', 'e5', 'f6', 'g7', 'h8', 'c5', 'b6', 'a7', 'e3', 'f2', 'g1', 'c3', 'b2', 'a1'],
+        expectedMove: null,
+      },
+      {
+        id: 'knight',
+        title: 'The Knight',
+        fen: '8/8/8/8/3N4/8/8/8 w - - 0 1',
+        instruction: 'The Knight moves in an L-shape: two squares in one direction, then one perpendicular. It jumps over pieces.',
+        highlightSquares: ['d4', 'e6', 'f5', 'f3', 'e2', 'c2', 'b3', 'b5', 'c6'],
+        expectedMove: null,
+      },
+      {
+        id: 'pawn',
+        title: 'The Pawn',
+        fen: '8/8/8/8/3P4/8/8/8 w - - 0 1',
+        instruction: 'Pawns move forward one square (two on first move), capture diagonally. Try moving the pawn forward.',
+        highlightSquares: ['d4', 'd5', 'd6'],
+        expectedMove: 'd5',
+      },
+    ],
+  },
+  {
+    id: 'basics-2',
+    title: 'Special Moves',
+    description: 'Castling, en passant, and pawn promotion',
+    category: 'Basics',
+    difficulty: 'Beginner',
+    xp: 75,
+    locked: false,
+    completed: false,
+    steps: [
+      {
+        id: 'castling-kingside',
+        title: 'Kingside Castling',
+        fen: 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1',
+        instruction: 'Castling moves the King two squares toward the Rook, then places the Rook next to the King. Click the King on e1, then g1.',
+        highlightSquares: ['e1', 'g1'],
+        expectedMove: 'g1',
+      },
+      {
+        id: 'castling-queenside',
+        title: 'Queenside Castling',
+        fen: 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1',
+        instruction: 'Queenside castling moves the King two squares toward the queenside Rook. Click the King on e1, then c1.',
+        highlightSquares: ['e1', 'c1'],
+        expectedMove: 'c1',
+      },
+      {
+        id: 'en-passant',
+        title: 'En Passant',
+        fen: '8/8/8/3pP3/8/8/8/8 w - d6 0 1',
+        instruction: 'When a pawn moves two squares and lands beside an enemy pawn, that enemy pawn can capture "en passant" as if it moved only one square. Capture on d6.',
+        highlightSquares: ['e5', 'd6'],
+        expectedMove: 'd6',
+      },
+      {
+        id: 'promotion',
+        title: 'Pawn Promotion',
+        fen: '8/3P4/8/8/8/8/8/8 w - - 0 1',
+        instruction: 'When a pawn reaches the last rank, it promotes to any piece (usually Queen). Advance the pawn to d8.',
+        highlightSquares: ['d4', 'd5', 'd6', 'd7', 'd8'],
+        expectedMove: 'd8',
+      },
+    ],
+  },
+  {
+    id: 'tactics-1',
+    title: 'Basic Tactics: Forks',
+    description: 'Learn the double attack - hitting two pieces at once',
+    category: 'Tactics',
+    difficulty: 'Beginner',
+    xp: 100,
+    locked: false,
+    completed: false,
+    steps: [
+      {
+        id: 'knight-fork',
+        title: 'Knight Fork',
+        fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
+        instruction: 'The Knight on f3 can fork the King and Queen. Find the move!',
+        highlightSquares: ['f3', 'e5', 'g5', 'd4', 'd2', 'h4', 'h2'],
+        expectedMove: 'e5',
+      },
+      {
+        id: 'pawn-fork',
+        title: 'Pawn Fork',
+        fen: 'r1bqkb1r/pppp1ppp/2n5/4p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 3 4',
+        instruction: 'A pawn can fork two pieces. Push the pawn to attack both!',
+        highlightSquares: ['d4', 'd5'],
+        expectedMove: 'd5',
+      },
+    ],
+  },
+  {
+    id: 'tactics-2',
+    title: 'Pins and Skewers',
+    description: 'Line pieces up and win material',
+    category: 'Tactics',
+    difficulty: 'Intermediate',
+    xp: 125,
+    locked: true,
+    completed: false,
+    steps: [
+      {
+        id: 'absolute-pin',
+        title: 'Absolute Pin',
+        fen: 'r1bqk2r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
+        instruction: 'The Bishop on b5 pins the Knight to the Queen. The Knight cannot move!',
+        highlightSquares: ['b5', 'c6', 'd7', 'e8'],
+        expectedMove: null,
+      },
+      {
+        id: 'skewer',
+        title: 'Skewer',
+        fen: '8/8/8/3k4/8/3R4/8/4K3 w - - 0 1',
+        instruction: 'A skewer attacks a valuable piece forcing it to move, exposing a less valuable piece behind it. Play Re4+.',
+        highlightSquares: ['d4', 'e4'],
+        expectedMove: 'e4',
+      },
+    ],
+  },
+  {
+    id: 'openings-1',
+    title: 'Opening Principles',
+    description: 'Control the center, develop pieces, castle early',
+    category: 'Openings',
+    difficulty: 'Beginner',
+    xp: 100,
+    locked: false,
+    completed: false,
+    steps: [
+      {
+        id: 'center-control',
+        title: 'Control the Center',
+        fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+        instruction: 'The center squares (e4, d4, e5, d5) are the most important. Play e4 to stake your claim.',
+        highlightSquares: ['e2', 'e4', 'd2', 'd4'],
+        expectedMove: 'e4',
+      },
+      {
+        id: 'develop-knights',
+        title: 'Develop Knights Before Bishops',
+        fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+        instruction: 'After 1.e4, develop your knight to f3. It controls the center and prepares castling.',
+        highlightSquares: ['g1', 'f3'],
+        expectedMove: 'f3',
+      },
+      {
+        id: 'castling-early',
+        title: 'Castle Early',
+        fen: 'rnbqkb1r/pppppppp/5n2/8/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3',
+        instruction: 'Your King is safe in the corner. Castle kingside by moving the King to g1.',
+        highlightSquares: ['e1', 'g1'],
+        expectedMove: 'g1',
+      },
+    ],
+  },
+  {
+    id: 'endgames-1',
+    title: 'Basic Checkmates',
+    description: 'King + Queen vs King, King + Rook vs King',
+    category: 'Endgames',
+    difficulty: 'Beginner',
+    xp: 150,
+    locked: true,
+    completed: false,
+    steps: [
+      {
+        id: 'queen-mate',
+        title: 'King + Queen vs King',
+        fen: '4k3/8/8/8/8/8/4Q3/4K3 w - - 0 1',
+        instruction: 'Box the enemy King in with your Queen, then bring your King to deliver checkmate. Try Qd7.',
+        highlightSquares: ['e4', 'd7'],
+        expectedMove: 'd7',
+      },
+      {
+        id: 'rook-mate',
+        title: 'King + Rook vs King',
+        fen: '4k3/8/8/8/8/8/4R3/4K3 w - - 0 1',
+        instruction: 'Use the Rook to cut off ranks/files, then approach with your King. Play Re7.',
+        highlightSquares: ['e4', 'e7'],
+        expectedMove: 'e7',
+      },
+    ],
+  },
+  {
+    id: 'strategy-1',
+    title: 'Pawn Structures',
+    description: 'Understanding pawn chains, islands, and weaknesses',
+    category: 'Strategy',
+    difficulty: 'Intermediate',
+    xp: 200,
+    locked: true,
+    completed: false,
+    steps: [
+      {
+        id: 'pawn-chain',
+        title: 'Pawn Chains',
+        fen: 'r1bqk2r/ppp2ppp/2npbn2/3p4/3PP3/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 6',
+        instruction: 'Pawns on d4 and e5 form a chain. The base (d4) is the weak point. Black should attack d4.',
+        highlightSquares: ['d4', 'e5', 'c5', 'f6'],
+        expectedMove: null,
+      },
+    ],
+  },
+]
+
+const CATEGORIES = [
+  { id: 'all', label: 'All', icon: BookOpen },
+  { id: 'Basics', label: 'Basics', icon: Target },
+  { id: 'Tactics', label: 'Tactics', icon: Zap },
+  { id: 'Openings', label: 'Openings', icon: Brain },
+  { id: 'Endgames', label: 'Endgames', icon: Crown },
+  { id: 'Strategy', label: 'Strategy', icon: Star },
+]
+
+function BookIcon({ category }) {
+  const found = CATEGORIES.find(c => [c.id, c.label].includes(category)) || CATEGORIES[0]
+  return <found.icon className="w-5 h-5" />
+}
+
+export default function LearnView({ socket, user, onNavigate }) {
+  const [selectedCategory, setSelectedCategory] = useState('all')
+  const [selectedLesson, setSelectedLesson] = useState(null)
+  const [currentStep, setCurrentStep] = useState(0)
+  const [game, setGame] = useState(() => new Chess())
+  const [stepCompleted, setStepCompleted] = useState({})
+  const [lessonCompleted, setLessonCompleted] = useState({})
+  const [showLessonPanel, setShowLessonPanel] = useState(true)
+  const [xp, setXp] = useState(1250)
+  const [level, setLevel] = useState(5)
+
+  const { playMove, playCapture, playGameEnd, playNotification, playError, setEnabled: setAudioEnabled } = useAudio()
+
+  const filteredLessons = useMemo(() => {
+    if (selectedCategory === 'all') return LESSONS
+    return LESSONS.filter(l => l.category === selectedCategory)
+  }, [selectedCategory])
+
+  const selectLesson = useCallback((lesson) => {
+    if (lesson.locked) return
+    setSelectedLesson(lesson)
+    setCurrentStep(0)
+    const firstStep = lesson.steps[0]
+    setGame(new Chess(firstStep.fen))
+    setShowLessonPanel(true)
+  }, [])
+
+  const nextStep = useCallback(() => {
+    if (!selectedLesson) return
+    const next = currentStep + 1
+    if (next < selectedLesson.steps.length) {
+      setCurrentStep(next)
+      const step = selectedLesson.steps[next]
+      setGame(new Chess(step.fen))
+    } else {
+      setLessonCompleted(prev => ({ ...prev, [selectedLesson.id]: true }))
+      setXp(prev => prev + selectedLesson.xp)
+      playGameEnd(true)
+      playNotification()
+    }
+  }, [selectedLesson, currentStep, playGameEnd, playNotification])
+
+  const prevStep = useCallback(() => {
+    if (currentStep > 0) {
+      const prev = currentStep - 1
+      setCurrentStep(prev)
+      const step = selectedLesson.steps[prev]
+      setGame(new Chess(step.fen))
+    }
+  }, [currentStep, selectedLesson])
+
+  const handleBoardMove = useCallback((move, fen) => {
+    if (!move || !selectedLesson) return
+
+    const step = selectedLesson.steps[currentStep]
+    const newGame = new Chess(fen)
+    setGame(newGame)
+
+    if (step.expectedMove) {
+      const playedMove = move.san
+      const fromTo = `${move.from}${move.to}`
+      const expectedFromTo = step.expectedMove.length === 2 ? step.expectedMove : step.expectedMove.slice(0, 2)
+
+      if (fromTo === expectedFromTo || playedMove === step.expectedMove) {
+        if (move.flags.includes('c') || move.flags.includes('e')) {
+          playCapture()
+        } else {
+          playMove()
+        }
+        if (newGame.inCheck()) playNotification()
+
+        setStepCompleted(prev => ({ ...prev, [selectedLesson.id + '-' + currentStep]: true }))
+        setTimeout(nextStep, 500)
+      } else {
+        playError()
+        setGame(new Chess(step.fen))
+      }
+    } else {
+      if (move.flags.includes('c') || move.flags.includes('e')) {
+        playCapture()
+      } else {
+        playMove()
+      }
+    }
+  }, [selectedLesson, currentStep, playMove, playCapture, playNotification, playError, nextStep])
+
+  const getLevelProgress = () => {
+    const xpForLevel = level * 500
+    const xpForNextLevel = (level + 1) * 500
+    return ((xp - xpForLevel) / (xpForNextLevel - xpForLevel)) * 100
+  }
+
+  return (
+    <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6">
+      {/* Header with XP */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-komaru-text flex items-center gap-3">
+            <BookOpen className="w-7 h-7 text-komaru-accent" />
+            Learn
+          </h1>
+          <p className="text-komaru-textMuted mt-1">Interactive lessons to master chess</p>
+        </div>
+
+        <div className="flex items-center gap-4">
+          <div className="hidden sm:block w-48">
+            <div className="flex items-center justify-between text-xs mb-1">
+              <span className="text-komaru-textMuted">Level {level}</span>
+              <span className="text-komaru-text font-bold">{xp} XP</span>
+            </div>
+            <div className="h-2 bg-komaru-bg rounded-full overflow-hidden">
+              <div className="h-full bg-komaru-accent rounded-full transition-all duration-500" style={{ width: `${getLevelProgress()}%` }} />
+            </div>
+          </div>
+          <div className="flex items-center gap-2 px-3 py-1.5 bg-komaru-bg border border-komaru-border rounded-lg">
+            <Star className="w-4 h-4 text-yellow-400" />
+            <span className="text-sm font-medium text-komaru-text">{xp} XP</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Category Tabs */}
+      <div className="card p-2">
+        <div className="flex gap-1 overflow-x-auto scrollbar-thin" role="tablist">
+          {CATEGORIES.map(cat => (
+            <button
+              key={cat.id}
+              onClick={() => setSelectedCategory(cat.id)}
+              role="tab"
+              aria-selected={selectedCategory === cat.id}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all duration-200 whitespace-nowrap ${
+                selectedCategory === cat.id
+                  ? 'bg-komaru-accent text-komaru-bg shadow-lg'
+                  : 'text-komaru-textMuted hover:text-komaru-text hover:bg-komaru-border'
+              }`}
+            >
+              <cat.icon className="w-4 h-4" />
+              <span className="font-medium">{cat.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="flex flex-col lg:flex-row gap-6">
+        {/* Lesson List Sidebar */}
+        <div className={`${showLessonPanel ? 'lg:w-72' : 'hidden lg:block'} flex-shrink-0`}>
+          <div className="card flex-1 flex flex-col">
+            <div className="p-4 border-b border-komaru-border flex items-center justify-between">
+              <h3 className="font-semibold text-komaru-text flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-komaru-accent" />
+                Lessons
+              </h3>
+              <button
+                onClick={() => setShowLessonPanel(!showLessonPanel)}
+                className="md:hidden p-2 rounded-lg hover:bg-komaru-border transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-2">
+              {filteredLessons.map(lesson => (
+                <button
+                  key={lesson.id}
+                  onClick={() => selectLesson(lesson)}
+                  disabled={lesson.locked}
+                  className={`w-full p-4 rounded-xl border-2 transition-all duration-200 text-left flex items-start gap-3 ${
+                    lesson.locked
+                      ? 'border-komaru-border bg-komaru-bg/50 opacity-60 cursor-not-allowed'
+                      : selectedLesson?.id === lesson.id
+                        ? 'border-komaru-accent bg-komaru-accent/10'
+                        : 'border-komaru-border bg-komaru-bg hover:border-komaru-accent/50'
+                  }`}
+                >
+                  <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                    lesson.completed ? 'bg-green-500/20 text-green-400' :
+                    lesson.locked ? 'bg-komaru-bg border border-komaru-border text-komaru-textDim' :
+                    'bg-komaru-accent/20 text-komaru-accent'
+                  }`}>
+                    {lesson.completed ? (
+                      <CheckCircle className="w-5 h-5" />
+                    ) : lesson.locked ? (
+                      <Lock className="w-5 h-5" />
+                    ) : (
+                      <BookIcon category={lesson.category} />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <h4 className="font-medium text-komaru-text truncate">{lesson.title}</h4>
+                      {lesson.completed && <CheckCircle className="w-4 h-4 text-green-400 flex-shrink-0" />}
+                    </div>
+                    <p className="text-xs text-komaru-textMuted truncate">{lesson.description}</p>
+                    <div className="flex items-center gap-2 mt-2">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-komaru-bg border border-komaru-border text-komaru-textDim">
+                        {lesson.difficulty}
+                      </span>
+                      <span className="text-xs text-komaru-accent font-medium flex items-center gap-1">
+                        <Star className="w-3 h-3" />
+                        +{lesson.xp} XP
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Lesson Content */}
+        <div className="flex-1 flex flex-col gap-4">
+          {selectedLesson ? (
+            <>
+              {/* Lesson Header */}
+              <div className="card p-4">
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div className={`w-14 h-14 rounded-xl flex items-center justify-center text-2xl ${
+                      selectedLesson.completed ? 'bg-green-500/20 text-green-400' : 'bg-komaru-accent/20 text-komaru-accent'
+                    }`}>
+                      {selectedLesson.completed ? <CheckCircle className="w-7 h-7" /> : <BookOpen className="w-7 h-7" />}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 mb-1">
+                        <h2 className="text-xl font-bold text-komaru-text">{selectedLesson.title}</h2>
+                        {selectedLesson.completed && (
+                          <span className="text-xs px-2 py-0.5 bg-green-500/20 text-green-400 rounded-full font-medium">
+                            Completed
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-komaru-textMuted">{selectedLesson.description}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm font-medium text-komaru-accent flex items-center gap-1">
+                      <Star className="w-4 h-4" />
+                      +{selectedLesson.xp} XP
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {selectedLesson.steps.map((_, i) => (
+                        <button
+                          key={i}
+                          onClick={() => {
+                            setCurrentStep(i)
+                            setGame(new Chess(selectedLesson.steps[i].fen))
+                          }}
+                          disabled={i > currentStep && !stepCompleted[selectedLesson.id + '-' + (i - 1)]}
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-medium transition-all ${
+                            i === currentStep
+                              ? 'bg-komaru-accent text-komaru-bg'
+                              : stepCompleted[selectedLesson.id + '-' + i]
+                                ? 'bg-green-500/20 text-green-400'
+                                : i < currentStep
+                                  ? 'bg-komaru-border text-komaru-textMuted'
+                                  : 'bg-komaru-bg text-komaru-textDim'
+                          } ${i > currentStep && !stepCompleted[selectedLesson.id + '-' + (i - 1)] ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        >
+                          {stepCompleted[selectedLesson.id + '-' + i] ? <CheckCircle className="w-4 h-4" /> : i + 1}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Current Step */}
+              <div className="card p-4">
+                <div className="mb-4">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-komaru-accent/20 text-komaru-accent font-medium">
+                      Step {currentStep + 1} of {selectedLesson.steps.length}
+                    </span>
+                    <h3 className="text-lg font-semibold text-komaru-text">{selectedLesson.steps[currentStep].title}</h3>
+                  </div>
+                  <p className="text-komaru-textMuted">{selectedLesson.steps[currentStep].instruction}</p>
+                </div>
+
+                <ChessBoard
+                  game={game}
+                  onMove={handleBoardMove}
+                  onGameEnd={() => {}}
+                  orientation="white"
+                  flipped={false}
+                  showCoords={true}
+                  enableSounds={true}
+                  highlightSquares={selectedLesson.steps[currentStep].highlightSquares}
+                  lastMove={null}
+                  check={game.inCheck()}
+                />
+
+                <div className="flex items-center justify-between mt-4 pt-4 border-t border-komaru-border">
+                  <button
+                    onClick={prevStep}
+                    disabled={currentStep === 0}
+                    className="btn-outline flex items-center gap-2 disabled:opacity-50"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    Previous
+                  </button>
+
+                  <div className="flex items-center gap-2 text-sm text-komaru-textMuted">
+                    {stepCompleted[selectedLesson.id + '-' + currentStep] && (
+                      <span className="flex items-center gap-1 text-green-400">
+                        <CheckCircle className="w-4 h-4" />
+                        Completed
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={nextStep}
+                    disabled={!stepCompleted[selectedLesson.id + '-' + currentStep] && currentStep < selectedLesson.steps.length - 1}
+                    className="btn-primary flex items-center gap-2 disabled:opacity-50"
+                  >
+                    Next
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="card flex flex-col items-center justify-center py-16">
+              <div className="w-24 h-24 rounded-full bg-komaru-bg border border-komaru-border flex items-center justify-center mb-6">
+                <BookOpen className="w-12 h-12 text-komaru-accent" />
+              </div>
+              <h3 className="text-2xl font-bold text-komaru-text mb-2">Start Learning</h3>
+              <p className="text-komaru-textMuted text-center max-w-md mb-6">
+                Select a lesson from the sidebar to begin. Lessons cover everything from piece movement to advanced strategy.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-4">
+                {CATEGORIES.slice(1, 4).map(cat => (
+                  <button
+                    key={cat.id}
+                    onClick={() => setSelectedCategory(cat.id)}
+                    className="btn-outline flex items-center gap-2"
+                  >
+                    <cat.icon className="w-4 h-4" />
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

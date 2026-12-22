@@ -1,18 +1,19 @@
-﻿import { useState, useCallback, useEffect } from 'react'
+﻿import { useState, useCallback, useEffect, useMemo } from 'react'
 import { Zap, Users, Clock, Search, X, RefreshCw, Bell, Shield, Star, UserPlus, MessageSquare, Link } from 'lucide-react'
 import ChessBoard from '../ChessBoard'
 import { TIME_CONTROLS } from '../GameClock'
 import { useAudio } from '../../hooks/useAudio'
 import { Chess } from 'chess.js'
 import { t, DEFAULT_LANGUAGE } from '../../locales/translations'
+import { useAuth } from '../../context/AuthContext'
 
 const RATING_RANGES = [
-  { min: 0, max: 800, label: 'Beginner', color: 'text-green-400' },
-  { min: 800, max: 1200, label: 'Intermediate', color: 'text-blue-400' },
-  { min: 1200, max: 1600, label: 'Club Player', color: 'text-yellow-400' },
-  { min: 1600, max: 2000, label: 'Advanced', color: 'text-orange-400' },
-  { min: 2000, max: 2400, label: 'Expert', color: 'text-red-400' },
-  { min: 2400, max: 3000, label: 'Master', color: 'text-purple-400' },
+  { min: 0, max: 800, labelKey: 'beginner', color: 'text-green-400' },
+  { min: 800, max: 1200, labelKey: 'averagePlayer', color: 'text-blue-400' },
+  { min: 1200, max: 1600, labelKey: 'clubPlayer', color: 'text-yellow-400' },
+  { min: 1600, max: 2000, labelKey: 'advanced', color: 'text-orange-400' },
+  { min: 2000, max: 2400, labelKey: 'expert', color: 'text-red-400' },
+  { min: 2400, max: 3000, labelKey: 'master', color: 'text-purple-400' },
 ]
 
 // Lichess-style time controls for 3x4 grid (12 controls)
@@ -28,32 +29,34 @@ const LICHESS_TIME_CONTROLS = [
   { id: 'rapid-15-10', label: '15+10', initial: 900, increment: 10, category: 'rapid' },
   { id: 'rapid-30', label: '30+0', initial: 1800, increment: 0, category: 'rapid' },
   { id: 'rapid-30-20', label: '30+20', initial: 1800, increment: 20, category: 'rapid' },
-  { id: 'custom', label: 'Своя игра', initial: 600, increment: 0, category: 'custom' },
-]
-
-const TIME_CATEGORIES = [
-  { id: 'bullet', label: t('bullet'), color: 'text-red-500', bg: 'bg-red-500/10' },
-  { id: 'blitz', label: t('blitz'), color: 'text-orange-500', bg: 'bg-orange-500/10' },
-  { id: 'rapid', label: t('rapid'), color: 'text-green-600', bg: 'bg-green-500/10' },
+  { id: 'custom', label: 'customGame', initial: 600, increment: 0, category: 'custom' },
 ]
 
 // Quick Start time controls (subset for quick start tab)
 const QUICK_START_CONTROLS = [
-  { id: 'bullet-1', label: '1+0', initial: 60, increment: 0, category: 'Пуля' },
-  { id: 'bullet-2-1', label: '2+1', initial: 120, increment: 1, category: 'Пуля' },
-  { id: 'blitz-3', label: '3+0', initial: 180, increment: 0, category: 'Блиц' },
-  { id: 'blitz-3-2', label: '3+2', initial: 180, increment: 2, category: 'Блиц' },
-  { id: 'blitz-5', label: '5+0', initial: 300, increment: 0, category: 'Блиц' },
-  { id: 'blitz-5-3', label: '5+3', initial: 300, increment: 3, category: 'Блиц' },
-  { id: 'rapid-10', label: '10+0', initial: 600, increment: 0, category: 'Рапид' },
-  { id: 'rapid-10-5', label: '10+5', initial: 600, increment: 5, category: 'Рапид' },
-  { id: 'rapid-15-10', label: '15+10', initial: 900, increment: 10, category: 'Рапид' },
-  { id: 'rapid-30', label: '30+0', initial: 1800, increment: 0, category: 'Классика' },
-  { id: 'rapid-30-20', label: '30+20', initial: 1800, increment: 20, category: 'Классика' },
-  { id: 'custom', label: 'Своя игра', initial: 600, increment: 0, category: 'Настроить' },
+  { id: 'bullet-1', label: '1+0', initial: 60, increment: 0, category: 'bullet' },
+  { id: 'bullet-2-1', label: '2+1', initial: 120, increment: 1, category: 'bullet' },
+  { id: 'blitz-3', label: '3+0', initial: 180, increment: 0, category: 'blitz' },
+  { id: 'blitz-3-2', label: '3+2', initial: 180, increment: 2, category: 'blitz' },
+  { id: 'blitz-5', label: '5+0', initial: 300, increment: 0, category: 'blitz' },
+  { id: 'blitz-5-3', label: '5+3', initial: 300, increment: 3, category: 'blitz' },
+  { id: 'rapid-10', label: '10+0', initial: 600, increment: 0, category: 'rapid' },
+  { id: 'rapid-10-5', label: '10+5', initial: 600, increment: 5, category: 'rapid' },
+  { id: 'rapid-15-10', label: '15+10', initial: 900, increment: 10, category: 'rapid' },
+  { id: 'rapid-30', label: '30+0', initial: 1800, increment: 0, category: 'classical' },
+  { id: 'rapid-30-20', label: '30+20', initial: 1800, increment: 20, category: 'classical' },
+  { id: 'custom', label: 'customGame', initial: 600, increment: 0, category: 'customGame' },
 ]
 
 export default function PlayView({ socket, user, onNavigate, addNotification }) {
+  const { language } = useAuth()
+  const lang = language || DEFAULT_LANGUAGE
+  const timeCategories = useMemo(() => [
+    { id: 'bullet', label: t('bullet', lang), color: 'text-red-500', bg: 'bg-red-500/10' },
+    { id: 'blitz', label: t('blitz', lang), color: 'text-orange-500', bg: 'bg-orange-500/10' },
+    { id: 'rapid', label: t('rapid', lang), color: 'text-green-600', bg: 'bg-green-500/10' },
+    { id: 'custom', label: t('customGame', lang), color: 'text-komaru-accent', bg: 'bg-komaru-accent/10' },
+  ], [lang])
   const [selectedTab, setSelectedTab] = useState(() => {
     try {
       const requestedTab = sessionStorage.getItem('komaru_play_tab')
@@ -68,6 +71,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   const [gameId, setGameId] = useState(null)
   const [opponent, setOpponent] = useState(null)
   const [gameState, setGameState] = useState(null)
+  const activeGame = useMemo(() => gameState ? new Chess(gameState) : null, [gameState])
   const [whiteTime, setWhiteTime] = useState(selectedTimeControl.initial)
   const [blackTime, setBlackTime] = useState(selectedTimeControl.initial)
   const [clockRunning, setClockRunning] = useState(false)
@@ -93,12 +97,18 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       case 'friend':
         return QUICK_START_CONTROLS
       case 'custom':
-        return [{ id: 'custom', label: 'Своя игра', initial: 600, increment: 0 }]
+        return [{ id: 'custom', label: 'customGame', initial: 600, increment: 0 }]
       case 'correspondence':
-        return [{ id: 'correspondence', label: 'Переписка', initial: 86400, increment: 86400 }]
+        return [{ id: 'correspondence', label: 'correspondence', initial: 86400, increment: 86400 }]
       default:
         return QUICK_START_CONTROLS
     }
+  }
+
+  const getTimeControlLabel = (control) => {
+    if (control.id === 'custom') return t('customGame', lang)
+    if (control.id === 'correspondence') return t('correspondence', lang)
+    return control.label
   }
 
   // When tab changes, reset to first time control of that tab
@@ -155,7 +165,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     }
 
     const handleOpponentLeft = () => {
-      setNotifications(prev => [...prev, { id: Date.now(), type: 'info', message: t('opponentDisconnected') }])
+      setNotifications(prev => [...prev, { id: Date.now(), type: 'info', message: t('opponentDisconnected', lang) }])
       setGameOver(true)
       setResult('draw')
       setClockRunning(false)
@@ -165,7 +175,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       setNotifications(prev => [...prev, {
         id: Date.now(),
         type: 'rematch',
-        message: `${data.from || data.opponentName || 'Соперник'} предлагает реванш`,
+        message: t('rematchOffered', lang, { from: data.from || data.opponentName || t('opponent', lang) }),
         gameId: data.gameId,
       }])
       playNotification()
@@ -185,7 +195,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     }
 
     const handleError = (data) => {
-      setNotifications(prev => [...prev, { id: Date.now(), type: 'error', message: data?.message || t('errorOccurred') }])
+      setNotifications(prev => [...prev, { id: Date.now(), type: 'error', message: data?.message || t('errorOccurred', lang) }])
       playError()
     }
 
@@ -206,7 +216,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     socket.on('opponentMove', handleMove)
     socket.on('gameEnd', handleGameEnd)
     socket.on('opponentLeft', handleOpponentLeft)
-    socket.on('drawOffered', (data) => setNotifications(prev => [...prev, { id: Date.now(), type: 'draw', gameId: data.gameId, message: `${data.from || 'Соперник'} предлагает ничью` }]))
+    socket.on('drawOffered', (data) => setNotifications(prev => [...prev, { id: Date.now(), type: 'draw', gameId: data.gameId, message: t('drawOfferReceived', lang, { from: data.from || t('opponent', lang) }) }]))
     socket.on('rematchOffered', handleRematchOffer)
     socket.on('chatMessage', (data) => setChatMessages(prev => [...prev, data]))
     socket.on('chatError', handleError)
@@ -225,7 +235,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       socket.off('chatError', handleError)
       socket.off('error', handleError)
     }
-  }, [socket, selectedTimeControl, myColor, playNotification, playGameStart, playError])
+  }, [socket, selectedTimeControl, myColor, playNotification, playGameStart, playError, lang])
 
   const handleSearch = useCallback(() => {
     if (!socket?.connected || searching) return
@@ -241,9 +251,9 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
 
   const handleCancelSearch = useCallback(() => {
     if (!socket || !searching) return
-    socket.emit('cancelSearch')
+    socket.emit('cancelSearch', lang)
     setSearching(false)
-  }, [socket, searching])
+  }, [socket, searching, lang])
 
   const handleResign = useCallback(() => {
     if (!socket || !gameId || gameOver) return
@@ -256,8 +266,8 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   const handleOfferDraw = useCallback(() => {
     if (!socket || !gameId || gameOver) return
     socket.emit('offerDraw', { gameId })
-    setNotifications(prev => [...prev, { id: Date.now(), type: 'info', message: t('drawOfferedToOpponent') }])
-  }, [socket, gameId, gameOver])
+    setNotifications(prev => [...prev, { id: Date.now(), type: 'info', message: t('drawOfferedToOpponent', lang) }])
+  }, [socket, gameId, gameOver, lang])
 
   const handleAcceptDraw = useCallback((notif) => {
     if (!socket || !notif.gameId) return
@@ -269,9 +279,9 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     const message = chatDraft.trim()
     if (!message || !socket || !gameId) return
     socket.emit('sendMessage', { gameId, message })
-    setChatMessages(prev => [...prev, { from: user?.username || 'Вы', message, timestamp: new Date().toISOString() }])
+    setChatMessages(prev => [...prev, { from: user?.username || t('you', lang), message, timestamp: new Date().toISOString() }])
     setChatDraft('')
-  }, [chatDraft, socket, gameId, user])
+  }, [chatDraft, socket, gameId, user, lang])
 
   const handleRematch = useCallback(() => {
     if (!socket || !gameId) return
@@ -327,7 +337,8 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   }, [notifications, handleDismissNotification])
 
   const getRatingInfo = (rating) => {
-    return RATING_RANGES.find(r => rating >= r.min && rating < r.max) || RATING_RANGES[RATING_RANGES.length - 1]
+    const range = RATING_RANGES.find(item => rating >= item.min && rating < item.max) || RATING_RANGES[RATING_RANGES.length - 1]
+    return { ...range, label: t(range.labelKey, lang) }
   }
 
   return (
@@ -337,14 +348,14 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-komaru-text flex items-center gap-3">
             <Zap className="w-7 h-7 text-komaru-accent" />
-            {t('playOnline')}
+            {t('playOnline', lang)}
           </h1>
-          <p className="text-komaru-textMuted mt-1">{t('findGameInSeconds')}</p>
+          <p className="text-komaru-textMuted mt-1">{t('findGameInSeconds', lang)}</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-komaru-bg border border-komaru-border rounded-lg">
             <Shield className="w-4 h-4 text-komaru-accent" />
-            <span className="text-sm font-medium text-komaru-text">{t('ratedGamesAffectRating')}</span>
+            <span className="text-sm font-medium text-komaru-text">{t('ratedGamesAffectRating', lang)}</span>
           </div>
         </div>
       </div>
@@ -354,10 +365,10 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
         {/* Tabs: Quick Start, Lobby, Play with Friend */}
         <div className="flex gap-1 mb-4 border-b border-komaru-border">
           {[
-            { id: 'quick', label: 'Быстрый старт', icon: Zap },
-            { id: 'lobby', label: 'Зал ожидания', icon: Users },
-            { id: 'correspondence', label: 'Игра по переписке', icon: Clock },
-            { id: 'friend', label: 'Игра с другом', icon: UserPlus },
+            { id: 'quick', label: t('quickStart', lang), icon: Zap },
+            { id: 'lobby', label: t('waitingRoom', lang), icon: Users },
+            { id: 'correspondence', label: t('correspondence', lang), icon: Clock },
+            { id: 'friend', label: t('playWithFriend', lang), icon: UserPlus },
           ].map(tab => {
             const TabIcon = tab.icon
             return (
@@ -388,7 +399,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           {selectedTab === 'lobby' ? (
             // Full 3x4 Lichess-style grid
             <div>
-              {TIME_CATEGORIES.map(category => (
+              {timeCategories.map(category => (
                 <div key={category.id} className="space-y-2">
                   <div className="flex items-center gap-2 mb-1">
                     <span className={`text-xs font-semibold uppercase tracking-wider ${category.color}`}>{category.label}</span>
@@ -408,7 +419,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                               : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/50'
                           } ${(searching || gameId) ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
-                          <span className="font-bold text-base">{tc.label}</span>
+                          <span className="font-bold text-base">{getTimeControlLabel(tc)}</span>
                           {selectedTimeControl.id === tc.id && (
                             <div className="absolute inset-0 border border-komaru-accent/30 pointer-events-none rounded-xl" />
                           )}
@@ -432,8 +443,8 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                       : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/50'
                   } ${(searching || gameId) ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
-                  <span className="block font-bold text-base">{tc.label}</span>
-                  {tc.category && <span className="block mt-1 text-xs text-komaru-textMuted">{tc.category}</span>}
+                  <span className="block font-bold text-base">{getTimeControlLabel(tc)}</span>
+                  {tc.category && <span className="block mt-1 text-xs text-komaru-textMuted">{t(tc.category, lang)}</span>}
                   {selectedTimeControl.id === tc.id && (
                     <div className="absolute inset-0 border border-komaru-accent/30 pointer-events-none rounded-lg" />
                   )}
@@ -461,16 +472,16 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
               </button>
             </div>
             <div className="text-center">
-              <h3 className="text-xl font-bold text-komaru-text">{t('searchingForGame', { timeControl: selectedTimeControl.label })}</h3>
-              <p className="text-komaru-textMuted mt-1">{t('matchingWithSimilarRating')}</p>
+              <h3 className="text-xl font-bold text-komaru-text">{t('searchingForGame', lang, { timeControl: getTimeControlLabel(selectedTimeControl) })}</h3>
+              <p className="text-komaru-textMuted mt-1">{t('matchingWithSimilarRating', lang)}</p>
               <div className="mt-4 flex items-center justify-center gap-4 text-sm text-komaru-textDim">
                 <span className="flex items-center gap-1">
                   <Bell className="w-4 h-4" />
-                  {t('soundOn')}
+                  {t('soundOn', lang)}
                 </span>
                 <span className="flex items-center gap-1" id="online-count">
                   <Users className="w-4 h-4" />
-                  <span id="online-value">—</span> {t('online')}
+                  <span id="online-value">—</span> {t('online', lang)}
                 </span>
               </div>
             </div>
@@ -479,7 +490,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
               className="btn-secondary flex items-center gap-2 mt-4"
             >
               <X className="w-5 h-5" />
-              {t('cancelSearch')}
+              {t('cancelSearch', lang)}
             </button>
           </div>
         </div>
@@ -489,11 +500,11 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           <div className="card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className={`w-14 h-14 rounded-full bg-gradient-to-br ${myColor === 'w' ? 'from-white to-gray-200' : 'from-komaru-bg to-komaru-textDim'} flex items-center justify-center border-2 ${myColor === 'w' ? 'border-gray-300' : 'border-komaru-border'}`}>
-                <span className="text-2xl">{opponent?.name ? opponent?.name.charAt(0).toUpperCase() : t('anonymous')}</span>
+                <span className="text-2xl">{opponent?.name ? opponent?.name.charAt(0).toUpperCase() : t('anonymous', lang)}</span>
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-bold text-komaru-text">{opponent?.anonymityEnabled ? t('anonymous') : (opponent?.name || t('opponent'))}</h3>
+                  <h3 className="text-lg font-bold text-komaru-text">{opponent?.anonymityEnabled ? t('anonymous', lang) : (opponent?.name || t('opponent', lang))}</h3>
                   {opponent?.rating && (
                     <span className={`text-sm font-medium px-2 py-0.5 rounded-full ${getRatingInfo(opponent.rating).color} bg-opacity-20`}>
                       {opponent.rating}
@@ -512,21 +523,21 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                 disabled={gameOver}
                 className="btn-ghost text-sm"
               >
-                {t('offerDraw')}
+                {t('offerDraw', lang)}
               </button>
               <button
                 onClick={handleResign}
                 disabled={gameOver}
                 className="btn-danger text-sm"
               >
-                {t('resign')}
+                {t('resign', lang)}
               </button>
             </div>
           </div>
 
           {/* Chess Board */}
           <ChessBoard
-            game={gameState ? new Chess(gameState) : undefined}
+            game={activeGame || undefined}
             onMove={handleBoardMove}
             onGameEnd={handleGameEnd}
             timeControl={selectedTimeControl}
@@ -535,22 +546,26 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
             onTimeChange={handleTimeChange}
             clockRunning={clockRunning}
             onClockRunningChange={handleClockRunningChange}
-            orientation={myColor}
+            orientation={myColor === 'w' ? 'white' : 'black'}
+            isOpponentTurn={!!activeGame && activeGame.turn() !== myColor}
+            gameDisabled={gameOver}
+            whiteName={myColor === 'w' ? (user?.username || t('you', lang)) : (opponent?.name || t('opponent', lang))}
+            blackName={myColor === 'b' ? (user?.username || t('you', lang)) : (opponent?.name || t('opponent', lang))}
             flipped={myColor === 'b'}
             showCoords={true}
             enableSounds={true}
             lastMove={null}
-            check={gameState ? new Chess(gameState).inCheck() : false}
+            check={activeGame?.inCheck() || false}
           />
 
-          <section className="card p-4 space-y-3" aria-label="Игровой чат">
-            <h3 className="font-semibold text-komaru-text">Чат партии</h3>
+          <section className="card p-4 space-y-3" aria-label={t('gameChat', lang)}>
+            <h3 className="font-semibold text-komaru-text">{t('gameChat', lang)}</h3>
             <div className="max-h-40 min-h-12 overflow-y-auto space-y-2 text-sm" aria-live="polite">
               {chatMessages.map((item, index) => <p key={`${item.timestamp || index}-${index}`} className="text-komaru-textMuted"><span className="font-medium text-komaru-text">{item.from}: </span>{item.message}</p>)}
             </div>
             <div className="flex gap-2">
-              <input value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && handleSendMessage()} maxLength={300} className="input-field" placeholder="Сообщение..." />
-              <button onClick={handleSendMessage} disabled={!chatDraft.trim()} className="btn-primary">Отправить</button>
+              <input value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && handleSendMessage()} maxLength={300} className="input-field" placeholder={t('messagePlaceholder', lang)} />
+              <button onClick={handleSendMessage} disabled={!chatDraft.trim()} className="btn-primary">{t('sendMessage', lang)}</button>
             </div>
           </section>
 
@@ -572,17 +587,17 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                   </div>
                   <div>
                     <p className="font-bold text-komaru-text">
-                      {result === 'draw' ? t('draw') : result === myColor ? t('youWon') : t('youLost')}
+                      {result === 'draw' ? t('draw', lang) : result === myColor ? t('youWon', lang) : t('youLost', lang)}
                     </p>
-                    <p className="text-sm text-komaru-textMuted">{t('gameOver')}</p>
+                    <p className="text-sm text-komaru-textMuted">{t('gameOver', lang)}</p>
                   </div>
                 </div>
               ) : (
                 <div className="flex items-center gap-3">
                   <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                    clockRunning && myColor === (gameState ? new Chess(gameState).turn() : 'w') ? 'bg-komaru-accent/20' : 'bg-komaru-bg'
+                    clockRunning && myColor === (activeGame?.turn() || 'w') ? 'bg-komaru-accent/20' : 'bg-komaru-bg'
                   }`}>
-                    {clockRunning && myColor === (gameState ? new Chess(gameState).turn() : 'w') ? (
+                    {clockRunning && myColor === (activeGame?.turn() || 'w') ? (
                       <Zap className="w-5 h-5 text-komaru-accent animate-pulse" />
                     ) : (
                       <Clock className="w-5 h-5 text-komaru-textMuted" />
@@ -590,10 +605,10 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                   </div>
                   <div>
                     <p className="font-medium text-komaru-text">
-                      {myColor === (gameState ? new Chess(gameState).turn() : 'w') ? t('yourTurn') : t('opponentsTurn')}
+                      {myColor === (activeGame?.turn() || 'w') ? t('yourTurn', lang) : t('opponentTurn', lang)}
                     </p>
                     <p className="text-sm text-komaru-textMuted">
-                      {selectedTimeControl.label} • {selectedTimeControl.increment > 0 ? `+${selectedTimeControl.increment}s` : t('noIncrement')}
+                      {getTimeControlLabel(selectedTimeControl)} • {selectedTimeControl.increment > 0 ? `+${selectedTimeControl.increment}s` : t('noIncrement', lang)}
                     </p>
                   </div>
                 </div>
@@ -602,21 +617,21 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
             <div className="flex items-center gap-2">
               {showRematch && (
                 <div className="flex items-center gap-2">
-                  <span className="text-sm text-komaru-textMuted">{t('rematchQuestion')}</span>
-                  <button onClick={handleRematch} className="btn-primary text-sm">{t('accept')}</button>
-                  <button onClick={handleDeclineRematch} className="btn-outline text-sm">{t('decline')}</button>
+                  <span className="text-sm text-komaru-textMuted">{t('rematchQuestion', lang)}</span>
+                  <button onClick={handleRematch} className="btn-primary text-sm">{t('accept', lang)}</button>
+                  <button onClick={handleDeclineRematch} className="btn-outline text-sm">{t('decline', lang)}</button>
                 </div>
               )}
               {!gameOver && !showRematch && (
                 <button onClick={() => setShowRematch(true)} className="btn-outline text-sm">
                   <RefreshCw className="w-4 h-4 mr-1" />
-                  {t('rematch')}
+                  {t('rematch', lang)}
                 </button>
               )}
               {gameOver && !showRematch && (
                 <button onClick={() => { setGameId(null); setOpponent(null); }} className="btn-primary">
                   <Search className="w-4 h-4 mr-1" />
-                  {t('newGame')}
+                  {t('newGame', lang)}
                 </button>
               )}
             </div>
@@ -627,9 +642,9 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           <div className="w-20 h-20 rounded-full bg-komaru-bg border border-komaru-border flex items-center justify-center mb-6">
             <Zap className="w-10 h-10 text-komaru-accent" />
           </div>
-          <h3 className="text-xl font-bold text-komaru-text mb-2">{t('readyToPlay')}</h3>
+          <h3 className="text-xl font-bold text-komaru-text mb-2">{t('readyToPlay', lang)}</h3>
           <p className="text-komaru-textMuted text-center max-w-md mb-6">
-            Выберите контроль времени и нажмите «Найти игру», чтобы найти соперника, соответствующего вашему рейтингу.
+            {t('selectTimeControl', lang)}
           </p>
           <div className="flex flex-col sm:flex-row gap-3 w-full max-w-lg">
             <button
@@ -638,17 +653,17 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
               className="btn-primary flex-1 flex items-center justify-center gap-2 py-4 text-lg font-semibold"
             >
               <Zap className="w-5 h-5" />
-              Найти игру ({selectedTimeControl.label})
+              {t('findGameLabel', lang, { label: getTimeControlLabel(selectedTimeControl) })}
             </button>
             {selectedTab === 'friend' && (
               <button onClick={handleCreateFriendInvite} disabled={!socket?.connected} className="btn-outline flex-1 flex items-center justify-center gap-2 py-4 font-semibold">
-                <Link className="w-5 h-5" /> Создать ссылку
+                <Link className="w-5 h-5" /> {t('createInvite', lang)}
               </button>
             )}
           </div>
-          {inviteUrl && selectedTab === 'friend' && <input readOnly value={inviteUrl} onClick={(event) => event.currentTarget.select()} className="input-field max-w-lg mt-3" aria-label="Ссылка-приглашение" />}
+          {inviteUrl && selectedTab === 'friend' && <input readOnly value={inviteUrl} onClick={(event) => event.currentTarget.select()} className="input-field max-w-lg mt-3" aria-label={t('createInvite', lang)} />}
           <p className="text-xs text-komaru-textDim mt-4 text-center">
-            {socket ? t('connectedToServer') : t('connecting')}
+            {socket ? t('connectedToServer', lang) : t('connecting', lang)}
           </p>
         </div>
       )}
@@ -668,14 +683,14 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
               <span className="flex-1 text-sm text-komaru-text">{notif.message}</span>
               {notif.type === 'rematch' && (
                 <div className="flex items-center gap-2">
-                  <button onClick={() => handleAcceptRematch(notif)} className="btn-primary text-sm px-3">Принять</button>
+                  <button onClick={() => handleAcceptRematch(notif)} className="btn-primary text-sm px-3">{t('accept', lang)}</button>
                   <button onClick={() => handleDismissNotification(notif.id)} className="btn-ghost text-sm p-2"><X className="w-4 h-4" /></button>
                 </div>
               )}
               {notif.type === 'draw' && (
                 <div className="flex items-center gap-2">
-                  <button onClick={() => handleAcceptDraw(notif)} className="btn-primary text-sm px-3">Принять</button>
-                  <button onClick={() => handleDismissNotification(notif.id)} className="btn-ghost text-sm px-2">Отклонить</button>
+                  <button onClick={() => handleAcceptDraw(notif)} className="btn-primary text-sm px-3">{t('accept', lang)}</button>
+                  <button onClick={() => handleDismissNotification(notif.id)} className="btn-ghost text-sm px-2">{t('decline', lang)}</button>
                 </div>
               )}
               {notif.type !== 'rematch' && notif.type !== 'draw' && (

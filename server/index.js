@@ -162,6 +162,7 @@ app.post('/api/auth/register', async (req, res) => {
       email,
       password: hashedPassword,
       rating: { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzles: 400 },
+      puzzlesSolved: 0,
       stats: { wins: 0, losses: 0, draws: 0 },
       openedPacks: [],
       isCreator: creator,
@@ -219,6 +220,7 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
       country: user.country || null,
       avatar: user.avatar || null,
       anonymityEnabled: !!user.anonymityEnabled,
+      puzzlesSolved: Math.max(0, Number(user.puzzlesSolved) || 0),
       openedPacks: user.openedPacks || [],
       isCreator: user.isCreator || false,
       isCrownAdmin: user.isCrownAdmin || false,
@@ -234,7 +236,7 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
   const user = data.users.find(u => u.id === req.user.id)
   if (!user) return res.status(404).json({ error: 'User not found' })
 
-  const { username, bio, country, avatar, openedPacks, anonymityEnabled } = req.body || {}
+  const { username, bio, country, avatar, openedPacks, anonymityEnabled, puzzlesSolved } = req.body || {}
 
   if (username !== undefined) {
     if (typeof username !== 'string' || username.length < 3 || username.length > 20) {
@@ -256,6 +258,13 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
   }
   if (anonymityEnabled !== undefined) {
     user.anonymityEnabled = anonymityEnabled === true
+  }
+  if (puzzlesSolved !== undefined) {
+    const solvedCount = Number(puzzlesSolved)
+    if (!Number.isSafeInteger(solvedCount) || solvedCount < 0) {
+      return res.status(400).json({ error: 'Invalid puzzle progress' })
+    }
+    user.puzzlesSolved = Math.max(Number(user.puzzlesSolved) || 0, solvedCount)
   }
   if (openedPacks !== undefined) {
     user.openedPacks = Array.isArray(openedPacks) ? openedPacks.slice(0, 110) : (user.openedPacks || [])
@@ -282,6 +291,7 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
       country: user.country || null,
       avatar: user.avatar || null,
       anonymityEnabled: !!user.anonymityEnabled,
+      puzzlesSolved: Math.max(0, Number(user.puzzlesSolved) || 0),
       openedPacks: user.openedPacks || [],
       isCreator: user.isCreator || false,
       isCrownAdmin: user.isCrownAdmin || false
@@ -353,6 +363,7 @@ app.post('/api/auth/google', async (req, res) => {
         googleId,
         avatar: picture || null,
         rating: { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzles: 400 },
+        puzzlesSolved: 0,
         stats: { wins: 0, losses: 0, draws: 0 },
         openedPacks: [],
         isCreator: creator,

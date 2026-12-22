@@ -4,6 +4,8 @@ import ChessBoard from '../ChessBoard'
 import { useAudio } from '../../hooks/useAudio'
 import { Chess } from 'chess.js'
 import { t } from '../../locales/translations'
+import { useAuth } from '../../context/AuthContext'
+import { EXCLUSIVE_BOTS } from '../../utils/chess'
 
 // Mock puzzle data
 const PUZZLES = [
@@ -70,7 +72,23 @@ const PUZZLE_RUSH_PUZZLES = [
   { id: 110, fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', solution: ['Nf3'], rating: 400 },
 ]
 
+const puzzleProgressKey = (userId) => `komaru_solved_puzzles:${userId || 'guest'}`
+const puzzleCountKey = (userId) => `komaru_puzzles_solved:${userId || 'guest'}`
+const readSolvedPuzzleIds = (userId) => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(puzzleProgressKey(userId)) || '[]')
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+const readPuzzleCount = (userId, profileCount = 0) => {
+  const localCount = Number(localStorage.getItem(puzzleCountKey(userId))) || 0
+  return Math.max(0, Math.floor(Number(profileCount) || 0), localCount, readSolvedPuzzleIds(userId).length)
+}
+
 export default function PuzzlesView({ socket, user, onNavigate }) {
+  const { updateUser } = useAuth()
   const [mode, setMode] = useState('practice') // 'practice', 'rush', 'battle'
   const [currentPuzzleIndex, setCurrentPuzzleIndex] = useState(0)
   const [game, setGame] = useState(() => new Chess(PUZZLES[0].fen))
@@ -80,7 +98,9 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
   const [failed, setFailed] = useState(false)
   const [showSolution, setShowSolution] = useState(false)
   const [streak, setStreak] = useState(0)
-  const [totalSolved, setTotalSolved] = useState(0)
+  const [solvedPuzzleIds, setSolvedPuzzleIds] = useState(() => readSolvedPuzzleIds(user?.id))
+  const [totalSolved, setTotalSolved] = useState(() => readPuzzleCount(user?.id, user?.puzzlesSolved))
+  const [unlockNotice, setUnlockNotice] = useState(null)
   const [rating, setRating] = useState(1500)
 
   // Puzzle Rush state
@@ -93,6 +113,27 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
   const [rushSolved, setRushSolved] = useState(false)
 
   const { playMove, playCapture, playCheck, playGameEnd, playError, playNotification, setEnabled: setAudioEnabled } = useAudio()
+
+  const recordPuzzleSolve = useCallback((puzzleId) => {
+    const userId = user?.id || 'guest'
+    const ids = readSolvedPuzzleIds(userId)
+    if (ids.includes(puzzleId)) return
+    const previousCount = Math.max(readPuzzleCount(userId, user?.puzzlesSolved), totalSolved)
+    const nextCount = previousCount + 1
+    const nextIds = [...ids, puzzleId]
+    localStorage.setItem(puzzleProgressKey(userId), JSON.stringify(nextIds))
+    localStorage.setItem(puzzleCountKey(userId), String(nextCount))
+    setSolvedPuzzleIds(nextIds)
+    setTotalSolved(nextCount)
+    updateUser({ puzzlesSolved: nextCount })
+
+    const previousUnlocked = Math.floor(previousCount / 3)
+    const nextUnlocked = Math.floor(nextCount / 3)
+    const newlyUnlockedBot = EXCLUSIVE_BOTS[nextUnlocked - 1]
+    if (nextUnlocked > previousUnlocked && newlyUnlockedBot) {
+      setUnlockNotice({ bot: newlyUnlockedBot, count: nextCount })
+    }
+  }, [user, totalSolved, updateUser])
 
   // Puzzle Rush timer
   useEffect(() => {
@@ -155,7 +196,7 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
         // Puzzle solved!
         setSolved(true)
         setStreak(prev => prev + 1)
-        setTotalSolved(prev => prev + 1)
+        recordPuzzleSolve(puzzle.id)
         setRating(prev => prev + 12)
         playGameEnd(true)
         playNotification()
@@ -166,7 +207,7 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
       setStreak(0)
       playError()
     }
-  }, [puzzle, moveIndex, solved, failed, playMove, playCapture, playCheck, playGameEnd, playError, playNotification])
+  }, [puzzle, moveIndex, solved, failed, playMove, playCapture, playCheck, playGameEnd, playError, playNotification, recordPuzzleSolve])
 
   const handleRushMove = useCallback((move, fen) => {
     if (!move || rushSolved || !rushActive) return
@@ -191,6 +232,7 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
       if (nextMoveIndex >= currentRushPuzzle.solution.length) {
         // Rush puzzle solved!
         setRushSolved(true)
+        recordPuzzleSolve(currentRushPuzzle.id)
         setRushScore(prev => prev + 1)
         playNotification()
 
@@ -210,7 +252,7 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
       setRushTime(prev => Math.max(0, prev - 10))
       playError()
     }
-  }, [currentRushPuzzle, rushMoveIndex, rushSolved, rushActive, rushPuzzleIndex, playMove, playCapture, playCheck, playNotification, playError, playGameEnd, loadRushPuzzle])
+  }, [currentRushPuzzle, rushMoveIndex, rushSolved, rushActive, rushPuzzleIndex, playMove, playCapture, playCheck, playNotification, playError, playGameEnd, loadRushPuzzle, recordPuzzleSolve])
 
   const handleNextPuzzle = useCallback(() => {
     if (currentPuzzleIndex + 1 < PUZZLES.length) {
@@ -251,10 +293,39 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
         <div className="flex items-center gap-2">
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-komaru-bg border border-komaru-border rounded-lg">
             <Brain className="w-4 h-4 text-komaru-accent" />
-            <span className="text-sm font-medium text-komaru-text">{t('puzzleRating', { rating })}</span>
+            <span className="text-sm font-medium text-komaru-text">{t('puzzleRating')}: {rating}</span>
           </div>
         </div>
       </div>
+
+      <div className="card p-4">
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span className="text-komaru-text">Решено задач: <strong>{totalSolved}</strong></span>
+          <span className="text-komaru-textMuted">До следующего бота: {totalSolved % 3}/3</span>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-komaru-bg" role="progressbar" aria-valuenow={totalSolved % 3} aria-valuemin={0} aria-valuemax={3} aria-label="Прогресс разблокировки бота">
+          <div className="h-full rounded-full bg-komaru-accent transition-[width] duration-300" style={{ width: `${(totalSolved % 3) * 100 / 3}%` }} />
+        </div>
+      </div>
+
+      {/* Unlock notification */}
+      {unlockNotice && (
+        <div className="fixed right-4 top-20 z-50 w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-komaru-accent/40 bg-komaru-card p-4 shadow-xl" role="status">
+          <div className="flex items-start gap-3">
+            <Star className="mt-1 h-5 w-5 shrink-0 text-komaru-accent" />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-komaru-text">Открыт новый эксклюзивный бот: {unlockNotice.bot.name}</p>
+              <p className="mt-1 text-sm text-komaru-textMuted">Вы решили {unlockNotice.count} задач.</p>
+              <button onClick={() => {
+                try { sessionStorage.setItem('komaru_unlock_bot', unlockNotice.bot.id) } catch {}
+                setUnlockNotice(null)
+                onNavigate?.('bots')
+              }} className="btn-primary mt-3">Перейти к боту</button>
+            </div>
+            <button onClick={() => setUnlockNotice(null)} className="btn-ghost p-1" aria-label="Закрыть уведомление"><X className="h-4 w-4" /></button>
+          </div>
+        </div>
+      )}
 
       {/* Mode Selector */}
       <div className="card p-2">

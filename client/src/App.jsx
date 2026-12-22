@@ -57,7 +57,16 @@ function App() {
   const { user, isAuthenticated, loading: authLoading, isGuest, guestLogin, logout, resetCache } = useAuth()
   const [currentView, setCurrentView] = useState('play')
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [notifications, setNotifications] = useState([])
+
+  const toggleSidebar = useCallback(() => {
+    if (window.innerWidth < 1024) setSidebarOpen(open => !open)
+    else {
+      setSidebarOpen(true)
+      setSidebarCollapsed(collapsed => !collapsed)
+    }
+  }, [])
 
   // Initialize socket connection when authenticated (not guest)
   const socket = useSocket(isAuthenticated && !isGuest ? user : null)
@@ -235,7 +244,8 @@ function App() {
           notifications={notifications}
           onDismissNotification={dismissNotification}
           sidebarOpen={sidebarOpen}
-          onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={toggleSidebar}
           resetCache={resetCache}
           addNotification={addNotification}
         />
@@ -248,17 +258,12 @@ function App() {
             onNavigate={navigateTo}
             user={user}
             open={sidebarOpen}
+            collapsed={sidebarCollapsed}
             onClose={() => setSidebarOpen(false)}
           />
 
           {/* Content Area */}
-          <main
-            className="flex-1 overflow-y-auto scrollbar-thin"
-            style={{
-              marginLeft: sidebarOpen ? '260px' : '0',
-              transition: 'margin-left 300ms ease-in-out',
-            }}
-          >
+          <main className={`min-w-0 flex-1 overflow-y-auto scrollbar-thin transition-[margin] duration-300 ${sidebarOpen ? (sidebarCollapsed ? 'lg:ml-[68px]' : 'lg:ml-[240px]') : 'lg:ml-0'}`}>
             <ViewContent
               currentView={currentView}
               socket={socket}

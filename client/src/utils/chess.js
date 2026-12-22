@@ -264,6 +264,22 @@ export const BOTS = [
   }
 ]
 
+const EXCLUSIVE_BOT_NAMES = [
+  'Ворон', 'Стальной лад', 'Тихий аналитик', 'Хранитель дебюта', 'Контргамбит',
+  'Архивариус', 'Северный мастер', 'Ферзевый охотник', 'Эндшпильщик', 'Последний ход',
+]
+
+export const EXCLUSIVE_BOTS = EXCLUSIVE_BOT_NAMES.map((name, index) => ({
+  id: `exclusive-${index + 1}`,
+  name,
+  rating: 1200 + index * 200,
+  isExclusive: true,
+  unlockAt: (index + 1) * 3,
+  avatar: null,
+  style: 'Эксклюзивный стиль игры',
+  blurb: `Откроется после решения ${(index + 1) * 3} задач.`,
+}))
+
 export function getClockColor(time) {
   if (time <= 10) return '#EF4444'
   if (time <= 30) return '#F59E0B'

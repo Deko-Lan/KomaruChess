@@ -138,6 +138,10 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--komaru-bg);
+  background-image: var(--komaru-page-bg-image, none);
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
   color: var(--komaru-text);
   transition: background-color 0.3s ease, color 0.3s ease;
 }

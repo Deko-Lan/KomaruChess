@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { memo, useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { Chess } from 'chess.js'
 import { RotateCw, Undo2, RotateCcw, Volume2, VolumeX, Crown, Download } from 'lucide-react'
 import { PlayerTimer } from './PlayerTimer'
@@ -22,6 +22,32 @@ const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 // Premove state structure
 const PREMOVE_NONE = null
 
+function getPremoveMoves(game, square, color) {
+  const fields = game.fen().split(' ')
+  fields[1] = color
+  return new Chess(fields.join(' ')).moves({ square, verbose: true })
+}
+
+const BoardSquare = memo(function BoardSquare({ square, row, col, fillColor, filter, pieceColor, pieceType, pieceKey, pieceSvg, isSelected, isLegal, isCheckSquare, isPremoveFrom, isPremoveTo, isPremoveLegalSquare, accentColor, cursor, onSquareClick, onSquareContextMenu }) {
+  const cx = col * SQUARE_SIZE + SQUARE_SIZE / 2
+  const cy = row * SQUARE_SIZE + SQUARE_SIZE / 2
+  return (
+    <g filter={filter}>
+      <rect x={col * SQUARE_SIZE} y={row * SQUARE_SIZE} width={SQUARE_SIZE} height={SQUARE_SIZE} fill={fillColor} onClick={() => onSquareClick(square)} onContextMenu={(event) => onSquareContextMenu(event, square)} style={{ cursor, transition: 'fill .1s ease, filter .1s ease' }} />
+      {isLegal && !pieceType && !isSelected && !isPremoveFrom && !isPremoveTo && <circle cx={cx} cy={cy} r={SQUARE_SIZE * .12} fill={accentColor} opacity=".5" />}
+      {isLegal && pieceType && !isSelected && !isPremoveFrom && !isPremoveTo && <circle cx={cx} cy={cy} r={SQUARE_SIZE * .38} fill="none" stroke={accentColor} strokeWidth="3" opacity=".6" />}
+      {isPremoveLegalSquare && !pieceType && <circle cx={cx} cy={cy} r={SQUARE_SIZE * .12} fill={accentColor} opacity=".35" />}
+      {isPremoveLegalSquare && pieceType && <circle cx={cx} cy={cy} r={SQUARE_SIZE * .38} fill="none" stroke={accentColor} strokeWidth="3" opacity=".45" />}
+      {isCheckSquare && pieceType === 'k' && <>
+        <defs><radialGradient id={`check-gradient-${square}`} cx="50%" cy="50%" r="50%"><stop offset="0%" stopColor="#EF4444" stopOpacity=".4" /><stop offset="70%" stopColor="#EF4444" stopOpacity=".15" /><stop offset="100%" stopColor="#EF4444" stopOpacity="0" /></radialGradient></defs>
+        <circle cx={cx} cy={cy} r={SQUARE_SIZE * .45} fill={`url(#check-gradient-${square})`} style={{ filter: 'url(#glow)' }} />
+        <circle cx={cx} cy={cy} r={SQUARE_SIZE * .42} fill="none" stroke="#EF4444" strokeWidth="3" opacity=".9" style={{ filter: 'url(#glow)' }} />
+      </>}
+      {pieceKey && pieceSvg && <image x={col * SQUARE_SIZE + 4} y={row * SQUARE_SIZE + 4} width={SQUARE_SIZE - 8} height={SQUARE_SIZE - 8} href={pieceSvg} style={{ pointerEvents: 'none', transition: 'x .15s cubic-bezier(.4,0,.2,1), y .15s cubic-bezier(.4,0,.2,1)', filter: isSelected || isPremoveFrom ? 'url(#pieceGlow)' : 'none', opacity: isPremoveFrom ? .7 : 1 }} />}
+    </g>
+  )
+})
+
 function ChessBoard({
   game: externalGame,
   onMove,
@@ -37,6 +63,7 @@ function ChessBoard({
   showCoords = true,
   enableSounds = true,
   analysisMode = false,
+  gameDisabled = false,
   evaluation = null,
   bestLines = [],
   arrows = [],
@@ -44,6 +71,8 @@ function ChessBoard({
   check = false,
   highlightSquares = [],
   showTimerSidebar = true,
+  whiteName = 'White',
+  blackName = 'Black',
   // Premove callbacks
   onPremove = null,
   isOpponentTurn = false,
@@ -74,6 +103,8 @@ function ChessBoard({
   const [loadedPieces, setLoadedPieces] = useState({})
   const [piecesLoading, setPiecesLoading] = useState(false)
   const boardRef = useRef(null)
+  const externalFenRef = useRef(externalGame?.fen() || null)
+  const playerColor = orientation === 'black' || orientation === 'b' ? 'b' : 'w'
 
   // Load piece SVGs when piece set changes
   useEffect(() => {
@@ -92,19 +123,23 @@ function ChessBoard({
     return () => window.removeEventListener('komaru:piece-set-change', updatePieceSet)
   }, [])
   const lastMoveRef = useRef(null)
+  const completeMoveRef = useRef(null)
 
-  // Sync with external props
+  // Sync external positions by FEN, not by Chess object identity, so clock renders keep premoves intact.
   useEffect(() => {
-    if (externalGame) {
-      setGame(externalGame)
-      const history = externalGame.history({ verbose: true })
-      setMoveHistory(history.map(m => m.san))
-      lastMoveRef.current = history.length > 0 ? history[history.length - 1] : null
-      // Clear premove when external game changes
+    if (!externalGame) return
+    const fen = externalGame.fen()
+    if (fen === externalFenRef.current) return
+    externalFenRef.current = fen
+    setGame(new Chess(fen))
+    const history = externalGame.history({ verbose: true })
+    setMoveHistory(history.map(m => m.san))
+    lastMoveRef.current = history.length > 0 ? history[history.length - 1] : null
+    setSelectedSquare(null)
+    setLegalMoves([])
+    if (history.length === 0) {
       setPremove(PREMOVE_NONE)
       setPremoveLegal(false)
-      setSelectedSquare(null)
-      setLegalMoves([])
     }
   }, [externalGame])
 
@@ -115,6 +150,8 @@ function ChessBoard({
   useEffect(() => {
     if (externalBlackTime !== undefined) setBlackTime(externalBlackTime)
   }, [externalBlackTime])
+
+  useEffect(() => setIsFlipped(flipped), [flipped])
 
   useEffect(() => {
     if (externalClockRunning !== undefined) setClockRunning(externalClockRunning)
@@ -145,103 +182,90 @@ function ChessBoard({
   const getPieceKeyMemo = useCallback((piece) => getPieceKey(piece), [])
 
   const handleSquareClick = useCallback((square) => {
-    if (gameOver || analysisMode) return
-
+    if (gameOver || gameDisabled || analysisMode) return
     const isMyTurn = !isOpponentTurn
 
-    // Handle promotion selection
     if (promotionSquare) {
-      const piece = promotionSquare.piece
-      const from = promotionSquare.from
-      const to = promotionSquare.to
-
-      if (square === to) {
-        // Confirm promotion
-        const move = game.move({
-          from,
-          to,
-          promotion: piece,
-        })
-        if (move) {
-          completeMove(move)
-        }
+      if (square === promotionSquare.to) {
+        const move = game.move({ from: promotionSquare.from, to: promotionSquare.to, promotion: promotionSquare.piece })
+        if (move) completeMoveRef.current?.(move)
       }
       setPromotionSquare(null)
       return
     }
 
-    if (selectedSquare) {
-      const move = game.move({
-        from: selectedSquare,
-        to: square,
-        promotion: 'q', // Default to queen, will handle promotion UI separately
-      })
+    if (!isMyTurn) {
+      const clearPremove = () => {
+        setPremove(PREMOVE_NONE)
+        setPremoveLegal(false)
+        setSelectedSquare(null)
+        setLegalMoves([])
+      }
+      const piece = game.get(square)
+      if (premove?.from && !premove.to && square === premove.from) {
+        setPremove(PREMOVE_NONE)
+        setPremoveLegal(false)
+        setSelectedSquare(null)
+        setLegalMoves([])
+        return
+      }
+      if (premove?.from && !premove.to && square !== premove.from && premove.legalTargets.includes(square)) {
+        const nextPremove = { ...premove, to: square }
+        setPremove(nextPremove)
+        setSelectedSquare(null)
+        setLegalMoves([])
+        onPremove?.(nextPremove)
+        playPremove()
+        return
+      }
+      if (piece?.color === playerColor) {
+        const moves = getPremoveMoves(game, square, playerColor)
+        if (moves.length) {
+          const legalTargets = moves.map(move => move.to)
+          setSelectedSquare(square)
+          setLegalMoves(legalTargets)
+          setPremove({ from: square, to: null, legalTargets })
+          setPremoveLegal(true)
+          return
+        }
+      }
+      clearPremove()
+      return
+    }
 
+    if (premove?.from) {
+      setPremove(PREMOVE_NONE)
+      setPremoveLegal(false)
+    }
+    if (selectedSquare) {
+      const move = game.move({ from: selectedSquare, to: square, promotion: 'q' })
       if (move) {
-        // Check for promotion
         if (move.flags.includes('p') && (move.to[1] === '8' || move.to[1] === '1')) {
-          // Show promotion dialog
           setPromotionSquare({ from: selectedSquare, to: square, piece: 'q' })
           setSelectedSquare(null)
           setLegalMoves([])
           return
         }
-        completeMove(move)
+        completeMoveRef.current?.(move)
         return
       }
-
-      if (selectedSquare === square) {
+      const piece = game.get(square)
+      if (selectedSquare !== square && piece?.color === playerColor) {
+        setSelectedSquare(square)
+        setLegalMoves(game.moves({ square, verbose: true }).map(candidate => candidate.to))
+      } else {
         setSelectedSquare(null)
         setLegalMoves([])
-      } else {
-        const piece = game.get(square)
-        if (piece && piece.color === game.turn()) {
-          setSelectedSquare(square)
-          const moves = game.moves({ square, verbose: true })
-          setLegalMoves(moves.map(m => m.to))
-        } else {
-          setSelectedSquare(null)
-          setLegalMoves([])
-        }
       }
-    } else {
-      const piece = game.get(square)
-      if (isMyTurn) {
-        // Normal move selection on my turn
-        if (piece && piece.color === game.turn()) {
-          setSelectedSquare(square)
-          const moves = game.moves({ square, verbose: true })
-          setLegalMoves(moves.map(m => m.to))
-        }
-      } else {
-        // Premove selection on opponent's turn
-        if (piece && piece.color === game.turn()) {
-          // Select own piece for premove
-          setSelectedSquare(square)
-          const moves = game.moves({ square, verbose: true })
-          const legalTargets = moves.map(m => m.to)
-          setLegalMoves(legalTargets)
-          setPremove({ from: square, to: null, legalTargets })
-          setPremoveLegal(true)
-        } else if (premove && premove.from) {
-          // Select target square for premove
-          if (premove.legalTargets.includes(square)) {
-            const newPremove = { ...premove, to: square }
-            setPremove(newPremove)
-            setPremoveLegal(true)
-            // Execute premove callback
-            onPremove?.(newPremove)
-            playPremove()
-          } else {
-            setPremove(PREMOVE_NONE)
-            setPremoveLegal(false)
-            setSelectedSquare(null)
-            setLegalMoves([])
-          }
-        }
-      }
+      return
     }
-  }, [game, selectedSquare, gameOver, analysisMode, promotionSquare, isOpponentTurn, premove, onPremove, playPremove])
+
+    const piece = game.get(square)
+    if (piece?.color === playerColor) {
+      setSelectedSquare(square)
+      setLegalMoves(game.moves({ square, verbose: true }).map(candidate => candidate.to))
+    }
+  }, [game, playerColor, selectedSquare, gameOver, gameDisabled, analysisMode, promotionSquare, isOpponentTurn, premove, onPremove, playPremove])
 
   const completeMove = useCallback((move) => {
     const newGame = new Chess(game.fen())
@@ -302,6 +326,17 @@ function ChessBoard({
     setPendingMove(null)
     setPromotionSquare(null)
   }, [game, currentTimeControl.increment, playMove, playCapture, playCastle, playCheck, playGameEnd, playDraw, onMove, onGameEnd, premove])
+  completeMoveRef.current = completeMove
+
+  useEffect(() => {
+    if (!externalGame || isOpponentTurn || !premove?.to || game.turn() !== playerColor || game.fen() !== externalGame.fen()) return
+    const move = game.move({ from: premove.from, to: premove.to, promotion: 'q' })
+    if (move) completeMove(move)
+    else {
+      setPremove(PREMOVE_NONE)
+      setPremoveLegal(false)
+    }
+  }, [externalGame, game, premove, playerColor, isOpponentTurn, completeMove])
 
   const handleUndo = useCallback(() => {
     const move = game.undo()
@@ -414,12 +449,23 @@ function ChessBoard({
     return premove && premove.legalTargets?.includes(sq) && !premove.to && premoveLegal
   }, [premove, premoveLegal])
 
+  const boardColors = getBoardColors()
+  const handleSquareContextMenu = useCallback((event, square) => {
+    event.preventDefault()
+    if (premove) {
+      setPremove(PREMOVE_NONE)
+      setPremoveLegal(false)
+      setSelectedSquare(null)
+      setLegalMoves([])
+    } else onRightClick?.(square)
+  }, [premove, onRightClick])
+
   return (
     <div className="flex flex-col items-center gap-6 w-full max-w-4xl px-4">
       {/* Board with Player Timers on Left Sidebar */}
       <div className="flex items-start gap-6 w-full justify-center flex-wrap">
         {/* Left Sidebar - Player Timers */}
-        <div className="w-48 flex flex-col items-center">
+        {showTimerSidebar && <div className="w-48 flex flex-col items-center">
           <PlayerTimer
             whiteTime={whiteTime}
             blackTime={blackTime}
@@ -429,13 +475,12 @@ function ChessBoard({
             onTimeChange={onTimeChange}
             increment={currentTimeControl.increment}
             initialTime={currentTimeControl.initial}
-            whiteName="White"
-            blackName="Black"
+            whiteName={whiteName}
+            blackName={blackName}
             vertical={true}
             compact={false}
           />
-
-        </div>
+        </div>}
 
         <div className="relative">
           <div className={`border-4 rounded-xl shadow-2xl transition-all duration-300 ${
@@ -475,169 +520,13 @@ function ChessBoard({
                 const isLast = isLastMove(square)
                 const isCheckSquare = isKingInCheck(square)
                 const isHighlighted = highlightSquares.includes(square)
-                const isArrowFrom = arrows.some(a => a.from === square)
-                const isArrowTo = arrows.some(a => a.to === square)
-                // Premove states
                 const isPremoveFrom = isPremoveSource(square)
                 const isPremoveTo = isPremoveTarget(square)
                 const isPremoveLegalSquare = isPremoveLegal(square)
-
-                const { light, dark } = getBoardColors();
-                const baseColor = (row + col) % 2 === 0 ? light : dark;
-                let fillColor = baseColor;
-                let filter = null
-                let stroke = 'none'
-                let strokeWidth = 0
-
-                // Priority: Selected > Premove source/target > Legal move > Highlighted > Last move > Check > Base
-                if (isSelected) {
-                  fillColor = 'rgba(56, 189, 248, 0.35)' // bg-sky-400/35
-                  filter = 'url(#glow)'
-                } else if (isPremoveFrom) {
-                  fillColor = accentColor
-                  filter = 'url(#glow)'
-                } else if (isPremoveTo) {
-                  fillColor = accentColor
-                  filter = 'url(#glow)'
-                } else if (isLegal && piece) {
-                  fillColor = COLORS.legalOccupied
-                  filter = 'url(#glow)'
-                } else if (isLegal && !piece) {
-                  fillColor = COLORS.legalEmpty
-                } else if (isPremoveLegalSquare) {
-                  fillColor = accentColor
-                } else if (isHighlighted) {
-                  fillColor = accentColor
-                  filter = 'url(#glow)'
-                } else if (isLast) {
-                  fillColor = COLORS.lastMove
-                } else if (isCheckSquare) {
-                  fillColor = COLORS.check
-                  filter = 'url(#glow)'
-                }
-
-                // Right-click arrow indicator for analysis/navigation
-                const isRightClickTarget = rightClickArrows.some(arrow => arrow.square === square)
-                const rightClickArrowColor = isRightClickTarget ? accentColor : 'none'
-
-                return (
-                  <g key={square} filter={filter}>
-                    <rect
-                      x={col * SQUARE_SIZE}
-                      y={row * SQUARE_SIZE}
-                      width={SQUARE_SIZE}
-                      height={SQUARE_SIZE}
-                      fill={fillColor}
-                      stroke={stroke}
-                      strokeWidth={strokeWidth}
-                      onClick={() => handleSquareClick(square)}
-                      onContextMenu={(e) => {
-                        e.preventDefault()
-                        onRightClick?.(square)
-                      }}
-                      style={{
-                        cursor: piece && piece.color === game.turn() && !gameOver && !analysisMode ? 'pointer' : 'default',
-                        transition: 'fill 0.1s ease, filter 0.1s ease',
-                      }}
-                    />
-
-                    {/* Legal move indicators - Lichess style */}
-                    {/* Empty square: circle */}
-                    {isLegal && !piece && !isSelected && !isPremoveFrom && !isPremoveTo && (
-                      <circle
-                        cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
-                        cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
-                        r={SQUARE_SIZE * 0.12}
-                        fill={accentColor}
-                        opacity="0.5"
-                      />
-                    )}
-
-                    {/* Occupied square: ring */}
-                    {isLegal && piece && !isSelected && !isPremoveFrom && !isPremoveTo && (
-                      <circle
-                        cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
-                        cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
-                        r={SQUARE_SIZE * 0.38}
-                        fill="none"
-                        stroke={accentColor}
-                        strokeWidth="3"
-                        opacity="0.6"
-                      />
-                    )}
-
-                    {/* Premove indicators - Lichess style (slightly different opacity) */}
-                    {isPremoveLegalSquare && !piece && (
-                      <circle
-                        cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
-                        cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
-                        r={SQUARE_SIZE * 0.12}
-                        fill={accentColor}
-                        opacity="0.35"
-                      />
-                    )}
-
-                    {isPremoveLegalSquare && piece && (
-                      <circle
-                        cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
-                        cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
-                        r={SQUARE_SIZE * 0.38}
-                        fill="none"
-                        stroke={accentColor}
-                        strokeWidth="3"
-                        opacity="0.45"
-                      />
-                    )}
-
-                    {/* Check indicator on king - red radial gradient */}
-                    {isCheckSquare && piece && piece.type === 'k' && (
-                      <>
-                        <defs>
-                          <radialGradient id={`check-gradient-${square}`} cx="50%" cy="50%" r="50%">
-                            <stop offset="0%" stopColor="#EF4444" stopOpacity="0.4" />
-                            <stop offset="70%" stopColor="#EF4444" stopOpacity="0.15" />
-                            <stop offset="100%" stopColor="#EF4444" stopOpacity="0" />
-                          </radialGradient>
-                        </defs>
-                        <circle
-                          cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
-                          cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
-                          r={SQUARE_SIZE * 0.45}
-                          fill={`url(#check-gradient-${square})`}
-                          style={{ filter: 'url(#glow)' }}
-                        />
-                        <circle
-                          cx={col * SQUARE_SIZE + SQUARE_SIZE / 2}
-                          cy={row * SQUARE_SIZE + SQUARE_SIZE / 2}
-                          r={SQUARE_SIZE * 0.42}
-                          fill="none"
-                          stroke="#EF4444"
-                          strokeWidth="3"
-                          opacity="0.9"
-                          style={{ filter: 'url(#glow)' }}
-                        />
-                      </>
-                    )}
-
-                    {/* Pieces */}
-                    {piece && pieceKey && loadedPieces[pieceKey] && (
-                      <image
-                        x={col * SQUARE_SIZE + 4}
-                        y={row * SQUARE_SIZE + 4}
-                        width={SQUARE_SIZE - 8}
-                        height={SQUARE_SIZE - 8}
-                        href={loadedPieces[pieceKey]}
-                        style={{
-                          pointerEvents: 'none',
-                          transition: 'transform 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
-                          filter: (isSelected || isPremoveFrom) ? 'url(#pieceGlow)' : 'none',
-                          transformOrigin: 'center center',
-                          opacity: isPremoveFrom ? 0.7 : 1,
-                        }}
-                      />
-                    )}
-                  </g>
-                )
+                const fillColor = isSelected ? 'rgba(56, 189, 248, 0.35)' : isPremoveFrom || isPremoveTo ? accentColor : isLegal && piece ? COLORS.legalOccupied : isLegal ? COLORS.legalEmpty : isPremoveLegalSquare || isHighlighted ? accentColor : isLast ? COLORS.lastMove : isCheckSquare ? COLORS.check : (row + col) % 2 === 0 ? boardColors.light : boardColors.dark
+                const filter = isSelected || isPremoveFrom || isPremoveTo || (isLegal && piece) || isHighlighted || isCheckSquare ? 'url(#glow)' : null
+                const cursor = piece && piece.color === playerColor && !gameOver && !gameDisabled && !analysisMode ? 'pointer' : 'default'
+                return <BoardSquare key={square} square={square} row={row} col={col} fillColor={fillColor} filter={filter} pieceColor={piece?.color} pieceType={piece?.type} pieceKey={pieceKey} pieceSvg={pieceKey ? loadedPieces[pieceKey] : null} isSelected={isSelected} isLegal={isLegal} isCheckSquare={isCheckSquare} isPremoveFrom={isPremoveFrom} isPremoveTo={isPremoveTo} isPremoveLegalSquare={isPremoveLegalSquare} accentColor={accentColor} cursor={cursor} onSquareClick={handleSquareClick} onSquareContextMenu={handleSquareContextMenu} />
               })}
 
               {/* Arrows for analysis */}
@@ -746,4 +635,4 @@ function ChessBoard({
   )
 }
 
-export default ChessBoard
+export default memo(ChessBoard)
