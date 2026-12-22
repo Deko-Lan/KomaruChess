@@ -41,7 +41,7 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
       setSelectedSaturation(parsed.saturation)
       setSelectedBrightness(parsed.brightness)
     }
-  }, [color, hexToHSL])
+  }, [color])
 
   // Convert HSL to hex
   const hslToHex = useCallback((h, s, b) => {

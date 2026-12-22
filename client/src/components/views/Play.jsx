@@ -48,6 +48,12 @@ const QUICK_START_CONTROLS = [
   { id: 'custom', label: 'customGame', initial: 600, increment: 0, category: 'customGame' },
 ]
 
+const CORRESPONDENCE_CONTROLS = [
+  { id: 'correspondence-1d', labelKey: 'correspondence1Day', initial: 86400, increment: 0, category: 'correspondence' },
+  { id: 'correspondence-3d', labelKey: 'correspondence3Days', initial: 259200, increment: 0, category: 'correspondence' },
+  { id: 'correspondence-7d', labelKey: 'correspondence7Days', initial: 604800, increment: 0, category: 'correspondence' },
+]
+
 export default function PlayView({ socket, user, onNavigate, addNotification }) {
   const { language } = useAuth()
   const lang = language || DEFAULT_LANGUAGE
@@ -71,7 +77,13 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   const [gameId, setGameId] = useState(null)
   const [opponent, setOpponent] = useState(null)
   const [gameState, setGameState] = useState(null)
-  const activeGame = useMemo(() => gameState ? new Chess(gameState) : null, [gameState])
+  const [gameMoves, setGameMoves] = useState([])
+  const activeGame = useMemo(() => {
+    if (!gameState) return null
+    const game = new Chess()
+    for (const san of gameMoves) game.move(san)
+    return game.fen() === gameState ? game : new Chess(gameState)
+  }, [gameState, gameMoves])
   const [whiteTime, setWhiteTime] = useState(selectedTimeControl.initial)
   const [blackTime, setBlackTime] = useState(selectedTimeControl.initial)
   const [clockRunning, setClockRunning] = useState(false)
@@ -84,6 +96,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   const [chatDraft, setChatDraft] = useState('')
   const [showRematch, setShowRematch] = useState(false)
   const [inviteUrl, setInviteUrl] = useState('')
+  const [openChallenges, setOpenChallenges] = useState([])
 
   const { playNotification, playError, playGameStart } = useAudio()
 
@@ -99,7 +112,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       case 'custom':
         return [{ id: 'custom', label: 'customGame', initial: 600, increment: 0 }]
       case 'correspondence':
-        return [{ id: 'correspondence', label: 'correspondence', initial: 86400, increment: 86400 }]
+        return CORRESPONDENCE_CONTROLS
       default:
         return QUICK_START_CONTROLS
     }
@@ -107,6 +120,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
 
   const getTimeControlLabel = (control) => {
     if (control.id === 'custom') return t('customGame', lang)
+    if (control.labelKey) return t(control.labelKey, lang)
     if (control.id === 'correspondence') return t('correspondence', lang)
     return control.label
   }
@@ -135,6 +149,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       setOpponent({ ...data.opponent, name: data.opponent?.username || data.opponent?.name, anonymityEnabled: !!data.opponent?.anonymityEnabled })
       setMyColor(color)
       setGameState(game.fen || data.fen)
+      setGameMoves(Array.isArray(game.moves) ? game.moves : [])
       const control = game.timeControl || selectedTimeControl
       if (control.initial) {
         setSelectedTimeControl(control)
@@ -142,7 +157,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
         setBlackTime(control.initial)
       }
       setChatMessages([])
-      setClockRunning(color === 'w')
+      setClockRunning(false)
       setGameOver(false)
       setResult(null)
       playGameStart()
@@ -150,6 +165,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
 
     const handleMove = (data) => {
       if (data.fen) {
+        if (data.move) setGameMoves(previous => [...previous, data.move])
         setGameState(data.fen)
         setClockRunning(new Chess(data.fen).turn() === myColor)
       }
@@ -184,9 +200,10 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     const handleRematchAccepted = (data) => {
       setGameId(data.gameId)
       setGameState(data.fen)
+      setGameMoves([])
       setWhiteTime(selectedTimeControl.initial)
       setBlackTime(selectedTimeControl.initial)
-      setClockRunning(data.color === 'w')
+      setClockRunning(false)
       setMyColor(data.color)
       setGameOver(false)
       setResult(null)
@@ -199,19 +216,29 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       playError()
     }
 
+    const handleChallengeList = (payload) => setOpenChallenges(Array.isArray(payload?.challenges) ? payload.challenges : [])
     const handleChallengeCreated = ({ inviteId }) => {
       const url = `${window.location.origin}/?invite=${encodeURIComponent(inviteId)}#play`
       setInviteUrl(url)
       navigator.clipboard?.writeText(url).catch(() => {})
     }
     const inviteId = new URLSearchParams(window.location.search).get('invite')
-    if (inviteId && socket.connected) {
+    let inviteAttempted = false
+    const joinInvite = () => {
+      if (!inviteId || inviteAttempted) return
+      inviteAttempted = true
       socket.emit('challenge:join', { inviteId })
       window.history.replaceState(null, '', `${window.location.pathname}#play`)
     }
+    socket.on('connect', joinInvite)
+    if (socket.connected) joinInvite()
 
     socket.on('challenge:created', handleChallengeCreated)
     socket.on('challenge:error', handleError)
+    const requestChallengeList = () => socket.emit('challenge:list')
+    socket.on('challenge:list', handleChallengeList)
+    socket.on('connect', requestChallengeList)
+    if (socket.connected) requestChallengeList()
     socket.on('matchFound', handleGameFound)
     socket.on('opponentMove', handleMove)
     socket.on('gameEnd', handleGameEnd)
@@ -225,6 +252,9 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     return () => {
       socket.off('challenge:created', handleChallengeCreated)
       socket.off('challenge:error', handleError)
+      socket.off('challenge:list', handleChallengeList)
+      socket.off('connect', requestChallengeList)
+      socket.off('connect', joinInvite)
       socket.off('matchFound', handleGameFound)
       socket.off('opponentMove', handleMove)
       socket.off('gameEnd', handleGameEnd)
@@ -303,11 +333,17 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     setNotifications(prev => prev.filter(n => n.id !== id))
   }, [])
 
-  const handleBoardMove = useCallback((move, fen) => {
+  const handleBoardMove = useCallback((move, fen, clockTimes) => {
     if (!socket || !gameId || gameOver) return
     if (move) {
+      setGameMoves(previous => [...previous, move.san])
       setGameState(fen)
-      socket.emit('makeMove', { gameId, move: move.san, fen, whiteTime, blackTime })
+      setClockRunning(!new Chess(fen).isGameOver())
+      const nextWhiteTime = clockTimes?.whiteTime ?? whiteTime
+      const nextBlackTime = clockTimes?.blackTime ?? blackTime
+      setWhiteTime(nextWhiteTime)
+      setBlackTime(nextBlackTime)
+      socket.emit('makeMove', { gameId, move: move.san, fen, whiteTime: nextWhiteTime, blackTime: nextBlackTime })
     }
   }, [socket, gameId, gameOver, whiteTime, blackTime])
 
@@ -454,6 +490,18 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           )}
         </div>
       </div>
+
+      {selectedTab === 'lobby' && !searching && !gameId && (
+        <section className="card overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-komaru-border p-4">
+            <div><h2 className="font-semibold text-komaru-text">{t('openChallenges', lang)}</h2><p className="text-xs text-komaru-textMuted">{t('acceptToStartGame', lang)}</p></div>
+            <button className="btn-outline px-3 py-2 text-sm" disabled={!socket?.connected} onClick={() => socket?.emit('challenge:list')}>{t('refreshList', lang)}</button>
+          </div>
+          {openChallenges.length ? (
+            <div className="overflow-x-auto"><table className="w-full min-w-[34rem] text-left"><thead><tr className="border-b border-komaru-border text-xs uppercase text-komaru-textMuted"><th className="p-3">{t('playerLabel', lang)}</th><th className="p-3">{t('timeControlLabel', lang)}</th><th className="p-3">{t('createdLabel', lang)}</th><th className="p-3 text-right">{t('actionLabel', lang)}</th></tr></thead><tbody>{openChallenges.map(challenge => <tr key={challenge.inviteId} className="border-b border-komaru-border/60"><td className="p-3 text-komaru-text">{challenge.username}</td><td className="p-3 font-mono text-komaru-textMuted">{challenge.timeControl?.label || '—'}</td><td className="p-3 text-sm text-komaru-textMuted">{new Date(challenge.createdAt).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}</td><td className="p-3 text-right"><button className="btn-primary px-3 py-2 text-sm" disabled={!socket?.connected} onClick={() => socket?.emit('challenge:join', { inviteId: challenge.inviteId })}>{t('accept', lang)}</button></td></tr>)}</tbody></table></div>
+          ) : <p className="p-6 text-center text-sm text-komaru-textMuted">{t('noOpenChallenges', lang)}</p>}
+        </section>
+      )}
 
       {/* Main Game Area or Searching */}
       {searching && !gameId ? (
@@ -655,13 +703,13 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
               <Zap className="w-5 h-5" />
               {t('findGameLabel', lang, { label: getTimeControlLabel(selectedTimeControl) })}
             </button>
-            {selectedTab === 'friend' && (
+            {['friend', 'correspondence', 'lobby'].includes(selectedTab) && (
               <button onClick={handleCreateFriendInvite} disabled={!socket?.connected} className="btn-outline flex-1 flex items-center justify-center gap-2 py-4 font-semibold">
                 <Link className="w-5 h-5" /> {t('createInvite', lang)}
               </button>
             )}
           </div>
-          {inviteUrl && selectedTab === 'friend' && <input readOnly value={inviteUrl} onClick={(event) => event.currentTarget.select()} className="input-field max-w-lg mt-3" aria-label={t('createInvite', lang)} />}
+          {inviteUrl && ['friend', 'correspondence', 'lobby'].includes(selectedTab) && <input readOnly value={inviteUrl} onClick={(event) => event.currentTarget.select()} className="input-field max-w-lg mt-3" aria-label={t('createInvite', lang)} />}
           <p className="text-xs text-komaru-textDim mt-4 text-center">
             {socket ? t('connectedToServer', lang) : t('connecting', lang)}
           </p>

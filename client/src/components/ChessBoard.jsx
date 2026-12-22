@@ -8,6 +8,7 @@ import {
   squareToCoords, coordsToSquare
 } from '../utils/chess'
 import { useAudio } from '../hooks/useAudio'
+import { applyChessMoveWithHistory, replayChessHistory } from '../utils/chessHistory'
 import {
   loadPieceSet,
   getSavedPieceSet,
@@ -18,6 +19,7 @@ import {
 } from '../utils/pieceSets'
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
+const DEFAULT_START_FEN = new Chess().fen()
 
 // Premove state structure
 const PREMOVE_NONE = null
@@ -26,6 +28,14 @@ function getPremoveMoves(game, square, color) {
   const fields = game.fen().split(' ')
   fields[1] = color
   return new Chess(fields.join(' ')).moves({ square, verbose: true })
+}
+
+function tryMove(game, options) {
+  try {
+    return game.move(options)
+  } catch {
+    return null
+  }
 }
 
 const BoardSquare = memo(function BoardSquare({ square, row, col, fillColor, filter, pieceColor, pieceType, pieceKey, pieceSvg, isSelected, isLegal, isCheckSquare, isPremoveFrom, isPremoveTo, isPremoveLegalSquare, accentColor, cursor, onSquareClick, onSquareContextMenu }) {
@@ -103,6 +113,14 @@ function ChessBoard({
   const [loadedPieces, setLoadedPieces] = useState({})
   const [piecesLoading, setPiecesLoading] = useState(false)
   const boardRef = useRef(null)
+  const playerTimerRef = useRef(null)
+  const initialFenRef = useRef(null)
+  const moveHistoryRef = useRef(null)
+  if (initialFenRef.current === null) {
+    const initialHistory = externalGame?.history({ verbose: true }) || []
+    initialFenRef.current = externalGame?.getHeaders?.().FEN || (initialHistory.length ? DEFAULT_START_FEN : externalGame?.fen() || DEFAULT_START_FEN)
+    moveHistoryRef.current = initialHistory
+  }
   const externalFenRef = useRef(externalGame?.fen() || null)
   const playerColor = orientation === 'black' || orientation === 'b' ? 'b' : 'w'
 
@@ -131,16 +149,21 @@ function ChessBoard({
     const fen = externalGame.fen()
     if (fen === externalFenRef.current) return
     externalFenRef.current = fen
-    setGame(new Chess(fen))
     const history = externalGame.history({ verbose: true })
+    if (history.length === 0) {
+      initialFenRef.current = fen
+      moveHistoryRef.current = []
+      setPremove(PREMOVE_NONE)
+      setPremoveLegal(false)
+    } else {
+      initialFenRef.current = externalGame.getHeaders?.().FEN || initialFenRef.current || DEFAULT_START_FEN
+      moveHistoryRef.current = history
+    }
+    setGame(externalGame)
     setMoveHistory(history.map(m => m.san))
     lastMoveRef.current = history.length > 0 ? history[history.length - 1] : null
     setSelectedSquare(null)
     setLegalMoves([])
-    if (history.length === 0) {
-      setPremove(PREMOVE_NONE)
-      setPremoveLegal(false)
-    }
   }, [externalGame])
 
   useEffect(() => {
@@ -185,14 +208,7 @@ function ChessBoard({
     if (gameOver || gameDisabled || analysisMode) return
     const isMyTurn = !isOpponentTurn
 
-    if (promotionSquare) {
-      if (square === promotionSquare.to) {
-        const move = game.move({ from: promotionSquare.from, to: promotionSquare.to, promotion: promotionSquare.piece })
-        if (move) completeMoveRef.current?.(move)
-      }
-      setPromotionSquare(null)
-      return
-    }
+    if (promotionSquare) return
 
     if (!isMyTurn) {
       const clearPremove = () => {
@@ -238,7 +254,11 @@ function ChessBoard({
       setPremoveLegal(false)
     }
     if (selectedSquare) {
-      const move = game.move({ from: selectedSquare, to: square, promotion: 'q' })
+      const previewGame = new Chess(game.fen())
+      const movingPiece = game.get(selectedSquare)
+      const moveOptions = { from: selectedSquare, to: square }
+      if (movingPiece?.type === 'p' && ['1', '8'].includes(square[1])) moveOptions.promotion = 'q'
+      const move = tryMove(previewGame, moveOptions)
       if (move) {
         if (move.flags.includes('p') && (move.to[1] === '8' || move.to[1] === '1')) {
           setPromotionSquare({ from: selectedSquare, to: square, piece: 'q' })
@@ -268,69 +288,60 @@ function ChessBoard({
   }, [game, playerColor, selectedSquare, gameOver, gameDisabled, analysisMode, promotionSquare, isOpponentTurn, premove, onPremove, playPremove])
 
   const completeMove = useCallback((move) => {
-    const newGame = new Chess(game.fen())
-    newGame.move(move)
+    const { game: newGame, move: appliedMove } = applyChessMoveWithHistory(
+      initialFenRef.current || DEFAULT_START_FEN,
+      moveHistoryRef.current || [],
+      move,
+    )
+    if (!appliedMove) return
+    if (externalClockRunning === undefined && !clockRunning) setClockRunning(true)
 
+    moveHistoryRef.current = newGame.history({ verbose: true })
+    externalFenRef.current = newGame.fen()
     setGame(newGame)
-    setMoveHistory(prev => [...prev, move.san])
-    lastMoveRef.current = move
+    setMoveHistory(moveHistoryRef.current.map(item => item.san))
+    lastMoveRef.current = appliedMove
 
-    // Add increment to the player who just moved
-    const inc = currentTimeControl.increment
-    if (move.color === 'w') {
-      setWhiteTime(prev => prev + inc)
-    } else {
-      setBlackTime(prev => prev + inc)
-    }
+    if (currentTimeControl.increment > 0) playerTimerRef.current?.addIncrement(appliedMove.color, currentTimeControl.increment)
 
-    // Play a distinct sound for castling, captures and ordinary moves.
-    if (move.flags.includes('k') || move.flags.includes('q')) {
-      playCastle()
-    } else if (move.flags.includes('c') || move.flags.includes('e')) {
-      playCapture()
-    } else {
-      playMove()
-    }
+    if (appliedMove.flags.includes('k') || appliedMove.flags.includes('q')) playCastle()
+    else if (appliedMove.flags.includes('c') || appliedMove.flags.includes('e')) playCapture()
+    else playMove()
 
-    // Check game end
-    if (newGame.inCheckmate()) {
+    if (newGame.isCheckmate()) {
       setGameOver(true)
-      setResult(move.color === 'w' ? 'white' : 'black')
+      setResult(appliedMove.color === 'w' ? 'white' : 'black')
       setClockRunning(false)
-      playGameEnd(move.color === 'w')
-      onGameEnd?.({ result: move.color === 'w' ? 'white' : 'black', reason: 'checkmate' })
-    } else if (newGame.inDraw() || newGame.inStalemate() || newGame.inThreefoldRepetition()) {
+      playGameEnd(appliedMove.color === 'w')
+      onGameEnd?.({ result: appliedMove.color === 'w' ? 'white' : 'black', reason: 'checkmate' })
+    } else if (newGame.isDraw() || newGame.isStalemate() || newGame.isThreefoldRepetition()) {
       setGameOver(true)
       setResult('draw')
       setClockRunning(false)
       playDraw()
-      onGameEnd?.({ result: 'draw', reason: newGame.inStalemate() ? 'stalemate' : 'draw' })
-    } else if (newGame.inCheck()) {
-      playCheck()
-    }
+      onGameEnd?.({ result: 'draw', reason: newGame.isStalemate() ? 'stalemate' : 'draw' })
+    } else if (newGame.inCheck()) playCheck()
 
-    // Trigger animation
     setAnimationKey(prev => prev + 1)
-
-    // Notify parent
-    onMove?.(move, newGame.fen())
-
-    // Clear premove if it was used
-    if (premove && premove.from === move.from && premove.to === move.to) {
+    onMove?.(appliedMove, newGame.fen(), playerTimerRef.current?.getTimes?.())
+    if (premove && premove.from === appliedMove.from && premove.to === appliedMove.to) {
       setPremove(PREMOVE_NONE)
       setPremoveLegal(false)
     }
-
     setSelectedSquare(null)
     setLegalMoves([])
     setPendingMove(null)
     setPromotionSquare(null)
-  }, [game, currentTimeControl.increment, playMove, playCapture, playCastle, playCheck, playGameEnd, playDraw, onMove, onGameEnd, premove])
+  }, [currentTimeControl.increment, externalClockRunning, clockRunning, playMove, playCapture, playCastle, playCheck, playGameEnd, playDraw, onMove, onGameEnd, premove])
   completeMoveRef.current = completeMove
 
   useEffect(() => {
     if (!externalGame || isOpponentTurn || !premove?.to || game.turn() !== playerColor || game.fen() !== externalGame.fen()) return
-    const move = game.move({ from: premove.from, to: premove.to, promotion: 'q' })
+    const previewGame = new Chess(game.fen())
+    const sourcePiece = game.get(premove.from)
+    const moveOptions = { from: premove.from, to: premove.to }
+    if (sourcePiece?.type === 'p' && ['1', '8'].includes(premove.to[1])) moveOptions.promotion = 'q'
+    const move = tryMove(previewGame, moveOptions)
     if (move) completeMove(move)
     else {
       setPremove(PREMOVE_NONE)
@@ -339,23 +350,31 @@ function ChessBoard({
   }, [externalGame, game, premove, playerColor, isOpponentTurn, completeMove])
 
   const handleUndo = useCallback(() => {
-    const move = game.undo()
-    if (move) {
-      setMoveHistory(prev => prev.slice(0, -1))
-      setSelectedSquare(null)
-      setLegalMoves([])
-      setPremove(PREMOVE_NONE)
-      setPremoveLegal(false)
-      setGameOver(false)
-      setResult(null)
-      setClockRunning(false)
-      setAnimationKey(prev => prev + 1)
-      onMove?.(null, game.fen())
-    }
-  }, [game, onMove])
+    const history = moveHistoryRef.current || []
+    if (!history.length) return
+    const nextHistory = history.slice(0, -1)
+    const newGame = replayChessHistory(initialFenRef.current || DEFAULT_START_FEN, nextHistory)
+    moveHistoryRef.current = newGame.history({ verbose: true })
+    externalFenRef.current = newGame.fen()
+    lastMoveRef.current = moveHistoryRef.current.at(-1) || null
+    setGame(newGame)
+    setMoveHistory(moveHistoryRef.current.map(move => move.san))
+    setSelectedSquare(null)
+    setLegalMoves([])
+    setPremove(PREMOVE_NONE)
+    setPremoveLegal(false)
+    setGameOver(false)
+    setResult(null)
+    setClockRunning(false)
+    setAnimationKey(prev => prev + 1)
+    onMove?.(null, newGame.fen())
+  }, [onMove])
 
   const handleReset = useCallback(() => {
-    setGame(new Chess())
+    const newGame = new Chess(initialFenRef.current || DEFAULT_START_FEN)
+    moveHistoryRef.current = []
+    externalFenRef.current = newGame.fen()
+    setGame(newGame)
     setMoveHistory([])
     setSelectedSquare(null)
     setLegalMoves([])
@@ -368,7 +387,7 @@ function ChessBoard({
     setResult(null)
     setAnimationKey(prev => prev + 1)
     lastMoveRef.current = null
-    onMove?.(null, new Chess().fen())
+    onMove?.(null, newGame.fen())
   }, [currentTimeControl.initial, onMove])
 
   const handleFlip = useCallback(() => {
@@ -391,8 +410,9 @@ function ChessBoard({
   }, [playGameEnd, onGameEnd])
 
   const handlePromotion = useCallback((piece) => {
-    if (!promotionSquare) return
-    const move = game.move({
+    if (!promotionSquare || gameOver || gameDisabled) return
+    const previewGame = new Chess(game.fen())
+    const move = tryMove(previewGame, {
       from: promotionSquare.from,
       to: promotionSquare.to,
       promotion: piece,
@@ -403,7 +423,7 @@ function ChessBoard({
     setPromotionSquare(null)
     setPremove(PREMOVE_NONE)
     setPremoveLegal(false)
-  }, [game, promotionSquare, completeMove])
+  }, [game, promotionSquare, completeMove, gameOver, gameDisabled])
 
   // Generate squares for rendering
   const squares = useMemo(() => {
@@ -462,26 +482,21 @@ function ChessBoard({
 
   return (
     <div className="flex flex-col items-center gap-6 w-full max-w-4xl px-4">
-      {/* Board with Player Timers on Left Sidebar */}
-      <div className="flex items-start gap-6 w-full justify-center flex-wrap">
-        {/* Left Sidebar - Player Timers */}
-        {showTimerSidebar && <div className="w-48 flex flex-col items-center">
-          <PlayerTimer
-            whiteTime={whiteTime}
-            blackTime={blackTime}
-            activeColor={game.turn()}
-            isRunning={clockRunning && !gameOver}
-            onTimeUp={handleClockTick}
-            onTimeChange={onTimeChange}
-            increment={currentTimeControl.increment}
-            initialTime={currentTimeControl.initial}
-            whiteName={whiteName}
-            blackName={blackName}
-            vertical={true}
-            compact={false}
-          />
-        </div>}
-
+      <PlayerTimer
+        ref={playerTimerRef}
+        whiteTime={whiteTime}
+        blackTime={blackTime}
+        activeColor={game.turn()}
+        isRunning={clockRunning && !gameOver}
+        onTimeUp={handleClockTick}
+        onTimeChange={onTimeChange}
+        increment={currentTimeControl.increment}
+        initialTime={currentTimeControl.initial}
+        whiteName={whiteName}
+        blackName={blackName}
+        boardLayout={showTimerSidebar}
+        flipped={isFlipped}
+      >
         <div className="relative">
           <div className={`border-4 rounded-xl shadow-2xl transition-all duration-300 ${
             game.turn() === 'w' && clockRunning ? 'border-komaru-accent shadow-komaru-accent/20' : 'border-komaru-border'
@@ -629,8 +644,18 @@ function ChessBoard({
               })}
             </svg>
           </div>
+          {promotionSquare && <div className="absolute inset-0 z-30 flex items-center justify-center rounded-lg bg-black/60" role="dialog" aria-label="Choose promotion piece" onClick={() => { setPromotionSquare(null); setSelectedSquare(null); setLegalMoves([]) }}>
+            <div className="grid grid-cols-4 gap-2 rounded-xl border border-komaru-border bg-komaru-card p-3 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+              {['q', 'r', 'b', 'n'].map(piece => {
+                const pieceKey = `${playerColor}${piece.toUpperCase()}`
+                return <button key={piece} type="button" className="flex h-16 w-16 items-center justify-center rounded-lg bg-komaru-bg hover:bg-komaru-accent/15" aria-label={`Promote to ${piece}`} onClick={() => handlePromotion(piece)}>
+                  {loadedPieces[pieceKey] ? <img src={loadedPieces[pieceKey]} alt="" className="h-12 w-12 object-contain" /> : <span className="text-2xl font-bold text-komaru-text">{piece.toUpperCase()}</span>}
+                </button>
+              })}
+            </div>
+          </div>}
         </div>
-      </div>
+      </PlayerTimer>
     </div>
   )
 }

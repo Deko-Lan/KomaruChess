@@ -14,8 +14,10 @@ import api from '../../services/api'
 const COUNTRY_CODES = [
   'RU', 'KZ', 'KG', 'BY', 'US', 'CN', 'IN', 'DE', 'FR', 'GB',
   'JP', 'BR', 'CA', 'AU', 'ES', 'IT', 'KR', 'PL', 'NL', 'TR',
-  'UA', 'VN', 'OTHER', 'ANON',
+  'UA', 'VN', 'OTHER',
 ]
+
+const normalizeCountry = (code) => COUNTRY_CODES.includes(code) ? code : 'OTHER'
 
 function getCountries(lang) {
   return COUNTRY_CODES.map(code => ({
@@ -65,7 +67,7 @@ function ProfileView({ user, onNavigate }) {
       setEditData({
         username: user.username || '',
         bio: user.bio || '',
-        country: user.country || 'RU',
+        country: normalizeCountry(user.country || 'RU'),
       })
       if (user.avatar) {
         setAvatarPreview(user.avatar)
@@ -244,7 +246,7 @@ function ProfileView({ user, onNavigate }) {
     setEditData({
       username: user?.username || '',
       bio: user?.bio || '',
-      country: user?.country || 'RU',
+      country: normalizeCountry(user?.country || 'RU'),
     })
     setAvatarPreview(user?.avatar || null)
     setIsEditing(false)

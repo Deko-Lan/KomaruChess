@@ -51,9 +51,11 @@ function Header({
           <button
             onClick={onToggleSidebar}
             className="p-2 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors text-[var(--komaru-text)]"
-            aria-label={!sidebarOpen ? 'Открыть меню' : sidebarCollapsed ? 'Развернуть меню' : 'Свернуть меню'}
+            aria-label={t('menu', lang)}
+            title={!sidebarOpen ? t('menu', lang) : undefined}
           >
-            <Menu className="w-6 h-6" />
+            <Menu className="h-6 w-6" />
+            <span className="hidden text-sm font-semibold sm:inline">{t('menu', lang)}</span>
           </button>
           <button
             onClick={() => {
@@ -66,6 +68,7 @@ function Header({
             <span className="text-xl md:text-2xl font-bold bg-gradient-to-r from-[var(--komaru-text)] to-[var(--komaru-accent)] bg-clip-text text-transparent">
               KomaruChess
             </span>
+            <Crown className="h-5 w-5 text-[var(--komaru-accent)]" aria-hidden="true" />
           </button>
         </div>
 

@@ -656,10 +656,70 @@ function notifyOnlineCount(socket) {
   socket.emit('onlineCount', { count: io.engine.clientsCount })
 }
 
+function publicPlayerName(userId) {
+  const user = data.users.find(item => item.id === userId)
+  return !user ? 'Player' : user.anonymityEnabled ? 'Anonymous' : user.username || 'Player'
+}
+
+function publicSpectatorGame(game) {
+  const initial = Number(game.timeControl?.initial) || 180
+  return {
+    gameId: game.id,
+    whiteName: publicPlayerName(game.white),
+    blackName: publicPlayerName(game.black),
+    fen: game.fen,
+    moves: Array.isArray(game.moves) ? game.moves : [],
+    timeControl: game.timeControl || { label: '3+0', initial, increment: 0 },
+    whiteTime: Number.isFinite(game.whiteTime) ? game.whiteTime : initial,
+    blackTime: Number.isFinite(game.blackTime) ? game.blackTime : initial,
+    clockStarted: game.clockStarted ?? (Array.isArray(game.moves) && game.moves.length > 0),
+    status: game.status,
+  }
+}
+
+function getOpenChallenges(viewerId = null) {
+  return [...friendChallenges.values()]
+    .filter(challenge => challenge.userId !== viewerId)
+    .map(challenge => ({
+      inviteId: challenge.inviteId,
+      username: publicPlayerName(challenge.userId),
+      timeControl: challenge.timeControl,
+      createdAt: challenge.createdAt,
+    }))
+}
+
+function broadcastOpenChallenges() {
+  io.sockets.sockets.forEach(client => {
+    client.emit('challenge:list', { challenges: getOpenChallenges(client.userId) })
+  })
+}
+
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id)
 
   notifyOnlineCount(socket)
+  broadcastOnlineCount()
+
+  socket.on('getOnlineCount', () => notifyOnlineCount(socket))
+  socket.on('challenge:list', () => socket.emit('challenge:list', { challenges: getOpenChallenges(socket.userId) }))
+  socket.on('spectate:list', () => {
+    const games = data.games.filter(game => game.status === 'playing').slice(-50).map(publicSpectatorGame)
+    socket.emit('spectate:list', { games })
+  })
+  socket.on('spectate:join', ({ gameId } = {}) => {
+    const game = data.games.find(item => item.id === gameId && item.status === 'playing')
+    if (!game) return socket.emit('spectate:ended', { gameId })
+    const previousId = socket.data.spectatingGameId
+    if (previousId) socket.leave(`spectators:${previousId}`)
+    socket.data.spectatingGameId = game.id
+    socket.join(`spectators:${game.id}`)
+    socket.emit('spectate:state', publicSpectatorGame(game))
+  })
+  socket.on('spectate:leave', () => {
+    const gameId = socket.data.spectatingGameId
+    if (gameId) socket.leave(`spectators:${gameId}`)
+    socket.data.spectatingGameId = null
+  })
 
   socket.on('authenticate', (token) => {
     try {
@@ -736,7 +796,10 @@ io.on('connection', (socket) => {
       : { id: String(timeControl), label: String(timeControl), initial: 180, increment: 0 }
     const inviteId = generateId()
     friendChallenges.set(inviteId, { inviteId, userId: socket.userId, username: socket.username, timeControl: control, createdAt: Date.now() })
-    setTimeout(() => friendChallenges.delete(inviteId), 30 * 60 * 1000)
+    setTimeout(() => {
+      if (friendChallenges.delete(inviteId)) broadcastOpenChallenges()
+    }, 30 * 60 * 1000)
+    broadcastOpenChallenges()
     socket.emit('challenge:created', { inviteId })
   })
 
@@ -747,6 +810,7 @@ io.on('connection', (socket) => {
       return
     }
     friendChallenges.delete(inviteId)
+    broadcastOpenChallenges()
     const game = {
       id: generateId(),
       white: challenge.userId,
@@ -781,12 +845,14 @@ io.on('connection', (socket) => {
 
     game.fen = fen
     game.moves.push(move)
+    game.clockStarted = true
     if (Number.isFinite(whiteTime)) game.whiteTime = Math.max(0, whiteTime)
     if (Number.isFinite(blackTime)) game.blackTime = Math.max(0, blackTime)
     saveData(data)
 
     const opponentId = game.white === socket.userId ? game.black : game.white
     socket.to(opponentId).emit('opponentMove', { gameId, move, fen, whiteTime: game.whiteTime, blackTime: game.blackTime })
+    io.to(`spectators:${game.id}`).emit('spectate:move', publicSpectatorGame(game))
   })
 
   socket.on('finishGame', ({ gameId, result }) => {
@@ -798,6 +864,7 @@ io.on('connection', (socket) => {
     game.endedAt = new Date().toISOString()
     saveData(data)
     updateRatings(game)
+    io.to(`spectators:${game.id}`).emit('spectate:ended', { gameId })
     io.to(game.white).emit('gameEnd', { gameId, result })
     io.to(game.black).emit('gameEnd', { gameId, result })
   })
@@ -818,6 +885,7 @@ io.on('connection', (socket) => {
     game.result = 'draw'
     game.endedAt = new Date().toISOString()
     saveData(data)
+    io.to(`spectators:${game.id}`).emit('spectate:ended', { gameId })
 
     io.to(game.white).emit('gameEnd', { result: 'draw' })
     io.to(game.black).emit('gameEnd', { result: 'draw' })
@@ -835,6 +903,7 @@ io.on('connection', (socket) => {
 
     // Update ratings (randomized)
     updateRatings(game)
+    io.to(`spectators:${game.id}`).emit('spectate:ended', { gameId })
 
     io.to(game.white).emit('gameEnd', { result: game.result, winner })
     io.to(game.black).emit('gameEnd', { result: game.result, winner })
@@ -907,15 +976,28 @@ io.on('connection', (socket) => {
     }
 
     if (socket.userId) {
-      data.games.filter(game => game.status === 'playing' && [game.white, game.black].includes(socket.userId)).forEach(game => {
+      const abandonedGames = data.games.filter(game => game.status === 'playing' && [game.white, game.black].includes(socket.userId))
+      abandonedGames.forEach(game => {
         const opponentId = game.white === socket.userId ? game.black : game.white
+        game.status = 'finished'
+        game.result = 'draw'
+        game.endedAt = new Date().toISOString()
         io.to(opponentId).emit('opponentLeft', { gameId: game.id })
+        io.to(`spectators:${game.id}`).emit('spectate:ended', { gameId: game.id })
       })
+      if (abandonedGames.length) saveData(data)
     }
     waitingPlayers.forEach((queue) => {
       const index = queue.findIndex(p => p.socketId === socket.id)
       if (index !== -1) queue.splice(index, 1)
     })
+    if (socket.userId) {
+      let challengeRemoved = false
+      friendChallenges.forEach((challenge, inviteId) => {
+        if (challenge.userId === socket.userId) challengeRemoved = friendChallenges.delete(inviteId) || challengeRemoved
+      })
+      if (challengeRemoved) broadcastOpenChallenges()
+    }
 
     broadcastOnlineCount()
   })

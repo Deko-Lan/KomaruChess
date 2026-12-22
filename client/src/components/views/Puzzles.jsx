@@ -28,7 +28,7 @@ const PUZZLES = [
   {
     id: 3,
     fen: 'r2qk2r/ppp2ppp/2npbn2/3Np3/2B1P3/2P2N2/PP3PPP/R1BQ1RK1 w kq - 0 1',
-    solution: ['Nxe5', 'Nxe5', 'Bxd8'],
+    solution: ['Nxe5', 'Nxe5', 'Nxc7+'],
     rating: 1500,
     themes: ['tactic', 'discoveredAttack'],
     title: 'Discovered Attack',
@@ -36,39 +36,39 @@ const PUZZLES = [
   {
     id: 4,
     fen: 'r1b2rk1/ppq2ppp/2n2n2/4p3/2BpP3/2P2N2/PP1Q1PPP/R1B2RK1 w - - 0 1',
-    solution: ['Bxh7+', 'Kxh7', 'Ng5+', 'Kg8', 'Qh5', 'Re8', 'Qxf7+', 'Kh8', 'Qh5+'],
+    solution: ['Bxf7+', 'Kxf7', 'Ng5+'],
     rating: 1800,
-    themes: ['sacrifice', 'mate', 'long'],
-    title: 'Greek Gift',
+    themes: ['sacrifice', 'check'],
+    title: 'Bishop Sacrifice',
   },
   {
     id: 5,
     fen: 'r3k2r/ppp2ppp/2npbn2/3q4/3NP3/2P2N2/PP3PPP/R1BQ1RK1 w kq - 0 1',
-    solution: ['Nxd5', 'exd5', 'Bxd5', 'Qxd5', 'Qxd5', 'Nxd5', 'Rxd5'],
+    solution: ['exd5'],
     rating: 2000,
-    themes: ['exchange', 'endgame'],
-    title: 'Winning Exchange',
+    themes: ['queen', 'capture'],
+    title: 'Winning the Queen',
   },
   {
     id: 6,
     fen: 'r1bq1rk1/ppp2ppp/2np1n2/4p3/2B1P3/2P2N2/PP1Q1PPP/R1B2RK1 w - - 0 1',
-    solution: ['Nxe5', 'Nxe5', 'Bxe5', 'dxe5', 'Qh5', 'g6', 'Qxe5+', 'Kh8', 'Rfe1'],
+    solution: ['Nxe5', 'Nxe5', 'Qxd6'],
     rating: 2200,
-    themes: ['tactic', 'pin'],
-    title: 'Pin and Win',
+    themes: ['tactic', 'capture'],
+    title: 'Queen Takes d6',
   },
 ]
 
 const PUZZLE_RUSH_PUZZLES = [
   { id: 101, fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', solution: ['Qxf7#'], rating: 600 },
-  { id: 102, fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', solution: ['e4'], rating: 400 },
+  { id: 102, fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', solution: ['Nf3'], rating: 400 },
   { id: 103, fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', solution: ['Nf3'], rating: 400 },
   { id: 104, fen: 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', solution: ['exd5'], rating: 800 },
   { id: 105, fen: 'rnbqkb1r/pppppppp/5n2/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2', solution: ['d4'], rating: 600 },
-  { id: 106, fen: 'rnbqkbnr/ppp1pppp/8/3p4/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', solution: ['Nxd5'], rating: 1000 },
-  { id: 107, fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', solution: ['e5'], rating: 900 },
+  { id: 106, fen: 'rnbqkbnr/ppp1pppp/8/3p4/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', solution: ['exd5'], rating: 1000 },
+  { id: 107, fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', solution: ['Nxe5'], rating: 900 },
   { id: 108, fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', solution: ['Qxf7#'], rating: 800 },
-  { id: 109, fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', solution: ['e4'], rating: 400 },
+  { id: 109, fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', solution: ['Nf3'], rating: 400 },
   { id: 110, fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', solution: ['Nf3'], rating: 400 },
 ]
 
@@ -171,48 +171,52 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
     setRushSolved(false)
   }, [])
 
-  const handlePracticeMove = useCallback((move, fen) => {
+  const handlePracticeMove = useCallback((move) => {
     if (!move || solved || failed) return
 
-    const newGame = new Chess(fen)
-    setGame(newGame)
-
+    const newGame = new Chess(game.fen())
+    newGame.move({ from: move.from, to: move.to, promotion: move.promotion })
     const expectedMove = puzzle.solution[moveIndex]
-    const playedMove = move.san
 
-    if (playedMove === expectedMove) {
-      // Correct move
-      if (move.flags.includes('c') || move.flags.includes('e')) {
-        playCapture()
-      } else {
-        playMove()
-      }
-      if (newGame.inCheck()) playCheck()
-
-      const nextMoveIndex = moveIndex + 1
-      setMoveIndex(nextMoveIndex)
-
-      if (nextMoveIndex >= puzzle.solution.length) {
-        // Puzzle solved!
-        setSolved(true)
-        setStreak(prev => prev + 1)
-        recordPuzzleSolve(puzzle.id)
-        setRating(prev => prev + 12)
-        playGameEnd(true)
-        playNotification()
-      }
-    } else {
-      // Wrong move
+    if (move.san !== expectedMove) {
+      setGame(newGame)
       setFailed(true)
       setStreak(0)
       playError()
+      return
     }
-  }, [puzzle, moveIndex, solved, failed, playMove, playCapture, playCheck, playGameEnd, playError, playNotification, recordPuzzleSolve])
+
+    if (move.flags.includes('c') || move.flags.includes('e')) playCapture()
+    else playMove()
+    if (newGame.inCheck()) playCheck()
+
+    let nextMoveIndex = moveIndex + 1
+    const playerColor = puzzle.fen.split(' ')[1]
+    while (nextMoveIndex < puzzle.solution.length && newGame.turn() !== playerColor) {
+      const reply = newGame.move(puzzle.solution[nextMoveIndex])
+      nextMoveIndex += 1
+      if (reply.flags.includes('c') || reply.flags.includes('e')) playCapture()
+      else playMove()
+      if (newGame.inCheck()) playCheck()
+    }
+
+    setGame(newGame)
+    setMoveIndex(nextMoveIndex)
+    if (nextMoveIndex >= puzzle.solution.length) {
+      setSolved(true)
+      setStreak(prev => prev + 1)
+      recordPuzzleSolve(puzzle.id)
+      setRating(prev => prev + 12)
+      playGameEnd(true)
+      playNotification()
+    }
+  }, [game, puzzle, moveIndex, solved, failed, playMove, playCapture, playCheck, playGameEnd, playError, playNotification, recordPuzzleSolve])
 
   const handleRushMove = useCallback((move, fen) => {
     if (!move || rushSolved || !rushActive) return
 
-    const newGame = new Chess(fen)
+    const newGame = new Chess(rushGame.fen())
+    newGame.move({ from: move.from, to: move.to, promotion: move.promotion })
     setRushGame(newGame)
 
     const expectedMove = currentRushPuzzle.solution[rushMoveIndex]
@@ -434,8 +438,9 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
                 game={game}
                 onMove={handlePracticeMove}
                 onGameEnd={() => {}}
-                orientation="white"
-                flipped={false}
+                clockRunning={false}
+                orientation={puzzle.fen.split(' ')[1] === 'b' ? 'black' : 'white'}
+                flipped={puzzle.fen.split(' ')[1] === 'b'}
                 showCoords={true}
                 enableSounds={true}
                 lastMove={null}
@@ -544,8 +549,9 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
                     game={rushGame}
                     onMove={handleRushMove}
                     onGameEnd={() => {}}
-                    orientation="white"
-                    flipped={false}
+                    clockRunning={false}
+                    orientation={currentRushPuzzle.fen.split(' ')[1] === 'b' ? 'black' : 'white'}
+                    flipped={currentRushPuzzle.fen.split(' ')[1] === 'b'}
                     showCoords={true}
                     enableSounds={true}
                     lastMove={null}

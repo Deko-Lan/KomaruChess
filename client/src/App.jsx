@@ -11,13 +11,14 @@ import LoginView from './components/views/LoginView'
 import ProfileView from './components/views/ProfileView'
 import SettingsView from './components/views/Settings'
 import FriendsView from './components/views/FriendsView'
+import { CommunityView, SpectateView, TournamentView } from './components/views/MoreViews'
 import { useAuth } from './context/AuthContext'
 import { useSocket } from './hooks/useSocket'
 
 // Hash-based routing: all tabs use #play, #bots, #puzzles, etc.
-const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'leaderboard', 'profile', 'settings']
+const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'leaderboard', 'spectate', 'community', 'profile', 'settings']
 
-function ViewContent({ currentView, socket, user, onNavigate, addNotification }) {
+function ViewContent({ currentView, socket, user, onNavigate, addNotification, onlineCount }) {
   switch (currentView) {
     case 'play':
       return <PlayView socket={socket} user={user} onNavigate={onNavigate} addNotification={addNotification} />
@@ -36,14 +37,11 @@ function ViewContent({ currentView, socket, user, onNavigate, addNotification })
         </div>
       )
     case 'leaderboard':
-      return (
-        <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6">
-          <div className="card flex flex-col items-center justify-center py-16">
-            <h2 className="text-2xl font-bold text-komaru-text mb-2">Рейтинг</h2>
-            <p className="text-komaru-textMuted">Скоро...</p>
-          </div>
-        </div>
-      )
+      return <TournamentView onNavigate={onNavigate} />
+    case 'spectate':
+      return <SpectateView socket={socket} />
+    case 'community':
+      return <CommunityView onNavigate={onNavigate} onlineCount={onlineCount} />
     case 'profile':
       return <ProfileView socket={socket} user={user} onNavigate={onNavigate} />
     case 'settings':
@@ -59,6 +57,8 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [notifications, setNotifications] = useState([])
+  const [onlineCount, setOnlineCount] = useState(0)
+  const [openChallengeCount, setOpenChallengeCount] = useState(0)
 
   const toggleSidebar = useCallback(() => {
     if (window.innerWidth < 1024) setSidebarOpen(open => !open)
@@ -70,6 +70,32 @@ function App() {
 
   // Initialize socket connection when authenticated (not guest)
   const socket = useSocket(isAuthenticated && !isGuest ? user : null)
+
+  useEffect(() => {
+    if (!socket) {
+      setOnlineCount(0)
+      setOpenChallengeCount(0)
+      return undefined
+    }
+    const handleOnlineCount = (payload) => setOnlineCount(Math.max(0, Number(payload?.count) || 0))
+    const handleChallengeCount = (payload) => setOpenChallengeCount(Array.isArray(payload?.challenges) ? payload.challenges.length : 0)
+    const requestOnlineCount = () => socket.emit('getOnlineCount')
+    const requestChallengeCount = () => socket.emit('challenge:list')
+    socket.on('onlineCount', handleOnlineCount)
+    socket.on('challenge:list', handleChallengeCount)
+    socket.on('connect', requestOnlineCount)
+    socket.on('connect', requestChallengeCount)
+    if (socket.connected) {
+      requestOnlineCount()
+      requestChallengeCount()
+    }
+    return () => {
+      socket.off('onlineCount', handleOnlineCount)
+      socket.off('challenge:list', handleChallengeCount)
+      socket.off('connect', requestOnlineCount)
+      socket.off('connect', requestChallengeCount)
+    }
+  }, [socket])
 
   // On mount: set hash to #play if empty, then push state
   useEffect(() => {
@@ -259,6 +285,9 @@ function App() {
             user={user}
             open={sidebarOpen}
             collapsed={sidebarCollapsed}
+            onlineCount={onlineCount}
+            openChallengeCount={openChallengeCount}
+            onCollapsedChange={setSidebarCollapsed}
             onClose={() => setSidebarOpen(false)}
           />
 
@@ -270,6 +299,7 @@ function App() {
               user={user}
               onNavigate={navigateTo}
               addNotification={addNotification}
+              onlineCount={onlineCount}
             />
           </main>
         </div>

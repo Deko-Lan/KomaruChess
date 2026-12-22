@@ -2,7 +2,6 @@ import { memo, useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { Bot, Zap, Shield, Star, Crown, ChevronDown, ChevronUp, User, X, RefreshCw, Flag, Clock, Palette, Settings, Play, Lock } from 'lucide-react'
 import { Chess } from 'chess.js'
 import ChessBoard from '../ChessBoard'
-import { PlayerTimer } from '../PlayerTimer'
 import { TIME_CONTROLS } from '../GameClock'
 import { BOTS, EXCLUSIVE_BOTS } from '../../utils/chess'
 import { useAudio } from '../../hooks/useAudio'
@@ -231,7 +230,7 @@ export default function BotsView({ socket, user, onNavigate }) {
     setGameState(null)
     setWhiteTime(selectedTimeControl.initial)
     setBlackTime(selectedTimeControl.initial)
-    setClockRunning(true)
+    setClockRunning(false)
     myColorRef.current = resolvedColor
     setMyColor(resolvedColor)
     setGameOver(false)
@@ -248,8 +247,7 @@ export default function BotsView({ socket, user, onNavigate }) {
     // Schedule first bot move if bot plays white (player has black) - 150ms delay
     if (bot && resolvedColor === 'b') {
       setThinking(true)
-      // Launch with 150ms delay to prevent hanging, with re-entry guard in engine
-      setTimeout(() => localBotEngine.makeBotMoveLocal(bot), 150)
+      localBotEngine.makeBotMoveLocal(bot)
     }
 
   }, [selectedColor, selectedTimeControl, localBotEngine])
@@ -263,13 +261,17 @@ export default function BotsView({ socket, user, onNavigate }) {
     }
   }, [selectedBot])
 
-  const handleBoardMove = useCallback((move, fen) => {
+  const handleBoardMove = useCallback((move, fen, clockTimes) => {
     if (!gameState || gameOver || thinking) return
     // Sync the player's move into the authoritative engine game FIRST,
     // otherwise the bot calculates from a stale position.
     const newFen = localBotEngine.applyPlayerMove(move)
     if (newFen) {
       setGameState(newFen)
+      if (clockTimes) {
+        setWhiteTime(clockTimes.whiteTime)
+        setBlackTime(clockTimes.blackTime)
+      }
       setBotMove({ from: move.from, to: move.to })
       if (new Chess(newFen).isGameOver()) {
         setThinking(false)
@@ -278,7 +280,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       }
       setThinking(true)
       setClockRunning(false)
-      setTimeout(() => localBotEngine.makeBotMoveLocal(selectedBot), 150)
+      localBotEngine.makeBotMoveLocal(selectedBot)
     }
   }, [gameState, gameOver, thinking, selectedBot, localBotEngine])
 
@@ -299,8 +301,6 @@ export default function BotsView({ socket, user, onNavigate }) {
     setClockRunning(false)
   }, [])
 
-  const handleBotTimeUp = useCallback((winner) => handleGameEnd({ result: winner, reason: 'timeout' }), [handleGameEnd])
-
   const handleNewGame = useCallback(() => {
     if (selectedBot) {
       handleChallengeBot(selectedBot)
@@ -318,7 +318,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       setGameState(null)
       setWhiteTime(selectedTimeControl.initial)
       setBlackTime(selectedTimeControl.initial)
-      setClockRunning(true)
+      setClockRunning(false)
       setGameOver(false)
       setResult(null)
       setThinking(false)
@@ -328,7 +328,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       setGameState(initialFen)
       if (newColor === 'black') {
         setThinking(true)
-        setTimeout(() => localBotEngine.makeBotMoveLocal(selectedBot), 150)
+        localBotEngine.makeBotMoveLocal(selectedBot)
       }
     }
   }, [selectedBot, myColor, selectedTimeControl, localBotEngine])
@@ -734,7 +734,14 @@ export default function BotsView({ socket, user, onNavigate }) {
     )
   }, [gameState, gameOver, selectedBot, socket, handleSelectBot, getRatingInfo, toggleCategory, expandedCategories, CATEGORIES, GRANDMASTER_BOTS, CELEBRITY_BOTS, puzzlesSolved, unlockedExclusiveCount])
 
-  const activeGame = useMemo(() => gameState ? new Chess(gameState) : null, [gameState])
+  const activeGame = useMemo(() => {
+    if (!gameState) return null
+    const game = new Chess(normalizeFen(selectedTimeControl.startFen))
+    for (const move of localBotEngine.game.history({ verbose: true })) {
+      game.move({ from: move.from, to: move.to, ...(move.promotion ? { promotion: move.promotion } : {}) })
+    }
+    return game.fen() === gameState ? game : new Chess(gameState)
+  }, [gameState, selectedTimeControl.startFen])
 
   // Active Game View (Full Width during game)
   const ActiveGameView = useMemo(() => {
@@ -787,7 +794,7 @@ export default function BotsView({ socket, user, onNavigate }) {
             </button>
           </div>
         </div>
-        <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+        <div className="grid min-w-0 grid-cols-1 gap-6 xl:items-start">
           <ChessBoard
             game={activeGame}
             onMove={handleBoardMove}
@@ -802,25 +809,9 @@ export default function BotsView({ socket, user, onNavigate }) {
             flipped={myColor === 'b'}
             isOpponentTurn={thinking || (!!activeGame && activeGame.turn() !== myColor)}
             gameDisabled={gameOver}
-            showTimerSidebar={false}
+            showTimerSidebar={true}
             showCoords={true}
           />
-          <div className="card p-4 xl:sticky xl:top-20">
-            <h3 className="mb-3 font-semibold text-komaru-text">Партия</h3>
-            <PlayerTimer
-              whiteTime={whiteTime}
-              blackTime={blackTime}
-              activeColor={activeGame?.turn() || 'w'}
-              isRunning={clockRunning && !thinking}
-              onTimeUp={handleBotTimeUp}
-              onTimeChange={handleTimeChange}
-              increment={selectedTimeControl.increment}
-              initialTime={selectedTimeControl.initial}
-              whiteName={myColor === 'w' ? (user?.username || 'Вы') : selectedBot.name}
-              blackName={myColor === 'b' ? (user?.username || 'Вы') : selectedBot.name}
-              vertical={true}
-            />
-          </div>
         </div>
         <div className="card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex items-center gap-4 flex-wrap">
@@ -886,7 +877,7 @@ export default function BotsView({ socket, user, onNavigate }) {
         </div>
       </div>
     )
-  }, [gameState, gameOver, selectedBot, selectedTimeControl, whiteTime, blackTime, clockRunning, myColor, thinking, botMove, result, getRatingInfo, handleSwitchColor, handleResign, handleNewGame, handleBoardMove, handleTimeChange, handleGameEnd, handleBotTimeUp, localBotEngine])
+  }, [gameState, gameOver, selectedBot, selectedTimeControl, whiteTime, blackTime, clockRunning, myColor, thinking, botMove, result, getRatingInfo, handleSwitchColor, handleResign, handleNewGame, handleBoardMove, handleTimeChange, handleGameEnd, localBotEngine])
 
   return (
     <div className="flex h-full w-full max-w-7xl flex-col gap-6 px-4 py-6 mx-auto">

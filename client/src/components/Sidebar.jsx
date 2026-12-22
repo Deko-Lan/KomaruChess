@@ -3,11 +3,12 @@ import { LogOut, Home, Bot, Puzzle, Book, Users, Trophy, Microscope, Settings as
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { t } from '../locales/translations'
+import { BOTS, EXCLUSIVE_BOTS } from '../utils/chess'
 
 // Hash-based tab routing: all views use #play, #bots, #puzzles, etc.
 const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'profile', 'settings']
 
-const TabItem = ({ label, icon: Icon, onClick, isActive, collapsed }) => {
+const TabItem = ({ label, icon: Icon, onClick, isActive, collapsed, badge, secondaryBadge }) => {
   const handleClick = (e) => {
     e.preventDefault()
     onClick(label)
@@ -16,19 +17,21 @@ const TabItem = ({ label, icon: Icon, onClick, isActive, collapsed }) => {
     <button
       onClick={handleClick}
       title={collapsed ? label : undefined}
-      className={`flex items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${collapsed ? 'justify-center' : 'gap-2 text-left'} ${
+      className={`relative flex w-full items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${collapsed ? 'justify-center' : 'gap-2 text-left'} ${
         isActive
           ? 'bg-komaru-accent/10 text-komaru-accent'
           : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'
       }`}
     >
       <Icon className="w-4 h-4" />
-      {!collapsed && <span className="truncate">{label}</span>}
+      {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
+      {Number.isFinite(badge) && badge > 0 && <span title={collapsed ? 'Online players' : undefined} className={`${collapsed ? 'absolute -right-1 -top-1 min-w-4 px-1 text-[9px]' : 'ml-auto min-w-5 px-1.5 text-xs'} rounded-full bg-komaru-accent/15 text-center font-mono font-bold tabular-nums text-komaru-accent`}>{badge > 99 ? '99+' : badge}</span>}
+      {Number.isFinite(secondaryBadge) && secondaryBadge > 0 && <span title={collapsed ? 'Open challenges' : undefined} className={`${collapsed ? 'absolute -bottom-1 -right-1 min-w-4 px-1 text-[9px]' : 'min-w-5 px-1.5 text-xs'} rounded-full bg-amber-500/15 text-center font-mono font-bold tabular-nums text-amber-400`}>{secondaryBadge > 99 ? '99+' : secondaryBadge}</span>}
     </button>
   )
 }
 
-function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed = false, onClose }) {
+function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed = false, onlineCount = 0, openChallengeCount = 0, onCollapsedChange, onClose }) {
   const { username, rating, role } = user || {}
   const { language, logout } = useAuth()
   const lang = language || 'ru'
@@ -46,18 +49,34 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
 
   const isActive = (viewId) => currentView === viewId
 
-  // Collapsed state for the "More" section
   const [isMoreExpanded, setIsMoreExpanded] = useState(false)
+  const [hoverExpanded, setHoverExpanded] = useState(false)
+  const handleMouseEnter = () => {
+    if (collapsed && window.innerWidth >= 1024) {
+      setHoverExpanded(true)
+      onCollapsedChange?.(false)
+    }
+  }
+  const handleMouseLeave = () => {
+    if (hoverExpanded) {
+      setHoverExpanded(false)
+      onCollapsedChange?.(true)
+    }
+  }
+  const puzzlesSolved = Math.max(0, Number(user?.puzzlesSolved) || 0)
+  const availableBots = BOTS.length + 20 + Math.min(EXCLUSIVE_BOTS.length, Math.floor(puzzlesSolved / 3))
 
   return (
     <aside
       className={`fixed left-0 top-16 bottom-0 ${collapsed ? 'w-[68px]' : 'w-[240px]'} overflow-hidden bg-[var(--komaru-sbg)] border-r border-komaru-border flex flex-col z-30 transition-[width,transform] duration-300 ease-in-out ${open ? 'translate-x-0' : '-translate-x-full'}`}
-      aria-label="Основное меню"
+      aria-label={t('menu', lang)}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
     >
       {/* Header / Logo Section */}
       <div className="p-4 border-b border-komaru-border flex items-center justify-center">
         <button onClick={() => onNavigate('play')} className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2'} rounded-lg px-2 py-2 text-komaru-accent transition-colors hover:bg-komaru-accent/10`} aria-label="KomaruChess" title={collapsed ? 'KomaruChess' : undefined}>
-          <img src="/logo.png" alt="KomaruChess" className="h-8 w-8 shrink-0 rounded-md object-contain" />
+          <Crown className="h-8 w-8 shrink-0 text-komaru-accent" aria-hidden="true" />
           {!collapsed && <span className="truncate text-sm font-bold">KomaruChess</span>}
         </button>
       </div>
@@ -70,6 +89,8 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
           isActive={isActive('play')}
           collapsed={collapsed}
           onClick={() => handleTabChange('play')}
+          badge={onlineCount}
+          secondaryBadge={openChallengeCount}
         />
         <TabItem
           label={t('bots', lang)}
@@ -77,6 +98,7 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
           isActive={isActive('bots')}
           collapsed={collapsed}
           onClick={() => handleTabChange('bots')}
+          badge={availableBots}
         />
         <TabItem
           label={t('puzzles', lang)}
@@ -84,6 +106,7 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
           isActive={isActive('puzzles')}
           collapsed={collapsed}
           onClick={() => handleTabChange('puzzles')}
+          badge={puzzlesSolved}
         />
         <TabItem
           label={t('analysis', lang)}

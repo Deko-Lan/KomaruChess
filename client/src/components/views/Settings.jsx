@@ -5,7 +5,7 @@ import { useTheme } from '../../context/ThemeContext'
 import { t, getCountryName, LANGUAGES } from '../../locales/translations'
 import { getFlagEmoji } from '../../services/geoip'
 import { ColorPicker } from './ColorPicker'
-import { PIECE_SETS, DEFAULT_PIECE_SET, getBoardColors, getSavedPieceSet, savePieceSet } from '../../utils/pieceSets'
+import { PIECE_SETS, DEFAULT_PIECE_SET, getBoardColors, getSavedPieceSet, getPieceAssetUrl, savePieceSet } from '../../utils/pieceSets'
 
 
 // Board color schemes (default: blue-white, like Lichess)
@@ -60,7 +60,7 @@ function SettingsView({ user, onNavigate }) {
   const [customBoardColors, setCustomBoardColors] = useState(() => getBoardColors())
   const [pieceSetState, setPieceSetState] = useState(() => {
     if (typeof window !== 'undefined') {
-      return localStorage.getItem('komaru_piece_set') || DEFAULT_PIECE_SET
+      return getSavedPieceSet()
     }
     return DEFAULT_PIECE_SET
   })
@@ -101,7 +101,8 @@ function SettingsView({ user, onNavigate }) {
     flag: getFlagEmoji(code),
   })
 
-  const currentCountry = getCountry(geoCountry || user?.country || 'RU')
+  const storedCountryCode = geoCountry || user?.country || 'RU'
+  const currentCountry = getCountry(storedCountryCode === 'ANON' ? 'OTHER' : storedCountryCode)
   const activeBoardColors = boardScheme === 'custom'
     ? customBoardColors
     : BOARD_SCHEMES.find((scheme) => scheme.id === boardScheme) || BOARD_SCHEMES[0]
@@ -216,10 +217,21 @@ function SettingsView({ user, onNavigate }) {
     localStorage.setItem('komaru_board_scheme', schemeId)
   }
 
-  // Save board background to localStorage
+  // Save and apply board background to localStorage and CSS variables
   const saveBoardBg = (bgId) => {
     localStorage.setItem('komaru_board_bg', bgId)
   }
+
+  const applyBoardBackground = (bgId) => {
+    if (bgId === 'custom-image') return
+    const background = BACKGROUND_OPTIONS.find((option) => option.id === bgId) || BACKGROUND_OPTIONS[0]
+    document.documentElement.style.setProperty('--komaru-bg', background.color)
+    document.documentElement.style.setProperty('--komaru-sbg', background.color)
+  }
+
+  useEffect(() => {
+    applyBoardBackground(boardBg)
+  }, [boardBg])
 
   useEffect(() => {
     if (customBackgroundImage) document.documentElement.style.setProperty('--komaru-page-bg-image', `url("${customBackgroundImage}")`)
@@ -333,7 +345,7 @@ function SettingsView({ user, onNavigate }) {
                       setShowCountryDropdown(false)
                     }}
                     className={`w-full px-4 py-2.5 flex items-center justify-between text-left transition-colors ${
-                      (geoCountry || user?.country) === code
+                      currentCountry.code === code
                         ? 'bg-komaru-accent/10 text-komaru-accent'
                         : 'text-komaru-textMuted hover:bg-komaru-border hover:text-komaru-text'
                     }`}
@@ -342,7 +354,7 @@ function SettingsView({ user, onNavigate }) {
                       <span className="text-lg">{c.flag}</span>
                       <span>{c.name}</span>
                     </span>
-                    {(geoCountry || user?.country) === code && <Check className="w-4 h-4" />}
+                    {currentCountry.code === code && <Check className="w-4 h-4" />}
                   </button>
                 )
               })}
@@ -525,8 +537,8 @@ function SettingsView({ user, onNavigate }) {
                       }`}
                     >
                       <span className="flex items-center gap-3">
-                        <img src={`/pieces/lichess/${pieceSet.id}/wK.svg`} alt="Король" className="w-8 h-8 object-contain" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/pieces/lichess/cburnett/wK.svg' }} />
-                        <img src={`/pieces/lichess/${pieceSet.id}/wN.svg`} alt="Конь" className="w-8 h-8 object-contain" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/pieces/lichess/cburnett/wN.svg' }} />
+                        <img src={getPieceAssetUrl(pieceSet.id, 'wK')} alt="Король" className="w-8 h-8 object-contain" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/pieces/lichess/cburnett/wK.svg' }} />
+                        <img src={getPieceAssetUrl(pieceSet.id, 'wN')} alt="Конь" className="w-8 h-8 object-contain" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/pieces/lichess/cburnett/wN.svg' }} />
                         <span className="font-medium">{pieceSet.label}</span>
                       </span>
                       {pieceSetState === pieceSet.id && <Check className="w-5 h-5 text-komaru-accent" />}
@@ -556,7 +568,7 @@ function SettingsView({ user, onNavigate }) {
                         localStorage.removeItem('komaru_board_bg_image')
                         setCustomBackgroundImage('')
                         if (typeof window !== 'undefined') {
-                          document.documentElement.style.setProperty('--komaru-sbg', bg.color)
+                          applyBoardBackground(bg.id)
                         }
                       }}
                       className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
@@ -610,7 +622,7 @@ function SettingsView({ user, onNavigate }) {
               const color = row < 2 ? 'b' : 'w'
               return (
                 <div key={i} className="aspect-square flex items-center justify-center" style={{ backgroundColor: (row + col) % 2 === 0 ? activeBoardColors.light : activeBoardColors.dark }}>
-                  {type && <img src={`/pieces/lichess/${pieceSetState}/${color}${type}.svg`} alt={`${color === 'w' ? 'Белые' : 'Чёрные'} ${type}`} className="w-[88%] h-[88%] object-contain" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = `/pieces/lichess/cburnett/${color}${type}.svg` }} />}
+                  {type && <img src={getPieceAssetUrl(pieceSetState, `${color}${type}`)} alt={`${color === 'w' ? 'Белые' : 'Чёрные'} ${type}`} className="w-[88%] h-[88%] object-contain" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = `/pieces/lichess/cburnett/${color}${type}.svg` }} />}
                 </div>
               )
             })}

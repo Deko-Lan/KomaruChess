@@ -32,8 +32,6 @@ export const PIECE_SETS = [
   { id: 'maestro', label: 'Maestro' },
   { id: 'merida', label: 'Merida' },
   { id: 'minimal-warmth', label: 'Minimal Warmth' },
-  { id: 'monarchy', label: 'Monarchy' },
-  { id: 'mono', label: 'Mono' },
   { id: 'mpchess', label: 'MP Chess' },
   { id: 'papercut', label: 'Papercut' },
   { id: 'pirouetti', label: 'Pirouetti' },
@@ -57,17 +55,17 @@ const PIECE_KEYS = [
 
 export const DEFAULT_PIECE_SET = 'cburnett'
 
-const cache = new Map()
-
 export function getSavedPieceSet() {
   if (typeof window === 'undefined') return DEFAULT_PIECE_SET
-  return localStorage.getItem('komaru_piece_set') || DEFAULT_PIECE_SET
+  const savedSet = localStorage.getItem('komaru_piece_set')
+  return PIECE_SETS.some(pieceSet => pieceSet.id === savedSet) ? savedSet : DEFAULT_PIECE_SET
 }
 
 export function savePieceSet(setId) {
   if (typeof window === 'undefined') return
-  localStorage.setItem('komaru_piece_set', setId)
-  window.dispatchEvent(new CustomEvent('komaru:piece-set-change', { detail: setId }))
+  const validSet = PIECE_SETS.some(pieceSet => pieceSet.id === setId) ? setId : DEFAULT_PIECE_SET
+  localStorage.setItem('komaru_piece_set', validSet)
+  window.dispatchEvent(new CustomEvent('komaru:piece-set-change', { detail: validSet }))
 }
 
 export const DEFAULT_BOARD_COLORS = { light: '#E0F2FE', dark: '#3298DB' }
@@ -90,31 +88,13 @@ export function getBoardColors() {
   }
 }
 
-async function fetchPieceSVG(setName, pieceKey) {
-  const cacheKey = `${setName}/${pieceKey}`
-  if (cache.has(cacheKey)) return cache.get(cacheKey)
-
-  let svg = null
-  try {
-    const response = await fetch(`${PIECE_SET_BASE_URL}/${setName}/${pieceKey}.svg`)
-    if (response.ok) svg = await response.text()
-  } catch {}
-
-  if (!svg && setName !== DEFAULT_PIECE_SET) {
-    svg = await fetchPieceSVG(DEFAULT_PIECE_SET, pieceKey)
-  }
-  if (svg) cache.set(cacheKey, svg)
-  return svg
+export function getPieceAssetUrl(setName, pieceKey) {
+  const validSet = PIECE_SETS.some(pieceSet => pieceSet.id === setName) ? setName : DEFAULT_PIECE_SET
+  return `${PIECE_SET_BASE_URL}/${validSet}/${pieceKey}.svg`
 }
 
 export async function loadPieceSet(setName) {
-  const results = {}
-  await Promise.all(
-    PIECE_KEYS.map(async (key) => {
-      results[key] = await fetchPieceSVG(setName, key)
-    })
-  )
-  return results
+  return Object.fromEntries(PIECE_KEYS.map(key => [key, getPieceAssetUrl(setName, key)]))
 }
 
 export function getPieceSetLabel(setId) {

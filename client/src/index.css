@@ -134,7 +134,7 @@
 }
 
 body {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--komaru-bg);
@@ -144,6 +144,10 @@ body {
   background-attachment: fixed;
   color: var(--komaru-text);
   transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+.font-mono, code, kbd, samp {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 /* ---------- Light theme fixes ---------- */
