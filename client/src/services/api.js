@@ -1,4 +1,5 @@
-export const API_BASE = import.meta.env.VITE_API_URL || import.meta.env.VITE_SERVER_URL || 'http://localhost:3001'
+const configuredApiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_SERVER_URL
+export const API_BASE = configuredApiUrl || (import.meta.env.DEV ? 'http://localhost:3001' : window.location.origin)
 
 // Browser-safe base64 decode for JWT
 function decodeJwtPayload(token) {

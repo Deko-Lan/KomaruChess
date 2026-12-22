@@ -145,6 +145,7 @@ export function PlayerTimer({
   activeColor,
   isRunning,
   onTimeUp,
+  onTimeChange,
   increment = 0,
   initialTime = 600,
   whiteName = 'White',
@@ -159,19 +160,23 @@ export function PlayerTimer({
   const [running, setRunning] = useState(isRunning)
   const lastTickRef = useRef(performance.now())
   const animationRef = useRef(null)
+  const lastReportedAt = useRef(0)
 
-  // Sync with props
-  useEffect(() => {
-    if (!running) setWTime(whiteTime)
-  }, [whiteTime, running])
-
-  useEffect(() => {
-    if (!running) setBTime(blackTime)
-  }, [blackTime, running])
+  // Keep the ticking display aligned with authoritative game-clock updates.
+  useEffect(() => setWTime(whiteTime), [whiteTime])
+  useEffect(() => setBTime(blackTime), [blackTime])
 
   useEffect(() => {
     setRunning(isRunning)
   }, [isRunning])
+
+  useEffect(() => {
+    const now = performance.now()
+    if (now - lastReportedAt.current >= 900) {
+      lastReportedAt.current = now
+      onTimeChange?.({ whiteTime: wTime, blackTime: bTime })
+    }
+  }, [wTime, bTime, onTimeChange])
 
   const tick = useCallback((now) => {
     if (!running) {

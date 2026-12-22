@@ -2,13 +2,7 @@ import { Menu, Crown, ChevronDown, Bell, Globe, Sun, Moon, X } from 'lucide-reac
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../context/AuthContext'
-import { t } from '../locales/translations'
-
-const LANGUAGES = [
-  { code: 'ru', label: 'Русский', short: 'RU' },
-  { code: 'vi', label: 'Tiếng Việt', short: 'VI' },
-  { code: 'en', label: 'English', short: 'EN' },
-]
+import { t, LANGUAGES } from '../locales/translations'
 
 function Header({
   currentView,
@@ -89,7 +83,7 @@ function Header({
               <ChevronDown className="w-3.5 h-3.5 text-[var(--komaru-text-muted)]" />
             </button>
             {langMenuOpen && (
-              <div className="absolute right-0 mt-2 w-48 bg-[var(--komaru-card)] border border-[var(--komaru-border)] rounded-xl shadow-xl py-2 z-20 animate-in fade-in-0 zoom-in-95 duration-150">
+              <div className="absolute right-0 mt-2 w-64 max-h-80 overflow-y-auto bg-[var(--komaru-card)] border border-[var(--komaru-border)] rounded-xl shadow-xl py-2 z-20 animate-in fade-in-0 zoom-in-95 duration-150">
                 {LANGUAGES.map(l => (
                   <button
                     key={l.code}
@@ -125,20 +119,9 @@ function Header({
           {/* User Profile in Top-Right Corner */}
           {user && (
             <div className="flex items-center gap-2 px-3 py-1 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors">
-              <img
-                src={typeof user.avatar === 'string' ? user.avatar : '/placeholder-avatar.png'}
-                alt={user.username}
-                className="w-8 h-8 rounded-full object-cover"
-              />
+              {user.avatar ? <img src={user.avatar} alt={user.username || 'Профиль'} className="w-8 h-8 rounded-full object-cover" /> : <span className="w-8 h-8 rounded-full bg-[var(--komaru-accent)]/15 text-[var(--komaru-accent)] flex items-center justify-center font-bold">{user.username?.[0]?.toUpperCase() || '?'}</span>}
               <span className="text-sm font-medium text-[var(--komaru-text)]">{user.username}</span>
-              {user.role && user.role !== 'user' && (
-                <>
-                  <Crown className="w-4 h-4 text-[var(--komaru-accent)]" />
-                  <span className="text-xs font-bold text-[var(--komaru-accent)] uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--komaru-accent)]/10">
-                    {user.role}
-                  </span>
-                </>
-              )}
+              {(user.isCrownAdmin || user.isCreator || (user.role && user.role !== 'user')) && <Crown className="w-4 h-4 text-[var(--komaru-accent)]" aria-label="Роль администратора" />}
             </div>
           )}
 

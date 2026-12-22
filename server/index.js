@@ -15,9 +15,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const app = express()
 const httpServer = createServer(app)
+const CLIENT_ORIGINS = (process.env.CLIENT_URL || '').split(',').map(origin => origin.trim()).filter(Boolean)
+const corsOrigin = CLIENT_ORIGINS.length ? CLIENT_ORIGINS : true
 const io = new Server(httpServer, {
   cors: {
-    origin: '*',
+    origin: corsOrigin,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     credentials: true
   }
@@ -36,7 +38,7 @@ const CREATOR_EMAILS = ['xxmonkxx6969@gmail.com']
 
 // Middleware
 app.use(cors({
-  origin: '*',
+  origin: corsOrigin,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   credentials: true
 }))
@@ -153,7 +155,7 @@ app.post('/api/auth/register', async (req, res) => {
     }
 
     const hashedPassword = await hashPassword(password)
-    const isCreator = isCreator(username, email)
+    const creator = isCreator(username, email)
     const user = {
       id: generateId(),
       username,
@@ -162,8 +164,8 @@ app.post('/api/auth/register', async (req, res) => {
       rating: { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzles: 400 },
       stats: { wins: 0, losses: 0, draws: 0 },
       openedPacks: [],
-      isCreator,
-      isCrownAdmin: isCreator,
+      isCreator: creator,
+      isCrownAdmin: creator,
       createdAt: new Date().toISOString(),
       lastSeen: new Date().toISOString(),
       isOnline: true
@@ -216,6 +218,7 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
       bio: user.bio || null,
       country: user.country || null,
       avatar: user.avatar || null,
+      anonymityEnabled: !!user.anonymityEnabled,
       openedPacks: user.openedPacks || [],
       isCreator: user.isCreator || false,
       isCrownAdmin: user.isCrownAdmin || false,
@@ -231,7 +234,7 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
   const user = data.users.find(u => u.id === req.user.id)
   if (!user) return res.status(404).json({ error: 'User not found' })
 
-  const { username, bio, country, avatar, openedPacks } = req.body || {}
+  const { username, bio, country, avatar, openedPacks, anonymityEnabled } = req.body || {}
 
   if (username !== undefined) {
     if (typeof username !== 'string' || username.length < 3 || username.length > 20) {
@@ -250,6 +253,9 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
       return res.status(400).json({ error: 'Avatar must be an image data URL' })
     }
     user.avatar = avatar
+  }
+  if (anonymityEnabled !== undefined) {
+    user.anonymityEnabled = anonymityEnabled === true
   }
   if (openedPacks !== undefined) {
     user.openedPacks = Array.isArray(openedPacks) ? openedPacks.slice(0, 110) : (user.openedPacks || [])
@@ -275,6 +281,7 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
       bio: user.bio || null,
       country: user.country || null,
       avatar: user.avatar || null,
+      anonymityEnabled: !!user.anonymityEnabled,
       openedPacks: user.openedPacks || [],
       isCreator: user.isCreator || false,
       isCrownAdmin: user.isCrownAdmin || false
@@ -337,7 +344,7 @@ app.post('/api/auth/google', async (req, res) => {
         counter++
       }
 
-      const isCreator = isCreator(username, email)
+      const creator = isCreator(username, email)
       user = {
         id: generateId(),
         username,
@@ -348,8 +355,8 @@ app.post('/api/auth/google', async (req, res) => {
         rating: { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzles: 400 },
         stats: { wins: 0, losses: 0, draws: 0 },
         openedPacks: [],
-        isCreator,
-        isCrownAdmin: isCreator,
+        isCreator: creator,
+        isCrownAdmin: creator,
         createdAt: new Date().toISOString(),
         lastSeen: new Date().toISOString(),
         isOnline: true
@@ -626,6 +633,7 @@ app.get('/api/puzzles/random', (req, res) => {
 // ============ SOCKET.IO ============
 
 const waitingPlayers = new Map()
+const friendChallenges = new Map()
 
 // Broadcast the real number of connected WebSocket clients
 function broadcastOnlineCount() {
@@ -668,16 +676,19 @@ io.on('connection', (socket) => {
   })
 
   socket.on('findMatch', ({ timeControl }) => {
-    if (!socket.userId) return
+    if (!socket.userId || !timeControl) return
 
-    const key = timeControl.id
+    const control = typeof timeControl === 'object'
+      ? { id: String(timeControl.id || 'blitz-3'), label: timeControl.label || '3+0', initial: Number(timeControl.initial) || 180, increment: Number(timeControl.increment) || 0 }
+      : { id: String(timeControl), label: String(timeControl), initial: 180, increment: 0 }
+    const key = control.id
     if (!waitingPlayers.has(key)) waitingPlayers.set(key, [])
 
     const queue = waitingPlayers.get(key)
     const existing = queue.find(p => p.userId === socket.userId)
     if (existing) return
 
-    queue.push({ socketId: socket.id, userId: socket.userId, username: socket.username, timeControl })
+    queue.push({ socketId: socket.id, userId: socket.userId, username: socket.username, timeControl: control })
 
     if (queue.length >= 2) {
       const player1 = queue.shift()
@@ -692,17 +703,58 @@ io.on('connection', (socket) => {
         status: 'playing',
         fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
         moves: [],
+        whiteTime: player1.timeControl.initial,
+        blackTime: player1.timeControl.initial,
         createdAt: new Date().toISOString()
       }
 
       data.games.push(game)
       saveData(data)
 
-      io.to(player1.socketId).emit('matchFound', { game, color: 'white', opponent: { id: player2.userId, username: player2.username, anonymityEnabled: player2.anonymityEnabled } })
-      io.to(player2.socketId).emit('matchFound', { game, color: 'black', opponent: { id: player1.userId, username: player1.username, anonymityEnabled: player1.anonymityEnabled } })
+      io.to(player1.socketId).emit('matchFound', { game, color: 'white', opponent: { id: player2.userId, username: player2.username, anonymityEnabled: !!data.users.find(u => u.id === player2.userId)?.anonymityEnabled } })
+      io.to(player2.socketId).emit('matchFound', { game, color: 'black', opponent: { id: player1.userId, username: player1.username, anonymityEnabled: !!data.users.find(u => u.id === player1.userId)?.anonymityEnabled } })
     } else {
       socket.emit('searching', { timeControl })
     }
+  })
+
+  socket.on('challenge:create', ({ timeControl } = {}) => {
+    if (!socket.userId || !timeControl) return
+    const control = typeof timeControl === 'object'
+      ? { id: String(timeControl.id || 'blitz-3'), label: timeControl.label || '3+0', initial: Number(timeControl.initial) || 180, increment: Number(timeControl.increment) || 0 }
+      : { id: String(timeControl), label: String(timeControl), initial: 180, increment: 0 }
+    const inviteId = generateId()
+    friendChallenges.set(inviteId, { inviteId, userId: socket.userId, username: socket.username, timeControl: control, createdAt: Date.now() })
+    setTimeout(() => friendChallenges.delete(inviteId), 30 * 60 * 1000)
+    socket.emit('challenge:created', { inviteId })
+  })
+
+  socket.on('challenge:join', ({ inviteId } = {}) => {
+    const challenge = friendChallenges.get(inviteId)
+    if (!socket.userId || !challenge || challenge.userId === socket.userId) {
+      socket.emit('challenge:error', { message: 'Приглашение недоступно или уже принято' })
+      return
+    }
+    friendChallenges.delete(inviteId)
+    const game = {
+      id: generateId(),
+      white: challenge.userId,
+      black: socket.userId,
+      mode: 'friend',
+      timeControl: challenge.timeControl,
+      status: 'playing',
+      fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      moves: [],
+      whiteTime: challenge.timeControl.initial,
+      blackTime: challenge.timeControl.initial,
+      createdAt: new Date().toISOString()
+    }
+    data.games.push(game)
+    saveData(data)
+    const creator = data.users.find(user => user.id === challenge.userId)
+    const invitee = data.users.find(user => user.id === socket.userId)
+    io.to(challenge.userId).emit('matchFound', { game, color: 'white', opponent: { id: invitee?.id, username: invitee?.username || socket.username, anonymityEnabled: !!invitee?.anonymityEnabled } })
+    io.to(socket.userId).emit('matchFound', { game, color: 'black', opponent: { id: creator?.id, username: creator?.username || challenge.username, anonymityEnabled: !!creator?.anonymityEnabled } })
   })
 
   socket.on('cancelSearch', () => {
@@ -712,29 +764,44 @@ io.on('connection', (socket) => {
     })
   })
 
-  socket.on('makeMove', ({ gameId, move, fen }) => {
-    const game = data.games.find(g => g.id === gameId)
-    if (!game) return
+  socket.on('makeMove', ({ gameId, move, fen, whiteTime, blackTime }) => {
+    const game = data.games.find(g => g.id === gameId && g.status === 'playing')
+    if (!game || ![game.white, game.black].includes(socket.userId)) return
 
     game.fen = fen
     game.moves.push(move)
+    if (Number.isFinite(whiteTime)) game.whiteTime = Math.max(0, whiteTime)
+    if (Number.isFinite(blackTime)) game.blackTime = Math.max(0, blackTime)
     saveData(data)
 
     const opponentId = game.white === socket.userId ? game.black : game.white
-    socket.to(opponentId).emit('opponentMove', { move, fen })
+    socket.to(opponentId).emit('opponentMove', { gameId, move, fen, whiteTime: game.whiteTime, blackTime: game.blackTime })
+  })
+
+  socket.on('finishGame', ({ gameId, result }) => {
+    const game = data.games.find(g => g.id === gameId && g.status === 'playing')
+    if (!game || ![game.white, game.black].includes(socket.userId)) return
+    if (!['white', 'black', 'draw'].includes(result)) return
+    game.status = result === 'draw' ? 'draw' : 'finished'
+    game.result = result
+    game.endedAt = new Date().toISOString()
+    saveData(data)
+    updateRatings(game)
+    io.to(game.white).emit('gameEnd', { gameId, result })
+    io.to(game.black).emit('gameEnd', { gameId, result })
   })
 
   socket.on('offerDraw', ({ gameId }) => {
-    const game = data.games.find(g => g.id === gameId)
-    if (!game) return
+    const game = data.games.find(g => g.id === gameId && g.status === 'playing')
+    if (!game || ![game.white, game.black].includes(socket.userId)) return
 
     const opponentId = game.white === socket.userId ? game.black : game.white
     io.to(opponentId).emit('drawOffered', { gameId, from: socket.username })
   })
 
   socket.on('acceptDraw', ({ gameId }) => {
-    const game = data.games.find(g => g.id === gameId)
-    if (!game) return
+    const game = data.games.find(g => g.id === gameId && g.status === 'playing')
+    if (!game || ![game.white, game.black].includes(socket.userId)) return
 
     game.status = 'draw'
     game.result = 'draw'
@@ -746,8 +813,8 @@ io.on('connection', (socket) => {
   })
 
   socket.on('resign', ({ gameId }) => {
-    const game = data.games.find(g => g.id === gameId)
-    if (!game) return
+    const game = data.games.find(g => g.id === gameId && g.status === 'playing')
+    if (!game || ![game.white, game.black].includes(socket.userId)) return
 
     const winner = game.white === socket.userId ? game.black : game.white
     game.status = 'finished'
@@ -764,7 +831,7 @@ io.on('connection', (socket) => {
 
   socket.on('rematch', ({ gameId }) => {
     const game = data.games.find(g => g.id === gameId)
-    if (!game) return
+    if (!game || ![game.white, game.black].includes(socket.userId)) return
 
     const opponentId = game.white === socket.userId ? game.black : game.white
     io.to(opponentId).emit('rematchOffered', { gameId, from: socket.username })
@@ -772,7 +839,7 @@ io.on('connection', (socket) => {
 
   socket.on('acceptRematch', ({ gameId }) => {
     const oldGame = data.games.find(g => g.id === gameId)
-    if (!oldGame) return
+    if (!oldGame || ![oldGame.white, oldGame.black].includes(socket.userId)) return
 
     const newGame = {
       id: generateId(),
@@ -795,7 +862,9 @@ io.on('connection', (socket) => {
 
   socket.on('sendMessage', ({ gameId, message }) => {
     const game = data.games.find(g => g.id === gameId)
-    if (!game) return
+    if (!game || ![game.white, game.black].includes(socket.userId) || typeof message !== 'string') return
+    message = message.trim().slice(0, 300)
+    if (!message) return
 
     const user = data.users.find(u => u.id === socket.userId)
     if (user && user.isMuted) {
@@ -804,7 +873,7 @@ io.on('connection', (socket) => {
 
     const opponentId = game.white === socket.userId ? game.black : game.white
     const opponent = data.users.find(u => u.id === opponentId)
-    const isAnonymous = opponent && opponent.anonymityEnabled
+    const isAnonymous = data.users.find(u => u.id === socket.userId)?.anonymityEnabled
     io.to(opponentId).emit('chatMessage', { from: isAnonymous ? 'Anonymous' : socket.username, message, timestamp: new Date().toISOString() })
   })
 
@@ -826,7 +895,13 @@ io.on('connection', (socket) => {
       }
     }
 
-    waitingPlayers.forEach((queue, key) => {
+    if (socket.userId) {
+      data.games.filter(game => game.status === 'playing' && [game.white, game.black].includes(socket.userId)).forEach(game => {
+        const opponentId = game.white === socket.userId ? game.black : game.white
+        io.to(opponentId).emit('opponentLeft', { gameId: game.id })
+      })
+    }
+    waitingPlayers.forEach((queue) => {
       const index = queue.findIndex(p => p.socketId === socket.id)
       if (index !== -1) queue.splice(index, 1)
     })
@@ -840,7 +915,8 @@ function updateRatings(game) {
   const blackUser = data.users.find(u => u.id === game.black)
   if (!whiteUser || !blackUser) return
 
-  const mode = game.timeControl.id
+  const controlId = game.timeControl?.id || ''
+  const mode = controlId.startsWith('bullet') ? 'bullet' : controlId.startsWith('blitz') ? 'blitz' : controlId.startsWith('rapid') ? 'rapid' : 'classical'
 
   const whiteWon = game.result === 'white'
   const blackWon = game.result === 'black'

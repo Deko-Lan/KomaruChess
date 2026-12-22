@@ -1,6 +1,8 @@
 import { io } from 'socket.io-client'
 
-const SERVER_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_SERVER_URL || 'http://localhost:3001'
+import { API_BASE } from './api'
+
+const SERVER_URL = API_BASE
 
 class SocketService {
   constructor() {

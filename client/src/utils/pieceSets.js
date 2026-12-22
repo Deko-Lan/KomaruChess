@@ -67,42 +67,44 @@ export function getSavedPieceSet() {
 export function savePieceSet(setId) {
   if (typeof window === 'undefined') return
   localStorage.setItem('komaru_piece_set', setId)
+  window.dispatchEvent(new CustomEvent('komaru:piece-set-change', { detail: setId }))
 }
 
-export const DEFAULT_BOARD_COLORS = {
-  light: '#dee3e6',
-  dark: '#4b7399',
+export const DEFAULT_BOARD_COLORS = { light: '#E0F2FE', dark: '#3298DB' }
+
+const BOARD_SCHEMES = {
+  'blue-white': DEFAULT_BOARD_COLORS,
+  'green-black': { light: '#EEeed2', dark: '#779552' },
+  'brown-blue': { light: '#F0D9B5', dark: '#B58863' },
+  'purple-orange': { light: '#E6C9F5', dark: '#A267B8' },
+  'gray-red': { light: '#F2F2F2', dark: '#9999FF' },
 }
 
 export function getBoardColors() {
-  const saved = localStorage.getItem('komaru_board_colors')
-  if (saved) {
-    try {
-      const parsed = JSON.parse(saved)
-      return {
-        light: parsed.light || DEFAULT_BOARD_COLORS.light,
-        dark: parsed.dark || DEFAULT_BOARD_COLORS.dark,
-      }
-    } catch (e) {
-      console.warn('Failed to parse board colors from localStorage')
-    }
+  try {
+    const saved = localStorage.getItem('komaru_board_colors')
+    if (saved) return { ...DEFAULT_BOARD_COLORS, ...JSON.parse(saved) }
+    return BOARD_SCHEMES[localStorage.getItem('komaru_board_scheme')] || DEFAULT_BOARD_COLORS
+  } catch {
+    return DEFAULT_BOARD_COLORS
   }
-  return DEFAULT_BOARD_COLORS
 }
 
 async function fetchPieceSVG(setName, pieceKey) {
   const cacheKey = `${setName}/${pieceKey}`
   if (cache.has(cacheKey)) return cache.get(cacheKey)
 
+  let svg = null
   try {
     const response = await fetch(`${PIECE_SET_BASE_URL}/${setName}/${pieceKey}.svg`)
-    if (!response.ok) return null
-    const svg = await response.text()
-    cache.set(cacheKey, svg)
-    return svg
-  } catch (e) {
-    return null
+    if (response.ok) svg = await response.text()
+  } catch {}
+
+  if (!svg && setName !== DEFAULT_PIECE_SET) {
+    svg = await fetchPieceSVG(DEFAULT_PIECE_SET, pieceKey)
   }
+  if (svg) cache.set(cacheKey, svg)
+  return svg
 }
 
 export async function loadPieceSet(setName) {

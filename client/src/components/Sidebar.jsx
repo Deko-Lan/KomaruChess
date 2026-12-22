@@ -119,7 +119,11 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) 
         {isMoreExpanded && (
           <div className="mt-2 space-y-1 px-2">
             <button
-              onClick={() => onNavigate('friends')}
+              onClick={() => {
+                try { sessionStorage.setItem('komaru_play_tab', 'friend') } catch {}
+                onNavigate('play')
+                window.dispatchEvent(new CustomEvent('komaru:select-play-tab', { detail: 'friend' }))
+              }}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-150 ${
                 isActive('friends') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'
               }`}
@@ -162,19 +166,11 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, onClose }) 
       <div className="p-2 border-t border-komaru-border mt-auto flex flex-col items-center gap-2">
         {user && (
           <div className="flex flex-col items-center gap-2">
-            <img
-              src={typeof user.avatar === 'string' ? user.avatar : '/placeholder-avatar.png'}
-              alt={username || 'User'}
-              className="w-10 h-10 rounded-full object-cover bg-komaru-border border border-komaru-border text-komaru-accent"
-            />
-            <div className="text-center text-xs text-komaru-textMuted">
-              {username || 'User'}
+            {user.avatar ? <img src={user.avatar} alt={username || 'Профиль'} className="w-10 h-10 rounded-full object-cover border border-komaru-border" /> : <span className="w-10 h-10 rounded-full bg-komaru-accent/15 text-komaru-accent flex items-center justify-center font-bold">{username?.[0]?.toUpperCase() || '?'}</span>}
+            <div className="flex items-center gap-1 text-center text-xs text-komaru-textMuted">
+              <span>{username || 'Игрок'}</span>
+              {(user.isCrownAdmin || user.isCreator || role) && <Crown className="w-3.5 h-3.5 text-komaru-accent" aria-label="Роль администратора" />}
             </div>
-            {role && (
-              <div className="text-xxs text-komaru-textMuted">
-                {role}
-              </div>
-            )}
           </div>
         )}
         {!user && (

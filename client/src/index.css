@@ -6,16 +6,26 @@
 :root {
   /* Dark theme (default) */
   --komaru-bg: #0B0D10;
+  --komaru-bg-rgb: 11 13 16;
   --komaru-sbg: #0B0D10;
   --komaru-card: #14181F;
+  --komaru-card-rgb: 20 24 31;
   --komaru-border: #1E293B;
+  --komaru-border-rgb: 30 41 59;
   --komaru-accent: #00B4D8;
+  --komaru-accent-rgb: 0 180 216;
   --komaru-accent-hover: #90E0EF;
+  --komaru-accent-hover-rgb: 144 224 239;
   --komaru-accent-light: #E0F2FE;
+  --komaru-accent-light-rgb: 224 242 254;
   --komaru-accent-dark: #0284C7;
+  --komaru-accent-dark-rgb: 2 132 199;
   --komaru-text: #FFFFFF;
+  --komaru-text-rgb: 255 255 255;
   --komaru-text-muted: #94A3B8;
+  --komaru-text-muted-rgb: 148 163 184;
   --komaru-text-dim: #64748B;
+  --komaru-text-dim-rgb: 100 116 139;
   --komaru-input-bg: #14181F;
   --komaru-hover-bg: #1E293B;
   --komaru-shadow: rgba(0, 0, 0, 0.3);
@@ -60,16 +70,26 @@
 
 [data-theme="light"] {
   --komaru-bg: #F1F5F9;
+  --komaru-bg-rgb: 241 245 249;
   --komaru-sbg: #FFFFFF;
   --komaru-card: #FFFFFF;
+  --komaru-card-rgb: 255 255 255;
   --komaru-border: #E2E8F0;
+  --komaru-border-rgb: 226 232 240;
   --komaru-accent: #00B4D8;
+  --komaru-accent-rgb: 0 180 216;
   --komaru-accent-hover: #0284C7;
+  --komaru-accent-hover-rgb: 2 132 199;
   --komaru-accent-light: #E0F2FE;
+  --komaru-accent-light-rgb: 224 242 254;
   --komaru-accent-dark: #0369A1;
+  --komaru-accent-dark-rgb: 3 105 161;
   --komaru-text: #0F172A;
+  --komaru-text-rgb: 15 23 42;
   --komaru-text-muted: #64748B;
+  --komaru-text-muted-rgb: 100 116 139;
   --komaru-text-dim: #94A3B8;
+  --komaru-text-dim-rgb: 148 163 184;
   --komaru-text-on-accent: #FFFFFF;
   --komaru-input-bg: #FFFFFF;
   --komaru-hover-bg: #F1F5F9;
@@ -315,4 +335,15 @@ body {
   .text-balance {
     text-wrap: balance;
   }
+}
+
+.bot-select-card,
+.bot-select-card:hover,
+.bot-select-card:focus-visible {
+  opacity: 1 !important;
+  transform: none !important;
+  animation: none !important;
+}
+.bot-select-card:hover {
+  border-color: var(--komaru-accent);
 }

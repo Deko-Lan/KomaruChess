@@ -8,6 +8,8 @@ import { useAudio } from '../../hooks/useAudio'
 import { useTheme } from '../../context/ThemeContext'
 import { useLocalBotEngine } from '../../hooks/useLocalBotEngine'
 
+const normalizeFen = (fen) => (fen && fen !== 'start' ? fen : new Chess().fen())
+
 // Helper to render bot avatar with image fallback
 function BotAvatar({ avatar, size = 64, className = '', isCelebrity = false }) {
   const isImageUrl = typeof avatar === 'string' && (avatar.startsWith('http://') || avatar.startsWith('https://'))
@@ -441,7 +443,7 @@ export default function BotsView({ socket, user, onNavigate }) {
             Контроль времени
           </h4>
         </div>
-        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {timeControls.map(tc => {
             const tcFull = findOrBuildTC(tc)
             const isSelected = selectedTimeControl.initial === tc.initial && selectedTimeControl.increment === tc.increment
@@ -450,7 +452,7 @@ export default function BotsView({ socket, user, onNavigate }) {
                 key={`${tc.initial}-${tc.increment}`}
                 onClick={() => setSelectedTimeControl(tcFull)}
                 disabled={gameState}
-                className={`px-4 py-3 text-sm font-medium rounded-lg transition-all duration-200 border-2 ${
+                className={`min-h-14 whitespace-nowrap px-5 py-4 text-base font-medium rounded-lg transition-colors duration-200 border-2 ${
                   isSelected
                     ? 'bg-komaru-accent text-white border-komaru-accent shadow-lg shadow-komaru-accent/25'
                     : 'bg-komaru-bg text-komaru-text border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5'
@@ -537,10 +539,10 @@ export default function BotsView({ socket, user, onNavigate }) {
     return (
       <button
         onClick={onClick}
-        className={`relative group flex flex-col items-center p-3 rounded-2xl transition-all duration-300 ${
+        className={`bot-select-card relative group flex flex-col items-center p-3 rounded-2xl transition-colors duration-200 ${
           isSelected
-            ? 'bg-komaru-accent/10 border-2 border-komaru-accent shadow-lg shadow-komaru-accent/25 scale-105'
-            : 'bg-komaru-bg border-2 border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5 hover:scale-[1.02]'}
+            ? 'bg-komaru-accent/10 border-2 border-komaru-accent shadow-lg shadow-komaru-accent/25'
+            : 'bg-komaru-bg border-2 border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5'}
         }`}
         disabled={gameState}
       >
@@ -601,10 +603,10 @@ export default function BotsView({ socket, user, onNavigate }) {
     return (
       <button
         onClick={onClick}
-        className={`relative group p-3 rounded-xl transition-all duration-300 ${
+        className={`bot-select-card relative group p-3 rounded-xl transition-colors duration-200 ${
           isSelected
             ? 'bg-komaru-accent/10 border-2 border-komaru-accent shadow-lg shadow-komaru-accent/25'
-            : 'bg-komaru-bg border-2 border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5 hover:scale-[1.02]'
+            : 'bg-komaru-bg border-2 border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5'
         }`}
         disabled={gameState}
       >
@@ -699,8 +701,8 @@ export default function BotsView({ socket, user, onNavigate }) {
     const isGrandmaster = GRANDMASTER_BOTS.some(gm => gm.id === selectedBot.id)
 
     return (
-      <div className="lg:col-span-4">
-        <div className="sticky top-20 md:sticky md:top-20 z-10 animate-in slide-in-from-right-4 duration-300 space-y-4 max-h-[calc(100vh-8rem)] overflow-y-auto">
+      <div className="lg:col-span-5">
+        <div className="space-y-4">
           {/* Selected Bot Profile Card */}
           <div className="card relative overflow-hidden border-2 border-komaru-accent/50 bg-gradient-to-r from-komaru-bg to-komaru-sbg">
             {/* Blue accent bar on left */}
@@ -783,14 +785,14 @@ export default function BotsView({ socket, user, onNavigate }) {
         </div>
       </div>
     )
-  }, [selectedBot, quote, getRatingInfo, handleChallengeBot, selectedTimeControl, selectedColor, selectedStockfishLevel, gameState, handleSelectBot, localBotEngine, RightSidebar])
+  }, [selectedBot, quote, getRatingInfo, handleChallengeBot, selectedTimeControl, selectedColor, selectedStockfishLevel, gameState, handleSelectBot, localBotEngine])
 
   // Main Bot Selection View (Left Column)
   const BotSelectionView = useMemo(() => {
     if (gameState || gameOver) return null
 
     return (
-      <div className="lg:col-span-8 space-y-6 animate-in fade-in duration-300">
+      <div className="lg:col-span-7 space-y-6">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
@@ -993,7 +995,7 @@ export default function BotsView({ socket, user, onNavigate }) {
             </button>
           </div>
         </div>
-        <RightSidebar />
+        {RightSidebar}
       </div>
     )
   }, [gameState, gameOver, selectedBot, selectedTimeControl, whiteTime, blackTime, clockRunning, myColor, thinking, botMove, result, getRatingInfo, handleSwitchColor, handleResign, handleNewGame, handleBoardMove, handleTimeChange, handleChallengeBot, localBotEngine, RightSidebar])

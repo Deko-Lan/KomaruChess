@@ -261,6 +261,11 @@ const CATEGORIES = [
   { id: 'Strategy', label: 'Strategy', icon: Star },
 ]
 
+function BookIcon({ category }) {
+  const found = CATEGORIES.find(c => [c.id, c.label].includes(category)) || CATEGORIES[0]
+  return <found.icon className="w-5 h-5" />
+}
+
 export default function LearnView({ socket, user, onNavigate }) {
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [selectedLesson, setSelectedLesson] = useState(null)
@@ -446,7 +451,7 @@ export default function LearnView({ socket, user, onNavigate }) {
                     ) : lesson.locked ? (
                       <Lock className="w-5 h-5" />
                     ) : (
-                      <cat.icon className="w-5 h-5" />
+                      <BookIcon category={lesson.category} />
                     )}
                   </div>
                   <div className="flex-1 min-w-0">

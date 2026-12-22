@@ -76,7 +76,7 @@ class ErrorBoundary extends Component {
               <RefreshCw className="w-4 h-4" />
               Попробовать снова
             </button>
-            {process.env.NODE_ENV === 'development' && (
+            {import.meta.env.DEV && (
               <div className="mt-4 flex flex-col gap-2">
                 <p className="text-komaru-textMuted text-xs">Возникла ошибка при работе приложения.</p>
                 <button

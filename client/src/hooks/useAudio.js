@@ -52,9 +52,25 @@ export function useAudio() {
 
   const playCapture = useCallback(() => {
     if (!enabledRef.current) return
-    // Lower, punchier sound for captures
-    playTone(392.00, 0.12, 'square', 0.1) // G4
-    setTimeout(() => playTone(261.63, 0.15, 'square', 0.08), 40) // C4
+    playTone(392.00, 0.12, 'square', 0.1)
+    setTimeout(() => playTone(261.63, 0.15, 'square', 0.08), 40)
+  }, [])
+
+  const playCastle = useCallback(() => {
+    if (!enabledRef.current) return
+    playTone(440, 0.08, 'triangle', 0.07)
+    setTimeout(() => playTone(554.37, 0.1, 'triangle', 0.06), 70)
+  }, [])
+
+  const playPremove = useCallback(() => {
+    if (!enabledRef.current) return
+    playTone(740, 0.045, 'sine', 0.025)
+  }, [])
+
+  const playGameStart = useCallback(() => {
+    if (!enabledRef.current) return
+    playTone(659.25, 0.1, 'sine', 0.05)
+    setTimeout(() => playTone(783.99, 0.12, 'sine', 0.05), 90)
   }, [])
 
   const playCheck = useCallback(() => {
@@ -100,6 +116,9 @@ export function useAudio() {
   return {
     playMove,
     playCapture,
+    playCastle,
+    playPremove,
+    playGameStart,
     playCheck,
     playGameEnd,
     playDraw,

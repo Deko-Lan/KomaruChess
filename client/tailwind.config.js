@@ -9,17 +9,16 @@ export default {
     extend: {
       colors: {
         komaru: {
-          // Dark theme (default)
-          bg: '#0B0D10',
-          card: '#14181F',
-          border: '#1E293B',
-          accent: '#00B4D8',
-          accentHover: '#90E0EF',
-          accentLight: '#E0F2FE',
-          accentDark: '#0284C7',
-          text: '#FFFFFF',
-          textMuted: '#94A3B8',
-          textDim: '#64748B',
+          bg: 'rgb(var(--komaru-bg-rgb) / <alpha-value>)',
+          card: 'rgb(var(--komaru-card-rgb) / <alpha-value>)',
+          border: 'rgb(var(--komaru-border-rgb) / <alpha-value>)',
+          accent: 'rgb(var(--komaru-accent-rgb) / <alpha-value>)',
+          accentHover: 'rgb(var(--komaru-accent-hover-rgb) / <alpha-value>)',
+          accentLight: 'rgb(var(--komaru-accent-light-rgb) / <alpha-value>)',
+          accentDark: 'rgb(var(--komaru-accent-dark-rgb) / <alpha-value>)',
+          text: 'rgb(var(--komaru-text-rgb) / <alpha-value>)',
+          textMuted: 'rgb(var(--komaru-text-muted-rgb) / <alpha-value>)',
+          textDim: 'rgb(var(--komaru-text-dim-rgb) / <alpha-value>)',
         },
       },
     },

@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { io } from 'socket.io-client'
-import { useAuth } from '../context/AuthContext'
 import { API_BASE } from '../services/api'
 
 let socketInstance = null
@@ -22,9 +21,8 @@ export function initializeSocket(user) {
 
   socketInstance.on('connect', () => {
     console.log('Socket connected:', socketInstance.id)
-    if (user) {
-      socketInstance.emit('user:online', { userId: user.id })
-    }
+    const currentToken = localStorage.getItem('komaru_token')
+    if (currentToken) socketInstance.emit('authenticate', currentToken)
   })
 
   socketInstance.on('disconnect', (reason) => {
@@ -54,7 +52,13 @@ export function useSocket(user) {
   userRef.current = user
 
   useEffect(() => {
-    if (!user && !initializedRef.current) return
+    if (!user) {
+      if (initializedRef.current) disconnectSocket()
+      initializedRef.current = false
+      setSocket(null)
+      setConnected(false)
+      return
+    }
 
     const sock = initializeSocket(user)
     setSocket(sock)

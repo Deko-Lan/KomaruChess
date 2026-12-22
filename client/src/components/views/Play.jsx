@@ -4,7 +4,6 @@ import ChessBoard from '../ChessBoard'
 import { TIME_CONTROLS } from '../GameClock'
 import { useAudio } from '../../hooks/useAudio'
 import { Chess } from 'chess.js'
-import { PlayerTimer } from '../../components/PlayerTimer'
 import { t, DEFAULT_LANGUAGE } from '../../locales/translations'
 
 const RATING_RANGES = [
@@ -18,21 +17,18 @@ const RATING_RANGES = [
 
 // Lichess-style time controls for 3x4 grid (12 controls)
 const LICHESS_TIME_CONTROLS = [
-  // Bullet row
   { id: 'bullet-1', label: '1+0', initial: 60, increment: 0, category: 'bullet' },
-  { id: 'bullet-1-1', label: '1+1', initial: 60, increment: 1, category: 'bullet' },
   { id: 'bullet-2-1', label: '2+1', initial: 120, increment: 1, category: 'bullet' },
-  { id: 'bullet-1-2', label: '1+2', initial: 60, increment: 2, category: 'bullet' },
-  // Blitz row
   { id: 'blitz-3', label: '3+0', initial: 180, increment: 0, category: 'blitz' },
   { id: 'blitz-3-2', label: '3+2', initial: 180, increment: 2, category: 'blitz' },
   { id: 'blitz-5', label: '5+0', initial: 300, increment: 0, category: 'blitz' },
   { id: 'blitz-5-3', label: '5+3', initial: 300, increment: 3, category: 'blitz' },
-  // Rapid row
   { id: 'rapid-10', label: '10+0', initial: 600, increment: 0, category: 'rapid' },
   { id: 'rapid-10-5', label: '10+5', initial: 600, increment: 5, category: 'rapid' },
   { id: 'rapid-15-10', label: '15+10', initial: 900, increment: 10, category: 'rapid' },
   { id: 'rapid-30', label: '30+0', initial: 1800, increment: 0, category: 'rapid' },
+  { id: 'rapid-30-20', label: '30+20', initial: 1800, increment: 20, category: 'rapid' },
+  { id: 'custom', label: 'Своя игра', initial: 600, increment: 0, category: 'custom' },
 ]
 
 const TIME_CATEGORIES = [
@@ -43,20 +39,31 @@ const TIME_CATEGORIES = [
 
 // Quick Start time controls (subset for quick start tab)
 const QUICK_START_CONTROLS = [
-  { id: 'bullet-1', label: '1+0', initial: 60, increment: 0 },
-  { id: 'bullet-2-1', label: '2+1', initial: 120, increment: 1 },
-  { id: 'blitz-3', label: '3+0', initial: 180, increment: 0 },
-  { id: 'blitz-3-2', label: '3+2', initial: 180, increment: 2 },
-  { id: 'blitz-5', label: '5+0', initial: 300, increment: 0 },
-  { id: 'rapid-10', label: '10+0', initial: 600, increment: 0 },
-  { id: 'rapid-10-5', label: '10+5', initial: 600, increment: 5 },
-  { id: 'rapid-15-10', label: '15+10', initial: 900, increment: 10 },
-  { id: 'custom', label: 'Своя игра', initial: 60, increment: 0 },
+  { id: 'bullet-1', label: '1+0', initial: 60, increment: 0, category: 'Пуля' },
+  { id: 'bullet-2-1', label: '2+1', initial: 120, increment: 1, category: 'Пуля' },
+  { id: 'blitz-3', label: '3+0', initial: 180, increment: 0, category: 'Блиц' },
+  { id: 'blitz-3-2', label: '3+2', initial: 180, increment: 2, category: 'Блиц' },
+  { id: 'blitz-5', label: '5+0', initial: 300, increment: 0, category: 'Блиц' },
+  { id: 'blitz-5-3', label: '5+3', initial: 300, increment: 3, category: 'Блиц' },
+  { id: 'rapid-10', label: '10+0', initial: 600, increment: 0, category: 'Рапид' },
+  { id: 'rapid-10-5', label: '10+5', initial: 600, increment: 5, category: 'Рапид' },
+  { id: 'rapid-15-10', label: '15+10', initial: 900, increment: 10, category: 'Рапид' },
+  { id: 'rapid-30', label: '30+0', initial: 1800, increment: 0, category: 'Классика' },
+  { id: 'rapid-30-20', label: '30+20', initial: 1800, increment: 20, category: 'Классика' },
+  { id: 'custom', label: 'Своя игра', initial: 600, increment: 0, category: 'Настроить' },
 ]
 
 export default function PlayView({ socket, user, onNavigate, addNotification }) {
-  const [selectedTab, setSelectedTab] = useState('quick') // 'quick', 'lobby', 'friend'
-  const [selectedTimeControl, setSelectedTimeControl] = useState(LICHESS_TIME_CONTROLS[5]) // 3+2 Blitz
+  const [selectedTab, setSelectedTab] = useState(() => {
+    try {
+      const requestedTab = sessionStorage.getItem('komaru_play_tab')
+      sessionStorage.removeItem('komaru_play_tab')
+      return requestedTab === 'friend' ? 'friend' : 'quick'
+    } catch {
+      return 'quick'
+    }
+  })
+  const [selectedTimeControl, setSelectedTimeControl] = useState(QUICK_START_CONTROLS[3])
   const [searching, setSearching] = useState(false)
   const [gameId, setGameId] = useState(null)
   const [opponent, setOpponent] = useState(null)
@@ -64,14 +71,17 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   const [whiteTime, setWhiteTime] = useState(selectedTimeControl.initial)
   const [blackTime, setBlackTime] = useState(selectedTimeControl.initial)
   const [clockRunning, setClockRunning] = useState(false)
-  const [myColor, setMyColor] = useState('white')
+  const [myColor, setMyColor] = useState('w')
   const [gameOver, setGameOver] = useState(false)
   const [result, setResult] = useState(null)
   const [lastOpponent, setLastOpponent] = useState(null)
   const [notifications, setNotifications] = useState([])
+  const [chatMessages, setChatMessages] = useState([])
+  const [chatDraft, setChatDraft] = useState('')
   const [showRematch, setShowRematch] = useState(false)
+  const [inviteUrl, setInviteUrl] = useState('')
 
-  const { playNotification, playError, setEnabled: setAudioEnabled } = useAudio()
+  const { playNotification, playError, playGameStart } = useAudio()
 
   // Sync time control with selected tab
   const getTimeControlsForTab = (tab) => {
@@ -83,7 +93,9 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       case 'friend':
         return QUICK_START_CONTROLS
       case 'custom':
-        return [{ id: 'custom', label: 'Своя игра', initial: 60, increment: 0 }]
+        return [{ id: 'custom', label: 'Своя игра', initial: 600, increment: 0 }]
+      case 'correspondence':
+        return [{ id: 'correspondence', label: 'Переписка', initial: 86400, increment: 86400 }]
       default:
         return QUICK_START_CONTROLS
     }
@@ -92,43 +104,54 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   // When tab changes, reset to first time control of that tab
   useEffect(() => {
     const controls = getTimeControlsForTab(selectedTab)
-    if (controls.length > 0) {
-      setSelectedTimeControl(controls[0])
-    }
+    if (controls.length > 0) setSelectedTimeControl(controls[0])
   }, [selectedTab])
+
+  useEffect(() => {
+    const selectPlayTab = (event) => setSelectedTab(event.detail || 'quick')
+    window.addEventListener('komaru:select-play-tab', selectPlayTab)
+    return () => window.removeEventListener('komaru:select-play-tab', selectPlayTab)
+  }, [])
 
   // Handle socket events
   useEffect(() => {
     if (!socket) return
 
     const handleGameFound = (data) => {
+      const game = data.game || data
+      const color = data.color === 'black' || data.color === 'b' ? 'b' : 'w'
       setSearching(false)
-      setGameId(data.gameId)
-      setOpponent(data.opponent)
-      setMyColor(data.color)
-      setGameState(data.fen)
-      setWhiteTime(selectedTimeControl.initial)
-      setBlackTime(selectedTimeControl.initial)
-      setClockRunning(data.color === 'w')
+      setGameId(data.gameId || game.id)
+      setOpponent({ ...data.opponent, name: data.opponent?.username || data.opponent?.name, anonymityEnabled: !!data.opponent?.anonymityEnabled })
+      setMyColor(color)
+      setGameState(game.fen || data.fen)
+      const control = game.timeControl || selectedTimeControl
+      if (control.initial) {
+        setSelectedTimeControl(control)
+        setWhiteTime(control.initial)
+        setBlackTime(control.initial)
+      }
+      setChatMessages([])
+      setClockRunning(color === 'w')
       setGameOver(false)
       setResult(null)
-      playNotification()
+      playGameStart()
     }
 
     const handleMove = (data) => {
-      if (data.fen) setGameState(data.fen)
+      if (data.fen) {
+        setGameState(data.fen)
+        setClockRunning(new Chess(data.fen).turn() === myColor)
+      }
       if (data.whiteTime !== undefined) setWhiteTime(data.whiteTime)
       if (data.blackTime !== undefined) setBlackTime(data.blackTime)
-      setClockRunning(data.turn === myColor)
     }
 
     const handleGameEnd = (data) => {
       setGameOver(true)
-      setResult(data.result)
+      setResult(data.result === 'white' ? 'w' : data.result === 'black' ? 'b' : 'draw')
       setClockRunning(false)
-      if (data.result !== 'draw') {
-        setShowRematch(true)
-      }
+      if (data.result !== 'draw') setShowRematch(true)
     }
 
     const handleOpponentLeft = () => {
@@ -142,7 +165,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       setNotifications(prev => [...prev, {
         id: Date.now(),
         type: 'rematch',
-        message: `${data.opponentName} offers a rematch!`,
+        message: `${data.from || data.opponentName || 'Соперник'} предлагает реванш`,
         gameId: data.gameId,
       }])
       playNotification()
@@ -162,83 +185,97 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     }
 
     const handleError = (data) => {
-      setNotifications(prev => [...prev, { id: Date.now(), type: 'error', message: t('errorOccurred') }])
+      setNotifications(prev => [...prev, { id: Date.now(), type: 'error', message: data?.message || t('errorOccurred') }])
       playError()
     }
 
-    socket.on('game:found', handleGameFound)
-    socket.on('game:move', handleMove)
-    socket.on('game:end', handleGameEnd)
-    socket.on('game:opponent-left', handleOpponentLeft)
-    socket.on('game:rematch-offer', handleRematchOffer)
-    socket.on('game:rematch-accepted', handleRematchAccepted)
+    const handleChallengeCreated = ({ inviteId }) => {
+      const url = `${window.location.origin}/?invite=${encodeURIComponent(inviteId)}#play`
+      setInviteUrl(url)
+      navigator.clipboard?.writeText(url).catch(() => {})
+    }
+    const inviteId = new URLSearchParams(window.location.search).get('invite')
+    if (inviteId && socket.connected) {
+      socket.emit('challenge:join', { inviteId })
+      window.history.replaceState(null, '', `${window.location.pathname}#play`)
+    }
+
+    socket.on('challenge:created', handleChallengeCreated)
+    socket.on('challenge:error', handleError)
+    socket.on('matchFound', handleGameFound)
+    socket.on('opponentMove', handleMove)
+    socket.on('gameEnd', handleGameEnd)
+    socket.on('opponentLeft', handleOpponentLeft)
+    socket.on('drawOffered', (data) => setNotifications(prev => [...prev, { id: Date.now(), type: 'draw', gameId: data.gameId, message: `${data.from || 'Соперник'} предлагает ничью` }]))
+    socket.on('rematchOffered', handleRematchOffer)
+    socket.on('chatMessage', (data) => setChatMessages(prev => [...prev, data]))
+    socket.on('chatError', handleError)
     socket.on('error', handleError)
 
     return () => {
-      socket.off('game:found', handleGameFound)
-      socket.off('game:move', handleMove)
-      socket.off('game:end', handleGameEnd)
-      socket.off('game:opponent-left', handleOpponentLeft)
-      socket.off('game:rematch-offer', handleRematchOffer)
-      socket.off('game:rematch-accepted', handleRematchAccepted)
+      socket.off('challenge:created', handleChallengeCreated)
+      socket.off('challenge:error', handleError)
+      socket.off('matchFound', handleGameFound)
+      socket.off('opponentMove', handleMove)
+      socket.off('gameEnd', handleGameEnd)
+      socket.off('opponentLeft', handleOpponentLeft)
+      socket.off('drawOffered')
+      socket.off('rematchOffered', handleRematchOffer)
+      socket.off('chatMessage')
+      socket.off('chatError', handleError)
       socket.off('error', handleError)
     }
-  }, [socket, selectedTimeControl.initial, myColor, playNotification, playError])
+  }, [socket, selectedTimeControl, myColor, playNotification, playGameStart, playError])
 
   const handleSearch = useCallback(() => {
-    if (!socket || searching) return
+    if (!socket?.connected || searching) return
     setSearching(true)
-    socket.emit('matchmaking:join', {
-      timeControl: selectedTimeControl.id,
-      rated: true,
-    })
+    socket.emit('findMatch', { timeControl: selectedTimeControl })
   }, [socket, searching, selectedTimeControl.id])
 
-  const handleCreateInviteLink = useCallback(() => {
-    if (!gameId || gameOver) return
-    // Generate a shareable invite link
-    const inviteUrl = `${window.location.origin}/#play?game=${gameId}&color=${myColor}`
-    // Copy to clipboard and show notification
-    navigator.clipboard.writeText(inviteUrl).then(() => {
-      addNotification({
-        type: 'info',
-        message: 'Link copied to clipboard!',
-        title: 'Game Invite Link',
-        autoDismiss: true,
-      })
-    }).catch(() => {
-      addNotification({
-        type: 'error',
-        message: 'Failed to copy link',
-        title: 'Game Invite Link',
-        autoDismiss: true,
-      })
-    })
-  }, [gameId, gameOver, myColor, addNotification])
+  const handleCreateFriendInvite = useCallback(() => {
+    if (!socket || !selectedTimeControl) return
+    setInviteUrl('')
+    socket.emit('challenge:create', { timeControl: selectedTimeControl })
+  }, [socket, selectedTimeControl])
 
   const handleCancelSearch = useCallback(() => {
     if (!socket || !searching) return
-    socket.emit('matchmaking:leave')
+    socket.emit('cancelSearch')
     setSearching(false)
   }, [socket, searching])
 
   const handleResign = useCallback(() => {
     if (!socket || !gameId || gameOver) return
-    socket.emit('game:resign', { gameId })
+    socket.emit('resign', { gameId })
     setGameOver(true)
-    setResult(myColor === 'w' ? 'black' : 'white')
+    setResult(myColor === 'w' ? 'b' : 'w')
     setClockRunning(false)
   }, [socket, gameId, gameOver, myColor])
 
   const handleOfferDraw = useCallback(() => {
     if (!socket || !gameId || gameOver) return
-    socket.emit('game:draw-offer', { gameId })
+    socket.emit('offerDraw', { gameId })
     setNotifications(prev => [...prev, { id: Date.now(), type: 'info', message: t('drawOfferedToOpponent') }])
   }, [socket, gameId, gameOver])
 
+  const handleAcceptDraw = useCallback((notif) => {
+    if (!socket || !notif.gameId) return
+    socket.emit('acceptDraw', { gameId: notif.gameId })
+    setNotifications(prev => prev.filter(item => item.id !== notif.id))
+  }, [socket])
+
+  const handleSendMessage = useCallback(() => {
+    const message = chatDraft.trim()
+    if (!message || !socket || !gameId) return
+    socket.emit('sendMessage', { gameId, message })
+    setChatMessages(prev => [...prev, { from: user?.username || 'Вы', message, timestamp: new Date().toISOString() }])
+    setChatDraft('')
+  }, [chatDraft, socket, gameId, user])
+
   const handleRematch = useCallback(() => {
     if (!socket || !gameId) return
-    socket.emit('game:rematch', { gameId, timeControl: selectedTimeControl.id })
+    socket.emit('rematch', { gameId })
     setShowRematch(false)
   }, [socket, gameId, selectedTimeControl.id])
 
@@ -248,7 +285,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
 
   const handleAcceptRematch = useCallback((notif) => {
     if (!socket) return
-    socket.emit('game:rematch-accept', { gameId: notif.gameId })
+    socket.emit('acceptRematch', { gameId: notif.gameId })
     setNotifications(prev => prev.filter(n => n.id !== notif.id))
   }, [socket])
 
@@ -259,9 +296,10 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   const handleBoardMove = useCallback((move, fen) => {
     if (!socket || !gameId || gameOver) return
     if (move) {
-      socket.emit('game:move', { gameId, move: move.san, fen })
+      setGameState(fen)
+      socket.emit('makeMove', { gameId, move: move.san, fen, whiteTime, blackTime })
     }
-  }, [socket, gameId, gameOver])
+  }, [socket, gameId, gameOver, whiteTime, blackTime])
 
   const handleTimeChange = useCallback((times) => {
     setWhiteTime(times.whiteTime)
@@ -274,9 +312,10 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
 
   const handleGameEnd = useCallback((data) => {
     setGameOver(true)
-    setResult(data.result)
+    setResult(data.result === 'white' ? 'w' : data.result === 'black' ? 'b' : 'draw')
     setClockRunning(false)
-  }, [])
+    if (socket && gameId) socket.emit('finishGame', { gameId, result: data.result })
+  }, [socket, gameId])
 
   // Notification dismissal timeout
   useEffect(() => {
@@ -315,10 +354,10 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
         {/* Tabs: Quick Start, Lobby, Play with Friend */}
         <div className="flex gap-1 mb-4 border-b border-komaru-border">
           {[
-            { id: 'quick', label: t('quickStart'), icon: Zap },
-            { id: 'custom', label: t('customGame'), icon: Zap },
-            { id: 'lobby', label: t('lobby'), icon: Users },
-            { id: 'friend', label: t('playWithFriend'), icon: UserPlus },
+            { id: 'quick', label: 'Быстрый старт', icon: Zap },
+            { id: 'lobby', label: 'Зал ожидания', icon: Users },
+            { id: 'correspondence', label: 'Игра по переписке', icon: Clock },
+            { id: 'friend', label: 'Игра с другом', icon: UserPlus },
           ].map(tab => {
             const TabIcon = tab.icon
             return (
@@ -387,13 +426,14 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                   key={tc.id}
                   onClick={() => !searching && !gameId && setSelectedTimeControl(tc)}
                   disabled={searching || gameId}
-                  className={`p-3 rounded-lg border transition-all duration-200 text-center relative ${
+                  className={`min-h-20 p-4 rounded-lg border transition-all duration-200 text-center relative ${
                     selectedTimeControl.id === tc.id
                       ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-accent'
                       : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/50'
                   } ${(searching || gameId) ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
-                  <span className="font-bold text-sm">{tc.label}</span>
+                  <span className="block font-bold text-base">{tc.label}</span>
+                  {tc.category && <span className="block mt-1 text-xs text-komaru-textMuted">{tc.category}</span>}
                   {selectedTimeControl.id === tc.id && (
                     <div className="absolute inset-0 border border-komaru-accent/30 pointer-events-none rounded-lg" />
                   )}
@@ -403,26 +443,6 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           )}
         </div>
       </div>
-
-      {/* Player Timers (left sidebar) */}
-      {gameId && (
-        <div className="w-64 card bg-komaru-card border border-komaru-border flex flex-col gap-4 p-4">
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-komaru-textMuted mb-2">
-            <Zap className="w-3 h-3 text-komaru-accent" /> {t('white')}
-          </div>
-          <PlayerTimer
-            whiteTime={whiteTime}
-            blackTime={blackTime}
-            activeColor={myColor}
-            isRunning={clockRunning}
-            increment={selectedTimeControl.increment}
-            initialTime={selectedTimeControl.initial}
-            whiteName="White"
-            blackName="Black"
-            vertical={true}
-          />
-        </div>
-      )}
 
       {/* Main Game Area or Searching */}
       {searching && !gameId ? (
@@ -485,19 +505,6 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                   {opponent?.online && <span className="w-2 h-2 rounded-full bg-green-400" />}
                 </div>
               </div>
-              {gameOver && (
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={handleCreateInviteLink}
-                    disabled={gameOver}
-                    className="btn-ghost text-sm flex items-center gap-1"
-                    title={t('copyGameInviteLink')}
-                  >
-                    <Link className="w-4 h-4" />
-                    <span>{t('link')}</span>
-                  </button>
-                </div>
-              )}
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -535,6 +542,17 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
             lastMove={null}
             check={gameState ? new Chess(gameState).inCheck() : false}
           />
+
+          <section className="card p-4 space-y-3" aria-label="Игровой чат">
+            <h3 className="font-semibold text-komaru-text">Чат партии</h3>
+            <div className="max-h-40 min-h-12 overflow-y-auto space-y-2 text-sm" aria-live="polite">
+              {chatMessages.map((item, index) => <p key={`${item.timestamp || index}-${index}`} className="text-komaru-textMuted"><span className="font-medium text-komaru-text">{item.from}: </span>{item.message}</p>)}
+            </div>
+            <div className="flex gap-2">
+              <input value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && handleSendMessage()} maxLength={300} className="input-field" placeholder="Сообщение..." />
+              <button onClick={handleSendMessage} disabled={!chatDraft.trim()} className="btn-primary">Отправить</button>
+            </div>
+          </section>
 
           {/* Game Status */}
           <div className="card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -613,14 +631,22 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           <p className="text-komaru-textMuted text-center max-w-md mb-6">
             Выберите контроль времени и нажмите «Найти игру», чтобы найти соперника, соответствующего вашему рейтингу.
           </p>
-          <button
-            onClick={handleSearch}
-            disabled={!socket}
-            className="btn-primary w-full max-w-xs flex items-center justify-center gap-2 py-3 text-base font-semibold"
-          >
-            <Zap className="w-5 h-5" />
-            Найти игру ({selectedTimeControl.label})
-          </button>
+          <div className="flex flex-col sm:flex-row gap-3 w-full max-w-lg">
+            <button
+              onClick={handleSearch}
+              disabled={!socket?.connected}
+              className="btn-primary flex-1 flex items-center justify-center gap-2 py-4 text-lg font-semibold"
+            >
+              <Zap className="w-5 h-5" />
+              Найти игру ({selectedTimeControl.label})
+            </button>
+            {selectedTab === 'friend' && (
+              <button onClick={handleCreateFriendInvite} disabled={!socket?.connected} className="btn-outline flex-1 flex items-center justify-center gap-2 py-4 font-semibold">
+                <Link className="w-5 h-5" /> Создать ссылку
+              </button>
+            )}
+          </div>
+          {inviteUrl && selectedTab === 'friend' && <input readOnly value={inviteUrl} onClick={(event) => event.currentTarget.select()} className="input-field max-w-lg mt-3" aria-label="Ссылка-приглашение" />}
           <p className="text-xs text-komaru-textDim mt-4 text-center">
             {socket ? t('connectedToServer') : t('connecting')}
           </p>
@@ -642,13 +668,17 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
               <span className="flex-1 text-sm text-komaru-text">{notif.message}</span>
               {notif.type === 'rematch' && (
                 <div className="flex items-center gap-2">
-                  <button onClick={() => handleAcceptRematch(notif)} className="btn-primary text-sm px-3">Accept</button>
-                  <button onClick={() => handleDismissNotification(notif.id)} className="btn-ghost text-sm p-2">
-                    <X className="w-4 h-4" />
-                  </button>
+                  <button onClick={() => handleAcceptRematch(notif)} className="btn-primary text-sm px-3">Принять</button>
+                  <button onClick={() => handleDismissNotification(notif.id)} className="btn-ghost text-sm p-2"><X className="w-4 h-4" /></button>
                 </div>
               )}
-              {notif.type !== 'rematch' && (
+              {notif.type === 'draw' && (
+                <div className="flex items-center gap-2">
+                  <button onClick={() => handleAcceptDraw(notif)} className="btn-primary text-sm px-3">Принять</button>
+                  <button onClick={() => handleDismissNotification(notif.id)} className="btn-ghost text-sm px-2">Отклонить</button>
+                </div>
+              )}
+              {notif.type !== 'rematch' && notif.type !== 'draw' && (
                 <button onClick={() => handleDismissNotification(notif.id)} className="btn-ghost p-1.5">
                   <X className="w-4 h-4 text-komaru-textMuted" />
                 </button>

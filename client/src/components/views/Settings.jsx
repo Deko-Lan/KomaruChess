@@ -9,12 +9,18 @@ import { PIECE_SETS, DEFAULT_PIECE_SET, loadPieceSet, getSavedPieceSet, savePiec
 
 
 // Board color schemes (default: blue-white, like Lichess)
+const colorChannels = (color) => {
+  if (color.startsWith('rgb')) return (color.match(/[\d.]+/g) || []).slice(0, 3).map(value => Math.round(Number(value))).join(' ')
+  const value = Number.parseInt(color.replace('#', ''), 16)
+  return `${(value >> 16) & 255} ${(value >> 8) & 255} ${value & 255}`
+}
+
 const BOARD_SCHEMES = [
-  { id: 'blue-white', label: 'Голубо-белая', light: '#fff8c9', dark: '#3298db' },
-  { id: 'green-black', label: 'Зелёно-кремовая', light: '#eeeed2', dark: '#779552' },
-  { id: 'brown-blue', label: 'Коричневая классика', light: '#f0d9b5', dark: '#b58863' },
-  { id: 'purple-orange', label: 'Лавандовая', light: '#e6c9f5', dark: '#a267b8' },
-  { id: 'gray-red', label: 'Серо-сиреневая', light: '#f2f2f2', dark: '#9999ff' },
+  { id: 'blue-white', label: 'Голубо-белая', light: '#E0F2FE', dark: '#3298DB' },
+  { id: 'green-black', label: 'Зелёно-кремовая', light: '#EEEED2', dark: '#779552' },
+  { id: 'brown-blue', label: 'Коричневая классика', light: '#F0D9B5', dark: '#B58863' },
+  { id: 'purple-orange', label: 'Лавандовая', light: '#E6C9F5', dark: '#A267B8' },
+  { id: 'gray-red', label: 'Серо-сиреневая', light: '#F2F2F2', dark: '#9999FF' },
 ]
 
 const BACKGROUND_OPTIONS = [
@@ -124,9 +130,16 @@ function SettingsView({ user, onNavigate }) {
 
       // Also update komaru- prefix variables for consistency
       root.style.setProperty('--komaru-accent', color)
-      root.style.setProperty('--komaru-accent-hover', adjustColorBrightness(color, 1.5))
-      root.style.setProperty('--komaru-accent-light', adjustColorBrightness(color, 0.8))
-      root.style.setProperty('--komaru-accent-dark', isDark ? adjustColorBrightness(color, 0.6) : '#0284C7')
+      root.style.setProperty('--komaru-accent-rgb', colorChannels(color))
+      const accentHover = adjustColorBrightness(color, 1.5)
+      const accentLight = adjustColorBrightness(color, 0.8)
+      const accentDark = isDark ? adjustColorBrightness(color, 0.6) : '#0284C7'
+      root.style.setProperty('--komaru-accent-hover', accentHover)
+      root.style.setProperty('--komaru-accent-hover-rgb', colorChannels(accentHover))
+      root.style.setProperty('--komaru-accent-light', accentLight)
+      root.style.setProperty('--komaru-accent-light-rgb', colorChannels(accentLight))
+      root.style.setProperty('--komaru-accent-dark', accentDark)
+      root.style.setProperty('--komaru-accent-dark-rgb', colorChannels(accentDark))
       root.style.setProperty('--komaru-btn-primary-bg', color)
       root.style.setProperty('--komaru-btn-primary-hover', adjustColorBrightness(color, 1.5))
       root.style.setProperty('--komaru-btn-outline-border', color)
@@ -161,9 +174,16 @@ function SettingsView({ user, onNavigate }) {
         root.style.setProperty('--board-light', isDark ? '#E0F2FE' : adjustColorBrightness(savedColor, 0.95))
 
         root.style.setProperty('--komaru-accent', savedColor)
-        root.style.setProperty('--komaru-accent-hover', adjustColorBrightness(savedColor, 1.5))
-        root.style.setProperty('--komaru-accent-light', adjustColorBrightness(savedColor, 0.8))
-        root.style.setProperty('--komaru-accent-dark', isDark ? adjustColorBrightness(savedColor, 0.6) : '#0284C7')
+        root.style.setProperty('--komaru-accent-rgb', colorChannels(savedColor))
+        const accentHover = adjustColorBrightness(savedColor, 1.5)
+        const accentLight = adjustColorBrightness(savedColor, 0.8)
+        const accentDark = isDark ? adjustColorBrightness(savedColor, 0.6) : '#0284C7'
+        root.style.setProperty('--komaru-accent-hover', accentHover)
+        root.style.setProperty('--komaru-accent-hover-rgb', colorChannels(accentHover))
+        root.style.setProperty('--komaru-accent-light', accentLight)
+        root.style.setProperty('--komaru-accent-light-rgb', colorChannels(accentLight))
+        root.style.setProperty('--komaru-accent-dark', accentDark)
+        root.style.setProperty('--komaru-accent-dark-rgb', colorChannels(accentDark))
         root.style.setProperty('--komaru-btn-primary-bg', savedColor)
         root.style.setProperty('--komaru-btn-primary-hover', adjustColorBrightness(savedColor, 1.5))
         root.style.setProperty('--komaru-btn-outline-border', savedColor)
@@ -176,9 +196,17 @@ function SettingsView({ user, onNavigate }) {
   // Apply board scheme to CSS variables
   const applyBoardScheme = (scheme) => {
     const root = document.documentElement
+    root.style.setProperty('--komaru-board-dark', scheme.dark)
+    root.style.setProperty('--komaru-board-light', scheme.light)
     root.style.setProperty('--board-dark', scheme.dark)
     root.style.setProperty('--board-light', scheme.light)
+    localStorage.setItem('komaru_board_colors', JSON.stringify({ light: scheme.light, dark: scheme.dark }))
   }
+
+  useEffect(() => {
+    const scheme = BOARD_SCHEMES.find((item) => item.id === boardScheme) || BOARD_SCHEMES[0]
+    applyBoardScheme(scheme)
+  }, [boardScheme])
 
   // Save board scheme to localStorage
   const saveBoardScheme = (schemeId) => {
@@ -445,7 +473,6 @@ function SettingsView({ user, onNavigate }) {
                       </div>
                       <div>
                         <span className="font-medium text-komaru-text">{scheme.label}</span>
-                        <div className="text-xs text-komaru-textMuted">{scheme.light} / {scheme.dark}</div>
                       </div>
                       {boardScheme === scheme.id && <Check className="w-4 h-4 text-komaru-accent ml-auto" />}
                     </button>
@@ -475,7 +502,6 @@ function SettingsView({ user, onNavigate }) {
                           const root = document.documentElement
                           root.style.setProperty('--komaru-piece-set', pieceSet.id)
                         }
-                        onNavigate?.({ type: 'pieceSet', value: pieceSet.id })
                       }}
                       className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
                         pieceSetState === pieceSet.id
@@ -484,37 +510,13 @@ function SettingsView({ user, onNavigate }) {
                       }`}
                     >
                       <span className="flex items-center gap-3">
-                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-xl font-medium">{pieceSet.label}</span>
+                        <img src={`/pieces/lichess/${pieceSet.id}/wK.svg`} alt="Король" className="w-8 h-8 object-contain" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/pieces/lichess/cburnett/wK.svg' }} />
+                        <img src={`/pieces/lichess/${pieceSet.id}/wN.svg`} alt="Конь" className="w-8 h-8 object-contain" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/pieces/lichess/cburnett/wN.svg' }} />
                         <span className="font-medium">{pieceSet.label}</span>
-                        <span className="text-xs font-bold uppercase opacity-60">{pieceSet.id}</span>
                       </span>
                       {pieceSetState === pieceSet.id && <Check className="w-5 h-5 text-komaru-accent" />}
                     </button>
                   ))}
-                  <button
-                    key="default"
-                    onClick={() => {
-                      savePieceSet(DEFAULT_PIECE_SET)
-                      setPieceSetState(DEFAULT_PIECE_SET)
-                      if (typeof window !== 'undefined') {
-                        const root = document.documentElement
-                        root.style.setProperty('--komaru-piece-set', DEFAULT_PIECE_SET)
-                      }
-                      onNavigate?.({ type: 'pieceSet', value: DEFAULT_PIECE_SET })
-                    }}
-                    className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
-                      pieceSetState === DEFAULT_PIECE_SET
-                        ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
-                        : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
-                    }`}
-                  >
-                    <span className="flex items-center gap-3">
-                      <span className="w-8 h-8 rounded-lg flex items-center justify-center text-xl font-medium">Default</span>
-                      <span className="font-medium">Default</span>
-                      <span className="text-xs font-bold uppercase opacity-60">cburnett</span>
-                    </span>
-                    {pieceSetState === DEFAULT_PIECE_SET && <Check className="w-5 h-5 text-komaru-accent" />}
-                  </button>
                 </div>
               </>
             )}
@@ -559,28 +561,20 @@ function SettingsView({ user, onNavigate }) {
           </div>
 
           {/* Right: Live board preview with figures */}
-          <div className="w-full lg:w-64 lg:h-80 flex flex-col items-center justify-center border border-komaru-border rounded-xl bg-komaru-card overflow-hidden relative">
-            <div className="absolute inset-0 grid grid-cols-8 grid-rows-8" style={{ width: '100%', height: '100%' }}>
-              {[...Array(64)].map((_, i) => {
-                const row = Math.floor(i / 8)
-                const col = i % 8
-                const isLight = (row + col) % 2 === 0
-                return (
-                  <div
-                    key={i}
-                    className="aspect-square"
-                    style={{ backgroundColor: isLight ? '#ffffff' : '#5b89a8' }}
-                  />
-                )
-              })}
-            </div>
-            <div className="absolute bottom-2 left-2 text-[10px] text-komaru-textMuted font-mono">
-              {lang === 'ru' ? 'Предпросмотр' : lang === 'vi' ? 'Xem trước' : 'Preview'}
-            </div>
-            <div className="absolute top-4 right-4 flex flex-col gap-2">
-              <img src="/pieces/lichess/cburnett/wK.svg" alt="King" className="w-10 h-10" />
-              <img src="/pieces/lichess/cburnett/wN.svg" alt="Knight" className="w-10 h-10" />
-            </div>
+          <div className="w-full max-w-sm lg:w-72 aspect-square grid grid-cols-8 grid-rows-8 border border-komaru-border rounded-xl overflow-hidden shadow-lg">
+            {Array.from({ length: 64 }, (_, i) => {
+              const row = Math.floor(i / 8)
+              const col = i % 8
+              const type = row === 0 || row === 7
+                ? ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'][col]
+                : row === 1 || row === 6 ? 'P' : null
+              const color = row < 2 ? 'b' : 'w'
+              return (
+                <div key={i} className="aspect-square flex items-center justify-center" style={{ backgroundColor: (row + col) % 2 === 0 ? BOARD_SCHEMES.find((scheme) => scheme.id === boardScheme)?.light : BOARD_SCHEMES.find((scheme) => scheme.id === boardScheme)?.dark }}>
+                  {type && <img src={`/pieces/lichess/${pieceSetState}/${color}${type}.svg`} alt={`${color === 'w' ? 'Белые' : 'Чёрные'} ${type}`} className="w-[88%] h-[88%] object-contain" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = `/pieces/lichess/cburnett/${color}${type}.svg` }} />}
+                </div>
+              )
+            })}
           </div>
         </div>
       </div>

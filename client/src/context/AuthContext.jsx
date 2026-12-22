@@ -1,6 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { api } from '../services/api'
-import { socket } from '../services/socket'
 import { detectGeo, getStoredCountry, getStoredLanguage, hasGeoDetected, saveCountryAndLanguage, setManualOverride } from '../services/geoip'
 
 const AuthContext = createContext(null)
@@ -182,6 +181,9 @@ export function AuthProvider({ children }) {
       return updated
     })
     if (updated) saveLocalUser(updated)
+    if ('anonymityEnabled' in fields) {
+      api.updateProfile({ anonymityEnabled: fields.anonymityEnabled }).catch(err => console.warn('Profile sync failed', err))
+    }
     return updated
   }, [])
 
@@ -213,7 +215,6 @@ export function AuthProvider({ children }) {
       setUser(cleanUser)
       setIsGuest(false)
       saveLocalUser(cleanUser)
-      try { socket.connect(data.token) } catch {}
       return { token: data.token, user: cleanUser }
     } catch (e) {
       console.warn('Backend login failed, using local fallback:', e)
@@ -251,7 +252,6 @@ export function AuthProvider({ children }) {
       setUser(cleanUser)
       setIsGuest(false)
       saveLocalUser(cleanUser)
-      try { socket.connect(data.token) } catch {}
       return { token: data.token, user: cleanUser }
     } catch (e) {
       console.warn('Backend register failed, using local fallback:', e)
@@ -290,7 +290,6 @@ export function AuthProvider({ children }) {
     api.setToken(null)
     localStorage.removeItem('komaru_token')
     saveLocalUser(guestUser)
-    try { socket.disconnect() } catch {}
   }, [])
 
   const logout = useCallback(async () => {
@@ -302,7 +301,6 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('komaru_token')
     setUser(null)
     setIsGuest(false)
-    try { socket.disconnect() } catch {}
   }, [isGuest])
 
   const resetCache = useCallback(() => {
@@ -310,7 +308,6 @@ export function AuthProvider({ children }) {
     api.setToken(null)
     setUser(null)
     setIsGuest(false)
-    try { socket.disconnect() } catch {}
     window.location.hash = ''
     window.location.reload()
   }, [])
@@ -331,7 +328,6 @@ export function AuthProvider({ children }) {
 
     // Have token - validate with backend in background
     api.setToken(token)
-    try { socket.connect(token) } catch {}
 
     let cancelled = false
     api.getMe()
@@ -408,7 +404,6 @@ export function AuthProvider({ children }) {
         setUser(cleanUser)
         setIsGuest(false)
         saveLocalUser(cleanUser)
-        try { socket.connect(token) } catch {}
       }
     }
     window.addEventListener('komaru:auth', handleAuthEvent)

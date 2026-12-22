@@ -24,27 +24,24 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
   const [selectedHue, setSelectedHue] = useState(220)
   const [selectedSaturation, setSelectedSaturation] = useState(0.8)
   const [selectedBrightness, setSelectedBrightness] = useState(1)
-  const [selectedAlpha, setSelectedAlpha] = useState(1)
-  const [showAlpha, setShowAlpha] = useState(false)
-  const [customColors, setCustomColors] = useState([])
+  const [customColors, setCustomColors] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('komaru_custom_colors') || '[]') } catch { return [] }
+  })
   const [isAddingCustom, setIsAddingCustom] = useState(false)
   const colorDisplayRef = useRef(null)
   const saturationRef = useRef(null)
   const hueBarRef = useRef(null)
-  const alphaBarRef = useRef(null)
+  const brightnessBarRef = useRef(null)
 
-  // Initialize from prop color
+  // Initialize the color controls from the saved HEX value.
   useEffect(() => {
-    if (color) {
-      const parsed = parseColor(color)
-      if (parsed) {
-        setSelectedHue(parsed.hue || 220)
-        setSelectedSaturation(parsed.saturation || 0.8)
-        setSelectedBrightness(parsed.brightness || 1)
-        setSelectedAlpha(parsed.alpha !== undefined ? parsed.alpha : 1)
-      }
+    const parsed = hexToHSL(color)
+    if (parsed) {
+      setSelectedHue(parsed.hue)
+      setSelectedSaturation(parsed.saturation)
+      setSelectedBrightness(parsed.brightness)
     }
-  }, [color])
+  }, [color, hexToHSL])
 
   // Convert HSL to hex
   const hslToHex = useCallback((h, s, b) => {
@@ -62,7 +59,7 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
         if (t < 1 / 6) return p + (q - p) * 6 * t
         if (t < 1 / 2) return q
         if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6
-        return r
+        return p
       }
       const q = l1 < 0.5 ? l1 * (1 + s1) : l1 + s1 - l1 * s1
       const p = 2 * l1 - q
@@ -148,6 +145,7 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
     // Handle rgb/rgba
     const rgbMatch = colorStr.match(/rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\)/)
     if (rgbMatch) {
+      const alpha = rgbMatch[4] !== undefined ? parseFloat(rgbMatch[4]) : 1
       const r = parseInt(rgbMatch[1]) / 255
       const g = parseInt(rgbMatch[2]) / 255
       const b = parseInt(rgbMatch[3]) / 255
@@ -213,14 +211,15 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
     onChange(hex)
   }, [selectedHue, hslToHex, onChange])
 
-  // Handle alpha bar click
-  const handleAlphaClick = useCallback((e) => {
-    if (!alphaBarRef.current) return
-    const rect = alphaBarRef.current.getBoundingClientRect()
+  // Handle brightness bar click
+  const handleBrightnessClick = useCallback((e) => {
+    if (!brightnessBarRef.current) return
+    const rect = brightnessBarRef.current.getBoundingClientRect()
     const x = e.clientX - rect.left
-    const alpha = Math.max(0, Math.min(1, x / rect.width))
-    setSelectedAlpha(alpha)
-  }, [])
+    const brightness = Math.max(0.08, Math.min(0.95, x / rect.width))
+    setSelectedBrightness(brightness)
+    onChange(hslToHex(selectedHue, selectedSaturation, brightness))
+  }, [selectedHue, selectedSaturation, hslToHex, onChange])
 
   // Save the current color
   const handleSave = useCallback(() => {
@@ -230,8 +229,9 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
     // Add to custom colors
     setCustomColors(prev => {
       if (prev.some(c => c.code === hex)) return prev
-      const updated = [...prev, { code: hex }]
-      return updated.slice(-8)
+      const updated = [...prev, { code: hex }].slice(-8)
+      localStorage.setItem('komaru_custom_colors', JSON.stringify(updated))
+      return updated
     })
     setIsAddingCustom(false)
   }, [currentHex, onSave, onChange])
@@ -240,16 +240,29 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
   const handleHexChange = useCallback((e) => {
     let hex = e.target.value
     if (!hex.startsWith('#')) hex = '#' + hex
-    if (hex.length === 7) {
+    if (hex.length === 7 && /^#[0-9a-f]{6}$/i.test(hex)) {
       const hsl = hexToHSL(hex)
       if (hsl) {
         setSelectedHue(hsl.hue)
         setSelectedSaturation(hsl.saturation)
         setSelectedBrightness(hsl.brightness)
-        onChange(hex)
+        onChange(hex.toUpperCase())
       }
     }
   }, [hexToHSL, onChange])
+
+  const handleRGBChange = useCallback((channel, value) => {
+    const rgb = hexToRGB(currentHex)
+    rgb[channel] = Math.max(0, Math.min(255, Number(value) || 0))
+    const hex = `#${[rgb.r, rgb.g, rgb.b].map(component => component.toString(16).padStart(2, '0')).join('')}`.toUpperCase()
+    const hsl = hexToHSL(hex)
+    if (hsl) {
+      setSelectedHue(hsl.hue)
+      setSelectedSaturation(hsl.saturation)
+      setSelectedBrightness(hsl.brightness)
+      onChange(hex)
+    }
+  }, [currentHex, hexToHSL, onChange])
 
   // Handle hue input change
   const handleHueInputChange = useCallback((e) => {
@@ -337,22 +350,15 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
           />
         </div>
 
-        {/* Alpha slider */}
+        {/* Brightness slider */}
         <div
-          ref={alphaBarRef}
-          className="w-full h-4 rounded-full cursor-pointer mt-2"
-          onClick={handleAlphaClick}
-          style={{
-            background: `linear-gradient(to right, transparent, ${currentColor})`,
-          }}
+          ref={brightnessBarRef}
+          className="relative w-full h-5 rounded-full cursor-pointer mt-2 border border-komaru-border"
+          onClick={handleBrightnessClick}
+          aria-label="Яркость цвета"
+          style={{ background: `linear-gradient(to right, #111, hsl(${selectedHue}, ${selectedSaturation * 100}%, 50%), #fff)` }}
         >
-          <div
-            className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-2 border-komaru-border shadow-lg pointer-events-none"
-            style={{
-              left: selectedAlpha * 100 + '%',
-              top: '50%',
-            }}
-          />
+          <div className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-2 border-komaru-border shadow-lg pointer-events-none" style={{ left: `${selectedBrightness * 100}%`, top: '50%' }} />
         </div>
 
         {/* Basic color palette */}
@@ -414,28 +420,10 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
 
         {/* HEX and RGB inputs */}
         <div className="flex gap-2 mb-4 w-full max-w-xs">
-          <input
-            type="text"
-            value={currentColor}
-            onChange={handleHexChange}
-            className="flex-1 px-3 py-2 rounded-lg border border-komaru-border text-sm focus:outline-none focus:ring-2 focus:ring-komaru-accent"
-            placeholder="#RRGGBB"
-          />
-          <input
-            type="number"
-            min="0"
-            max="360"
-            value={selectedHue}
-            onChange={handleHueInputChange}
-            className="w-16 px-3 py-2 rounded-lg border border-komaru-border text-center text-sm focus:outline-none focus:ring-2 focus:ring-komaru-accent"
-          />
+          <input type="text" value={currentColor} onChange={handleHexChange} className="w-full px-3 py-2 rounded-lg border border-komaru-border text-sm focus:outline-none focus:ring-2 focus:ring-komaru-accent" placeholder="#RRGGBB" aria-label="HEX" />
         </div>
-
-        {/* RGB display */}
-        <div className="flex gap-2 mb-4 text-sm text-komaru-textMuted w-full max-w-xs justify-center">
-          <span>R: {currentRGB.r}</span>
-          <span>G: {currentRGB.g}</span>
-          <span>B: {currentRGB.b}</span>
+        <div className="grid grid-cols-3 gap-2 mb-4 w-full max-w-xs">
+          {['r', 'g', 'b'].map(channel => <label key={channel} className="text-xs text-komaru-textMuted uppercase">{channel}<input type="number" min="0" max="255" value={currentRGB[channel]} onChange={event => handleRGBChange(channel, event.target.value)} className="mt-1 w-full px-2 py-2 rounded-lg border border-komaru-border text-sm text-komaru-text bg-komaru-bg" /></label>)}
         </div>
 
         {/* Save and Cancel buttons */}
@@ -453,7 +441,6 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
               setSelectedHue(220)
               setSelectedSaturation(0.8)
               setSelectedBrightness(1)
-              setSelectedAlpha(1)
             }}
             className="flex-1 px-4 py-2 rounded-lg border border-komaru-border text-komaru-text hover:bg-komaru-bg transition-colors"
           >

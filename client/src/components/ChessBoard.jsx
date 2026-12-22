@@ -50,6 +50,8 @@ function ChessBoard({
   rightClickArrows = [],
   onRightClick = null,
 } = {}) {
+  const { playMove, playCapture, playCastle, playPremove, playCheck, playGameEnd, playDraw } = useAudio()
+  const accentColor = 'var(--accent-primary, #00B4D8)'
   const [game, setGame] = useState(() => externalGame || new Chess())
   const [selectedSquare, setSelectedSquare] = useState(null)
   const [legalMoves, setLegalMoves] = useState([])
@@ -83,6 +85,12 @@ function ChessBoard({
     }
     loadPieces()
   }, [pieceSet])
+
+  useEffect(() => {
+    const updatePieceSet = (event) => setPieceSet(event.detail || getSavedPieceSet())
+    window.addEventListener('komaru:piece-set-change', updatePieceSet)
+    return () => window.removeEventListener('komaru:piece-set-change', updatePieceSet)
+  }, [])
   const lastMoveRef = useRef(null)
 
   // Sync with external props
@@ -223,6 +231,7 @@ function ChessBoard({
             setPremoveLegal(true)
             // Execute premove callback
             onPremove?.(newPremove)
+            playPremove()
           } else {
             setPremove(PREMOVE_NONE)
             setPremoveLegal(false)
@@ -232,7 +241,7 @@ function ChessBoard({
         }
       }
     }
-  }, [game, selectedSquare, gameOver, analysisMode, promotionSquare, isOpponentTurn, premove, onPremove])
+  }, [game, selectedSquare, gameOver, analysisMode, promotionSquare, isOpponentTurn, premove, onPremove, playPremove])
 
   const completeMove = useCallback((move) => {
     const newGame = new Chess(game.fen())
@@ -250,8 +259,10 @@ function ChessBoard({
       setBlackTime(prev => prev + inc)
     }
 
-    // Play sound
-    if (move.flags.includes('c') || move.flags.includes('e')) {
+    // Play a distinct sound for castling, captures and ordinary moves.
+    if (move.flags.includes('k') || move.flags.includes('q')) {
+      playCastle()
+    } else if (move.flags.includes('c') || move.flags.includes('e')) {
       playCapture()
     } else {
       playMove()
@@ -290,7 +301,7 @@ function ChessBoard({
     setLegalMoves([])
     setPendingMove(null)
     setPromotionSquare(null)
-  }, [game, currentTimeControl.increment, playMove, playCapture, playCheck, playGameEnd, playDraw, onMove, onGameEnd, premove])
+  }, [game, currentTimeControl.increment, playMove, playCapture, playCastle, playCheck, playGameEnd, playDraw, onMove, onGameEnd, premove])
 
   const handleUndo = useCallback(() => {
     const move = game.undo()
@@ -415,6 +426,7 @@ function ChessBoard({
             activeColor={game.turn()}
             isRunning={clockRunning && !gameOver}
             onTimeUp={handleClockTick}
+            onTimeChange={onTimeChange}
             increment={currentTimeControl.increment}
             initialTime={currentTimeControl.initial}
             whiteName="White"
@@ -476,7 +488,6 @@ function ChessBoard({
                 let filter = null
                 let stroke = 'none'
                 let strokeWidth = 0
-                const accentColor = 'var(--accent-primary, #00B4D8)'
 
                 // Priority: Selected > Premove source/target > Legal move > Highlighted > Last move > Check > Base
                 if (isSelected) {
