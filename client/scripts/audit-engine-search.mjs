@@ -32,8 +32,9 @@ assert.equal(searchBotMove(insufficient, { rating: 2_000 }).move, null, 'drawn k
 
 const boundedGame = new Chess()
 const boundedFen = boundedGame.fen()
-const bounded = searchBotMove(boundedGame, { rating: 4_000 }, { maxDepth: 10, maxNodes: 128, maxTimeMs: 1_000, noiseCp: 0 })
+const bounded = searchBotMove(boundedGame, { rating: 4_000 }, { maxDepth: 10, maxNodes: 128, maxTimeMs: 1_000, noiseCp: 0, disableOpeningBook: true })
 assert.ok(bounded.move, 'the node-limited search should still return a legal fallback')
+assert.ok(bounded.nodes > 0, 'the bounded test must execute search rather than only select a book move')
 assert.ok(bounded.nodes <= 128, 'the search must honor its node limit')
 assert.equal(boundedGame.fen(), boundedFen, 'bounded search must leave the input position intact')
 const legalMove = new Chess(boundedFen).moves({ verbose: true }).some(move => move.from === bounded.move.from && move.to === bounded.move.to && (move.promotion || '') === (bounded.move.promotion || ''))

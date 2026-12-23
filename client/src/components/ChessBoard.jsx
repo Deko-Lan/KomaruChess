@@ -1,5 +1,5 @@
 import { memo, useState, useRef, useCallback, useEffect, useMemo } from 'react'
-import { Chess } from 'chess.js'
+import { createChessGame } from '../utils/chessVariant.js'
 import { RotateCw, Undo2, RotateCcw, Volume2, VolumeX, Crown, Download } from 'lucide-react'
 import { PlayerTimer } from './PlayerTimer'
 import { TIME_CONTROLS } from './GameClock'
@@ -18,15 +18,27 @@ import {
 } from '../utils/pieceSets.js'
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
-const DEFAULT_START_FEN = new Chess().fen()
+const DEFAULT_START_FEN = createChessGame().fen()
 
 // Premove state structure
 const PREMOVE_NONE = null
 
-function getPremoveMoves(game, square, color) {
+function getPremoveMoves(game, square, color, chess960 = false) {
   const fields = game.fen().split(' ')
   fields[1] = color
-  return new Chess(fields.join(' ')).moves({ square, verbose: true })
+  return createChessGame(fields.join(' '), { chess960 }).moves({ square, verbose: true })
+}
+
+function getBoardMove(move, chess960) {
+  if (!move || !(move.flags?.includes('k') || move.flags?.includes('q'))) return move
+  const kingSide = move.flags.includes('k')
+  const rank = move.color === 'w' ? '1' : '8'
+  return {
+    ...move,
+    displayTo: chess960 ? `${kingSide ? 'g' : 'c'}${rank}` : move.to,
+    rookFrom: chess960 ? move.to : `${kingSide ? 'h' : 'a'}${rank}`,
+    rookTo: `${kingSide ? 'f' : 'd'}${rank}`,
+  }
 }
 
 function tryMove(game, options) {
@@ -49,7 +61,7 @@ const BoardSquare = memo(function BoardSquare({ square, row, col, fillColor, fil
   return (
     <g filter={filter}>
       <rect data-square={square} x={col * SQUARE_SIZE} y={row * SQUARE_SIZE} width={SQUARE_SIZE} height={SQUARE_SIZE} fill={fillColor} fillOpacity={isSelected || isPremoveFrom || isPremoveTo ? 0.35 : 1} onClick={() => onSquareClick(square)} onContextMenu={(event) => onSquareContextMenu(event, square)} style={{ cursor, transition: 'fill .1s ease, filter .1s ease' }} />
-      {isLast && <rect data-last-move-square={square} x={col * SQUARE_SIZE} y={row * SQUARE_SIZE} width={SQUARE_SIZE} height={SQUARE_SIZE} fill="url(#lastMoveGradient)" pointerEvents="none" />}
+      {isLast && <rect data-last-move-square={square} x={col * SQUARE_SIZE} y={row * SQUARE_SIZE} width={SQUARE_SIZE} height={SQUARE_SIZE} fill="url(#lastMoveGradient)" stroke="#38BDF8" strokeOpacity=".3" strokeWidth="1.5" pointerEvents="none" style={{ animation: 'last-move-cyan 220ms ease-out' }} />}
       {isLegal && !pieceType && !isSelected && !isPremoveFrom && !isPremoveTo && <circle data-legal-move={square} cx={cx} cy={cy} r={SQUARE_SIZE * .12} fill={legalDotColor} pointerEvents="none" />}
       {isLegal && pieceType && !isSelected && !isPremoveFrom && !isPremoveTo && <circle data-legal-move={square} cx={cx} cy={cy} r={SQUARE_SIZE * .38} fill="none" stroke="rgba(56, 189, 248, 0.55)" strokeWidth={SQUARE_SIZE * .055} pointerEvents="none" />}
       {isPremoveLegalSquare && !pieceType && <circle cx={cx} cy={cy} r={SQUARE_SIZE * .12} fill={annotationColor} opacity=".35" pointerEvents="none" />}
@@ -59,9 +71,7 @@ const BoardSquare = memo(function BoardSquare({ square, row, col, fillColor, fil
         <circle cx={cx} cy={cy} r={SQUARE_SIZE * .45} fill={`url(#check-gradient-${square})`} style={{ filter: 'url(#glow)' }} pointerEvents="none" />
         <circle cx={cx} cy={cy} r={SQUARE_SIZE * .42} fill="none" stroke="#EF4444" strokeWidth="3" opacity=".9" style={{ filter: 'url(#glow)' }} pointerEvents="none" />
       </>}
-      {pieceKey && pieceSvg && <image key={`${pieceKey}-${pieceAnimation?.key || 'static'}`} x={col * SQUARE_SIZE + SQUARE_SIZE * .06} y={row * SQUARE_SIZE + SQUARE_SIZE * .06} width={SQUARE_SIZE * .88} height={SQUARE_SIZE * .88} href={pieceSvg} style={{ pointerEvents: 'none', filter: pieceFilterValue, opacity: isPremoveFrom ? .7 : 1, transition: 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)' }}>
-        {pieceAnimation && <animateTransform data-piece-animation={pieceAnimation.key} key={pieceAnimation.key} attributeName="transform" type="translate" from={`${pieceAnimation.dx} ${pieceAnimation.dy}`} to="0 0" dur="180ms" calcMode="spline" keyTimes="0;1" keySplines=".22 1 .36 1" fill="freeze" />}
-      </image>}
+      {pieceKey && pieceSvg && <image key={`${pieceKey}-${pieceAnimation?.key || 'static'}`} data-piece-animation={pieceAnimation?.key || undefined} x={col * SQUARE_SIZE + SQUARE_SIZE * .06} y={row * SQUARE_SIZE + SQUARE_SIZE * .06} width={SQUARE_SIZE * .88} height={SQUARE_SIZE * .88} href={pieceSvg} style={{ pointerEvents: 'none', filter: pieceFilterValue, opacity: isPremoveFrom ? .7 : 1, transformBox: 'fill-box', transformOrigin: 'center', animation: pieceAnimation ? 'piece-move-3d 220ms cubic-bezier(.22, 1, .36, 1) both' : 'none', '--piece-offset-x': `${((pieceAnimation?.dx || 0) / (SQUARE_SIZE * .88)) * 100}%`, '--piece-offset-y': `${((pieceAnimation?.dy || 0) / (SQUARE_SIZE * .88)) * 100}%` }} />}
     </g>
   )
 })
@@ -82,17 +92,53 @@ const AnnotationMark = memo(function AnnotationMark({ mark, flipped, color }) {
   const x2 = to.col * SQUARE_SIZE + SQUARE_SIZE / 2
   const y2 = to.row * SQUARE_SIZE + SQUARE_SIZE / 2
   const angle = Math.atan2(y2 - y1, x2 - x1)
-  const head = SQUARE_SIZE * 0.24
-  const endX = x2 - Math.cos(angle) * (SQUARE_SIZE * 0.17)
-  const endY = y2 - Math.sin(angle) * (SQUARE_SIZE * 0.17)
-  return <g data-annotation-type="arrow" data-annotation-from={mark.from} data-annotation-to={mark.to} style={{ pointerEvents: 'none', opacity: faded ? 0 : mark.preview ? 0.58 : 0.82, transition: 'opacity 140ms ease-out', animation: faded ? 'none' : 'annotation-mark-in 120ms ease-out' }}>
-    <line x1={x1} y1={y1} x2={endX} y2={endY} stroke={mark.color || color} strokeWidth={SQUARE_SIZE * 0.075} strokeLinecap="round" style={{ transition: 'all 60ms linear' }} />
+  const head = SQUARE_SIZE * 0.32
+  const endX = x2 - Math.cos(angle) * (SQUARE_SIZE * 0.24)
+  const endY = y2 - Math.sin(angle) * (SQUARE_SIZE * 0.24)
+  return <g data-annotation-type="arrow" data-annotation-from={mark.from} data-annotation-to={mark.to} data-arrow-width={SQUARE_SIZE * 0.15} style={{ pointerEvents: 'none', opacity: faded ? 0 : mark.preview ? 0.58 : 0.82, transition: 'opacity 140ms ease-out', animation: faded ? 'none' : 'annotation-mark-in 120ms ease-out' }}>
+    <line x1={x1} y1={y1} x2={endX} y2={endY} stroke={mark.color || color} strokeWidth={SQUARE_SIZE * 0.15} strokeLinecap="round" style={{ transition: 'all 60ms linear' }} />
     <polygon points={`${x2},${y2} ${x2 - head * Math.cos(angle - Math.PI / 6)},${y2 - head * Math.sin(angle - Math.PI / 6)} ${x2 - head * Math.cos(angle + Math.PI / 6)},${y2 - head * Math.sin(angle + Math.PI / 6)}`} fill={mark.color || color} style={{ transition: 'all 60ms linear' }} />
   </g>
 })
 
+const EvaluationBar = memo(function EvaluationBar({ evaluation }) {
+  const score = Number(evaluation?.score) || 0
+  const whitePercent = evaluation?.mate != null
+    ? (evaluation.mate > 0 ? 100 : 0)
+    : Math.max(6, Math.min(94, 50 + score * 12))
+  const label = evaluation?.mate != null ? `Мат за ${evaluation.mate}` : `Оценка ${score >= 0 ? '+' : ''}${score.toFixed(1)}`
+  return (
+    <div data-testid="eval-bar" role="img" aria-label={label} title={label} className="absolute -left-5 top-1 bottom-1 z-10 w-3 overflow-hidden rounded-md border border-komaru-border bg-[#0B0D10]">
+      <div className="absolute bottom-0 left-0 right-0 bg-white transition-[height] duration-200" style={{ height: `${whitePercent}%` }} />
+    </div>
+  )
+})
+
+const BoardArrow = memo(function BoardArrow({ arrow, flipped, kind, fallbackColor }) {
+  if (!arrow?.from || !arrow?.to || arrow.from === arrow.to) return null
+  const from = squareToCoords(arrow.from, flipped)
+  const to = squareToCoords(arrow.to, flipped)
+  const x1 = from.col * SQUARE_SIZE + SQUARE_SIZE / 2
+  const y1 = from.row * SQUARE_SIZE + SQUARE_SIZE / 2
+  const x2 = to.col * SQUARE_SIZE + SQUARE_SIZE / 2
+  const y2 = to.row * SQUARE_SIZE + SQUARE_SIZE / 2
+  const angle = Math.atan2(y2 - y1, x2 - x1)
+  const color = arrow.color || fallbackColor
+  const headLength = SQUARE_SIZE * 0.32
+  const lineEnd = headLength * 0.78
+
+  return (
+    <g data-board-arrow data-arrow-kind={kind} data-arrow-from={arrow.from} data-arrow-to={arrow.to} data-arrow-width={SQUARE_SIZE * 0.15} data-arrow-head-length={headLength} className="board-arrow-enter" style={{ pointerEvents: 'none', filter: 'url(#glow)' }}>
+      <line x1={x1} y1={y1} x2={x2 - Math.cos(angle) * lineEnd} y2={y2 - Math.sin(angle) * lineEnd} stroke={color} strokeWidth={SQUARE_SIZE * 0.15} strokeLinecap="round" opacity=".9" />
+      <polygon points={`${x2},${y2} ${x2 - headLength * Math.cos(angle - Math.PI / 6)},${y2 - headLength * Math.sin(angle - Math.PI / 6)} ${x2 - headLength * Math.cos(angle + Math.PI / 6)},${y2 - headLength * Math.sin(angle + Math.PI / 6)}`} fill={color} opacity=".96" />
+    </g>
+  )
+})
+
 function ChessBoard({
   game: externalGame,
+  initialFen = null,
+  chess960 = false,
   onMove,
   onGameEnd,
   timeControl = TIME_CONTROLS[2],
@@ -108,8 +154,11 @@ function ChessBoard({
   analysisMode = false,
   gameDisabled = false,
   evaluation = null,
+  showEvalBar = false,
   bestLines = [],
   arrows = [],
+  threatArrows = [],
+  hintArrows = [],
   lastMove = null,
   check = false,
   highlightSquares = [],
@@ -123,7 +172,7 @@ function ChessBoard({
   onRightClick = null,
 } = {}) {
   const { playMove, playCapture, playCastle, playPremove, playCheck, playPromotion, playGameEnd, playDraw } = useAudio()
-  const [game, setGame] = useState(() => externalGame || new Chess())
+  const [game, setGame] = useState(() => externalGame || createChessGame(undefined, { chess960 }))
   const [selectedSquare, setSelectedSquare] = useState(null)
   const [legalMoves, setLegalMoves] = useState([])
   const [isFlipped, setIsFlipped] = useState(flipped)
@@ -157,10 +206,11 @@ function ChessBoard({
   const moveHistoryRef = useRef(null)
   if (initialFenRef.current === null) {
     const initialHistory = externalGame?.history({ verbose: true }) || []
-    initialFenRef.current = externalGame?.getHeaders?.().FEN || (initialHistory.length ? DEFAULT_START_FEN : externalGame?.fen() || DEFAULT_START_FEN)
+    initialFenRef.current = initialFen || externalGame?.getHeaders?.().FEN || (initialHistory.length ? DEFAULT_START_FEN : externalGame?.fen() || DEFAULT_START_FEN)
     moveHistoryRef.current = initialHistory
   }
   const externalFenRef = useRef(externalGame?.fen() || null)
+  const variantRef = useRef(chess960)
   const playerColor = orientation === 'black' || orientation === 'b' ? 'b' : 'w'
 
   const fadeAnnotation = useCallback((key) => {
@@ -221,15 +271,16 @@ function ChessBoard({
     return () => window.removeEventListener('komaru:annotation-color-change', updateAnnotationColor)
   }, [])
 
-  const lastMoveRef = useRef(moveHistoryRef.current?.at(-1) || null)
+  const lastMoveRef = useRef(getBoardMove(moveHistoryRef.current?.at(-1) || null, chess960))
   const completeMoveRef = useRef(null)
 
   // Sync external positions by FEN, not by Chess object identity, so clock renders keep premoves intact.
   useEffect(() => {
     if (!externalGame) return
     const fen = externalGame.fen()
-    if (fen === externalFenRef.current) return
+    if (fen === externalFenRef.current && variantRef.current === chess960) return
     externalFenRef.current = fen
+    variantRef.current = chess960
     const history = externalGame.history({ verbose: true })
     if (history.length === 0) {
       initialFenRef.current = fen
@@ -242,12 +293,14 @@ function ChessBoard({
     }
     setGame(externalGame)
     setMoveHistory(history.map(m => m.san))
-    lastMoveRef.current = history.length > 0 ? history[history.length - 1] : null
-    setLastAnimationMove(history.length > 0 ? history[history.length - 1] : null)
+    const latestMove = history.at(-1) || null
+    const boardMove = getBoardMove(latestMove, chess960)
+    lastMoveRef.current = boardMove
+    setLastAnimationMove(boardMove)
     setAnimationKey(previous => previous + 1)
     setSelectedSquare(null)
     setLegalMoves([])
-  }, [externalGame])
+  }, [externalGame, chess960])
 
   useEffect(() => {
     if (externalWhiteTime !== undefined) setWhiteTime(externalWhiteTime)
@@ -319,7 +372,7 @@ function ChessBoard({
         return
       }
       if (piece?.color === playerColor) {
-        const moves = getPremoveMoves(game, square, playerColor)
+        const moves = getPremoveMoves(game, square, playerColor, chess960)
         if (moves.length) {
           const legalTargets = moves.map(move => move.to)
           setSelectedSquare(square)
@@ -338,7 +391,7 @@ function ChessBoard({
       setPremoveLegal(false)
     }
     if (selectedSquare) {
-      const previewGame = new Chess(game.fen())
+      const previewGame = createChessGame(game.fen(), { chess960 })
       const movingPiece = game.get(selectedSquare)
       const moveOptions = { from: selectedSquare, to: square }
       if (movingPiece?.type === 'p' && ['1', '8'].includes(square[1])) moveOptions.promotion = 'q'
@@ -369,23 +422,25 @@ function ChessBoard({
       setSelectedSquare(square)
       setLegalMoves(game.moves({ square, verbose: true }).map(candidate => candidate.to))
     }
-  }, [game, playerColor, selectedSquare, gameOver, gameDisabled, analysisMode, promotionSquare, premove, onPremove, playPremove, clearAnnotationMarks])
+  }, [game, playerColor, selectedSquare, gameOver, gameDisabled, analysisMode, promotionSquare, premove, onPremove, playPremove, clearAnnotationMarks, chess960])
 
   const completeMove = useCallback((move) => {
     const { game: newGame, move: appliedMove } = applyChessMoveWithHistory(
       initialFenRef.current || DEFAULT_START_FEN,
       moveHistoryRef.current || [],
       move,
+      { chess960 },
     )
     if (!appliedMove) return
+    const boardMove = getBoardMove(appliedMove, chess960)
     if (externalClockRunning === undefined && !clockRunning) setClockRunning(true)
 
     moveHistoryRef.current = newGame.history({ verbose: true })
     externalFenRef.current = newGame.fen()
     setGame(newGame)
     setMoveHistory(moveHistoryRef.current.map(item => item.san))
-    lastMoveRef.current = appliedMove
-    setLastAnimationMove(appliedMove)
+    lastMoveRef.current = boardMove
+    setLastAnimationMove(boardMove)
 
     if (currentTimeControl.increment > 0) playerTimerRef.current?.addIncrement(appliedMove.color, currentTimeControl.increment)
 
@@ -409,7 +464,7 @@ function ChessBoard({
     } else if (newGame.inCheck()) playCheck()
 
     setAnimationKey(prev => prev + 1)
-    onMove?.(appliedMove, newGame.fen(), playerTimerRef.current?.getTimes?.())
+    onMove?.(appliedMove, newGame.fen(), playerTimerRef.current?.getTimes?.(), moveHistoryRef.current, initialFenRef.current)
     if (premove && premove.from === appliedMove.from && premove.to === appliedMove.to) {
       setPremove(PREMOVE_NONE)
       setPremoveLegal(false)
@@ -418,12 +473,12 @@ function ChessBoard({
     setLegalMoves([])
     setPendingMove(null)
     setPromotionSquare(null)
-  }, [currentTimeControl.increment, externalClockRunning, clockRunning, playerColor, playMove, playCapture, playCastle, playCheck, playPromotion, playGameEnd, playDraw, onMove, onGameEnd, premove])
+  }, [currentTimeControl.increment, externalClockRunning, clockRunning, playerColor, playMove, playCapture, playCastle, playCheck, playPromotion, playGameEnd, playDraw, onMove, onGameEnd, premove, chess960])
   completeMoveRef.current = completeMove
 
   useEffect(() => {
     if (!externalGame || isOpponentTurn || !premove?.to || game.turn() !== playerColor || game.fen() !== externalGame.fen()) return
-    const previewGame = new Chess(game.fen())
+    const previewGame = createChessGame(game.fen(), { chess960 })
     const sourcePiece = game.get(premove.from)
     const moveOptions = { from: premove.from, to: premove.to }
     if (sourcePiece?.type === 'p' && ['1', '8'].includes(premove.to[1])) moveOptions.promotion = 'q'
@@ -433,16 +488,16 @@ function ChessBoard({
       setPremove(PREMOVE_NONE)
       setPremoveLegal(false)
     }
-  }, [externalGame, game, premove, playerColor, isOpponentTurn, completeMove])
+  }, [externalGame, game, premove, playerColor, isOpponentTurn, completeMove, chess960])
 
   const handleUndo = useCallback(() => {
     const history = moveHistoryRef.current || []
     if (!history.length) return
     const nextHistory = history.slice(0, -1)
-    const newGame = replayChessHistory(initialFenRef.current || DEFAULT_START_FEN, nextHistory)
+    const newGame = replayChessHistory(initialFenRef.current || DEFAULT_START_FEN, nextHistory, { chess960 })
     moveHistoryRef.current = newGame.history({ verbose: true })
     externalFenRef.current = newGame.fen()
-    lastMoveRef.current = moveHistoryRef.current.at(-1) || null
+    lastMoveRef.current = getBoardMove(moveHistoryRef.current.at(-1) || null, chess960)
     setLastAnimationMove(null)
     setGame(newGame)
     setMoveHistory(moveHistoryRef.current.map(move => move.san))
@@ -454,11 +509,11 @@ function ChessBoard({
     setResult(null)
     setClockRunning(false)
     setAnimationKey(prev => prev + 1)
-    onMove?.(null, newGame.fen())
-  }, [onMove])
+    onMove?.(null, newGame.fen(), undefined, moveHistoryRef.current, initialFenRef.current)
+  }, [onMove, chess960])
 
   const handleReset = useCallback(() => {
-    const newGame = new Chess(initialFenRef.current || DEFAULT_START_FEN)
+    const newGame = createChessGame(initialFenRef.current || DEFAULT_START_FEN, { chess960 })
     moveHistoryRef.current = []
     externalFenRef.current = newGame.fen()
     setGame(newGame)
@@ -475,8 +530,8 @@ function ChessBoard({
     setAnimationKey(prev => prev + 1)
     lastMoveRef.current = null
     setLastAnimationMove(null)
-    onMove?.(null, newGame.fen())
-  }, [currentTimeControl.initial, onMove])
+    onMove?.(null, newGame.fen(), undefined, moveHistoryRef.current, initialFenRef.current)
+  }, [currentTimeControl.initial, onMove, chess960])
 
   const handleFlip = useCallback(() => {
     setIsFlipped(prev => !prev)
@@ -500,7 +555,7 @@ function ChessBoard({
 
   const handlePromotion = useCallback((piece) => {
     if (!promotionSquare || gameOver || gameDisabled) return
-    const previewGame = new Chess(game.fen())
+    const previewGame = createChessGame(game.fen(), { chess960 })
     const move = tryMove(previewGame, {
       from: promotionSquare.from,
       to: promotionSquare.to,
@@ -512,7 +567,7 @@ function ChessBoard({
     setPromotionSquare(null)
     setPremove(PREMOVE_NONE)
     setPremoveLegal(false)
-  }, [game, promotionSquare, completeMove, gameOver, gameDisabled])
+  }, [game, promotionSquare, completeMove, gameOver, gameDisabled, chess960])
 
   // Generate squares for rendering
   const squares = useMemo(() => {
@@ -535,13 +590,13 @@ function ChessBoard({
 
   const pieceAnimations = useMemo(() => {
     if (!lastAnimationMove) return {}
-    const moves = [lastAnimationMove]
     const flags = lastAnimationMove.flags || ''
+    const moves = [{ from: lastAnimationMove.from, to: lastAnimationMove.displayTo || lastAnimationMove.to }]
     if (flags.includes('k') || flags.includes('q')) {
       const rank = lastAnimationMove.color === 'w' ? '1' : '8'
       moves.push({
-        from: `${flags.includes('k') ? 'h' : 'a'}${rank}`,
-        to: `${flags.includes('k') ? 'f' : 'd'}${rank}`,
+        from: lastAnimationMove.rookFrom || `${flags.includes('k') ? 'h' : 'a'}${rank}`,
+        to: lastAnimationMove.rookTo || `${flags.includes('k') ? 'f' : 'd'}${rank}`,
       })
     }
     return Object.fromEntries(moves.map((move, index) => {
@@ -613,7 +668,8 @@ function ChessBoard({
 
   const isLastMove = useCallback((sq) => {
     if (!lastMoveRef.current) return false
-    return lastMoveRef.current.from === sq || lastMoveRef.current.to === sq
+    const move = lastMoveRef.current
+    return [move.from, move.to, move.displayTo, move.rookFrom, move.rookTo].includes(sq)
   }, [])
 
   const isKingInCheck = useCallback((sq) => {
@@ -665,6 +721,7 @@ function ChessBoard({
         flipped={isFlipped}
       >
         <div className="relative w-full" style={{ maxWidth: 'min(78vh, 720px)' }}>
+          {showEvalBar && <EvaluationBar evaluation={evaluation} />}
           <div className={`w-full border-4 rounded-xl shadow-2xl transition-all duration-300 ${
             game.turn() === 'w' && clockRunning ? 'border-komaru-accent shadow-komaru-accent/20' : 'border-komaru-border'
           }`}>
@@ -699,8 +756,8 @@ function ChessBoard({
                   </feMerge>
                 </filter>
                 <radialGradient id="lastMoveGradient" cx="50%" cy="50%" r="75%">
-                  <stop offset="0%" stopColor="#38BDF8" stopOpacity=".24" />
-                  <stop offset="72%" stopColor="#38BDF8" stopOpacity=".12" />
+                  <stop offset="0%" stopColor="#38BDF8" stopOpacity=".34" />
+                  <stop offset="72%" stopColor="#38BDF8" stopOpacity=".18" />
                   <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
                 </radialGradient>
               </defs>
@@ -723,38 +780,10 @@ function ChessBoard({
                 return <BoardSquare key={square} square={square} row={row} col={col} fillColor={fillColor} filter={filter} pieceType={piece?.type} pieceKey={pieceKey} pieceSvg={pieceKey ? loadedPieces[pieceKey] : null} pieceFilter={pieceSetStyle.filter} pieceAnimation={pieceAnimations[square]} isSelected={isSelected} isLegal={isLegal} isLast={isLast} isCheckSquare={isCheckSquare} isPremoveFrom={isPremoveFrom} isPremoveTo={isPremoveTo} isPremoveLegalSquare={isPremoveLegalSquare} annotationColor={annotationColor} cursor={cursor} onSquareClick={handleSquareClick} onSquareContextMenu={handleSquareContextMenu} />
               })}
 
-              {/* Arrows for analysis */}
-              {arrows.map((arrow, i) => {
-                const fromCoords = squareToCoords(arrow.from, isFlipped)
-                const toCoords = squareToCoords(arrow.to, isFlipped)
-                const x1 = fromCoords.col * SQUARE_SIZE + SQUARE_SIZE / 2
-                const y1 = fromCoords.row * SQUARE_SIZE + SQUARE_SIZE / 2
-                const x2 = toCoords.col * SQUARE_SIZE + SQUARE_SIZE / 2
-                const y2 = toCoords.row * SQUARE_SIZE + SQUARE_SIZE / 2
-                const angle = Math.atan2(y2 - y1, x2 - x1)
-                const headLen = 16
-                const color = arrow.color || annotationColor
-
-                return (
-                  <g key={i} style={{ filter: 'url(#glow)' }} pointerEvents="none">
-                    <line
-                      x1={x1}
-                      y1={y1}
-                      x2={x2 - Math.cos(angle) * (SQUARE_SIZE * 0.15)}
-                      y2={y2 - Math.sin(angle) * (SQUARE_SIZE * 0.15)}
-                      stroke={color}
-                      strokeWidth={4}
-                      strokeLinecap="round"
-                      opacity="0.8"
-                    />
-                    <polygon
-                      points={`${x2},${y2} ${x2 - headLen * Math.cos(angle - Math.PI/6)},${y2 - headLen * Math.sin(angle - Math.PI/6)} ${x2 - headLen * Math.cos(angle + Math.PI/6)},${y2 - headLen * Math.sin(angle + Math.PI/6)}`}
-                      fill={color}
-                      opacity="0.9"
-                    />
-                  </g>
-                )
-              })}
+              {/* Analysis, hint, and threat arrows use distinct colors and data tags. */}
+              {arrows.map((arrow, index) => <BoardArrow key={`analysis-${arrow.id || index}-${arrow.from}-${arrow.to}`} arrow={arrow} flipped={isFlipped} kind="analysis" fallbackColor={annotationColor} />)}
+              {threatArrows.map((arrow, index) => <BoardArrow key={`threat-${arrow.id || index}-${arrow.from}-${arrow.to}`} arrow={arrow} flipped={isFlipped} kind="threat" fallbackColor="#F43F5E" />)}
+              {hintArrows.map((arrow, index) => <BoardArrow key={`hint-${arrow.id || index}-${arrow.from}-${arrow.to}`} arrow={arrow} flipped={isFlipped} kind="hint" fallbackColor="#22C55E" />)}
 
               {/* Right-click arrows for analysis/navigation - SVG layer */}
               {rightClickArrows.map((arrow, i) => {

@@ -27,7 +27,10 @@ const io = new Server(httpServer, {
 
 const PORT = process.env.PORT || 3001
 const JWT_SECRET = process.env.JWT_SECRET || 'komaru-chess-secret-key-change-in-production'
-const DATA_DIR = path.join(__dirname, 'data')
+const INVITE_JOIN_DELAY_MS = process.env.NODE_ENV === 'test'
+  ? Math.max(0, Number(process.env.KOMARU_TEST_INVITE_JOIN_DELAY_MS) || 0)
+  : 0
+const DATA_DIR = process.env.KOMARU_DATA_DIR || path.join(__dirname, 'data')
 const DATA_FILE = path.join(DATA_DIR, 'db.json')
 const LEGACY_DATA_FILE = path.join(__dirname, 'data.json')
 
@@ -661,6 +664,7 @@ app.get('/api/puzzles/random', (req, res) => {
 
 const waitingPlayers = new Map()
 const friendChallenges = new Map()
+const joinedChallenges = new Map()
 
 // Broadcast the real number of connected WebSocket clients
 function broadcastOnlineCount() {
@@ -819,12 +823,48 @@ io.on('connection', (socket) => {
     socket.emit('challenge:created', { inviteId })
   })
 
-  socket.on('challenge:join', ({ inviteId } = {}) => {
-    const challenge = friendChallenges.get(inviteId)
-    if (!socket.userId || !challenge || challenge.userId === socket.userId) {
-      socket.emit('challenge:error', { message: 'Приглашение недоступно или уже принято' })
+  socket.on('challenge:join', async (payload = {}, acknowledge) => {
+    const inviteId = payload?.inviteId
+    const rejectJoin = () => {
+      const response = { ok: false, code: 'invite_unavailable', inviteId, message: 'Приглашение недоступно или уже принято' }
+      if (typeof acknowledge === 'function') acknowledge(response)
+      else socket.emit('challenge:error', response)
+    }
+
+    if (INVITE_JOIN_DELAY_MS > 0) {
+      await new Promise(resolve => setTimeout(resolve, INVITE_JOIN_DELAY_MS))
+    }
+
+    if (!socket.userId || typeof inviteId !== 'string') return rejectJoin()
+
+    const acceptedInvite = joinedChallenges.get(inviteId)
+    if (acceptedInvite) {
+      if (acceptedInvite.inviteeId !== socket.userId) return rejectJoin()
+      const activeGame = data.games.find(game => game.id === acceptedInvite.gameId && game.status === 'playing')
+      if (!activeGame) {
+        joinedChallenges.delete(inviteId)
+        return rejectJoin()
+      }
+      const creator = data.users.find(user => user.id === acceptedInvite.creatorId)
+      const replay = {
+        game: activeGame,
+        gameId: activeGame.id,
+        inviteId,
+        color: 'black',
+        opponent: {
+          id: acceptedInvite.creatorId,
+          username: creator?.username || acceptedInvite.creatorUsername,
+          anonymityEnabled: !!creator?.anonymityEnabled
+        }
+      }
+      socket.emit('matchFound', replay)
+      if (typeof acknowledge === 'function') acknowledge({ ok: true, inviteId, gameId: activeGame.id })
       return
     }
+
+    const challenge = friendChallenges.get(inviteId)
+    if (!challenge || challenge.userId === socket.userId) return rejectJoin()
+
     friendChallenges.delete(inviteId)
     broadcastOpenChallenges()
     const game = {
@@ -842,10 +882,36 @@ io.on('connection', (socket) => {
     }
     data.games.push(game)
     saveData(data)
+
+    const joinedChallenge = {
+      inviteeId: socket.userId,
+      creatorId: challenge.userId,
+      creatorUsername: challenge.username,
+      gameId: game.id
+    }
+    joinedChallenges.set(inviteId, joinedChallenge)
+    const cleanupTimer = setTimeout(() => {
+      if (joinedChallenges.get(inviteId) === joinedChallenge) joinedChallenges.delete(inviteId)
+    }, 30 * 60 * 1000)
+    cleanupTimer.unref?.()
+
     const creator = data.users.find(user => user.id === challenge.userId)
     const invitee = data.users.find(user => user.id === socket.userId)
-    io.to(challenge.userId).emit('matchFound', { game, color: 'white', opponent: { id: invitee?.id, username: invitee?.username || socket.username, anonymityEnabled: !!invitee?.anonymityEnabled } })
-    io.to(socket.userId).emit('matchFound', { game, color: 'black', opponent: { id: creator?.id, username: creator?.username || challenge.username, anonymityEnabled: !!creator?.anonymityEnabled } })
+    io.to(challenge.userId).emit('matchFound', {
+      game,
+      gameId: game.id,
+      inviteId,
+      color: 'white',
+      opponent: { id: invitee?.id, username: invitee?.username || socket.username, anonymityEnabled: !!invitee?.anonymityEnabled }
+    })
+    io.to(socket.userId).emit('matchFound', {
+      game,
+      gameId: game.id,
+      inviteId,
+      color: 'black',
+      opponent: { id: creator?.id, username: creator?.username || challenge.username, anonymityEnabled: !!creator?.anonymityEnabled }
+    })
+    if (typeof acknowledge === 'function') acknowledge({ ok: true, inviteId, gameId: game.id })
   })
 
   socket.on('cancelSearch', () => {

@@ -23,7 +23,7 @@ function PlayerTimerCard({ label, time, isActive, increment, initialTime, classN
   const progress = Math.max(0, Math.min(100, (time / Math.max(1, initialTime)) * 100))
 
   return (
-    <div className={`relative flex min-w-0 flex-col items-center rounded-xl border-2 p-3 sm:p-4 ${background} ${className}`}>
+    <div data-testid="player-timer" className={`relative flex min-w-0 flex-col items-center rounded-xl border-2 p-3 sm:p-4 ${background} ${className}`}>
       <div className="mb-2 flex min-h-5 items-center gap-2">
         {isActive ? <><span className="h-2 w-2 animate-pulse rounded-full bg-komaru-accent" /><Zap className="h-4 w-4 animate-pulse text-komaru-accent" /></> : critical ? <AlertCircle className="h-4 w-4 animate-pulse text-red-400" /> : <Clock className="h-4 w-4 text-komaru-textMuted" />}
         <span className="truncate text-xs font-semibold uppercase tracking-wider text-komaru-textMuted">{label}</span>

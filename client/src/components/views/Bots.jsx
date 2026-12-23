@@ -1,16 +1,41 @@
 import { memo, useState, useCallback, useEffect, useMemo, useRef } from 'react'
-import { Bot, Zap, Shield, Star, Crown, ChevronDown, ChevronUp, User, X, RefreshCw, Flag, Clock, Palette, Settings, Play, Lock } from 'lucide-react'
+import { Bot, Zap, Shield, Star, Crown, ChevronDown, ChevronUp, X, RefreshCw, Clock, Palette, Play, Lock, BookOpen, Eye, MessageCircle, Target, Lightbulb, ArrowRight, FileText } from 'lucide-react'
 import { Chess } from 'chess.js'
+import BulletIcon from '../BulletIcon'
+import { Chess960, createChessGame, validateChessFen } from '../../utils/chessVariant.js'
 import ChessBoard from '../ChessBoard'
-import { TIME_CONTROLS } from '../GameClock'
-import { BOTS, EXCLUSIVE_BOTS } from '../../utils/chess'
-import { useAudio } from '../../hooks/useAudio'
-import { useTheme } from '../../context/ThemeContext'
+import { BOTS, EXCLUSIVE_BOTS, getMoveQualityClass } from '../../utils/chess'
+import { searchBotMove } from '../../utils/botSearch.js'
 import { useAuth } from '../../context/AuthContext'
 import { getPieceProgress, recordPieceBotWin } from '../../utils/pieceProgress.js'
 import { useLocalBotEngine } from '../../hooks/useLocalBotEngine'
 
 const normalizeFen = (fen) => (fen && fen !== 'start' ? fen : new Chess().fen())
+
+const TIME_CONTROL_GROUPS = [
+  { title: 'Пуля', icon: 'bullet', controls: [
+    { id: 'bullet-1-0', short: '1+0', label: '1+0', initial: 60, increment: 0 },
+    { id: 'bullet-2-1', short: '2+1', label: '2+1', initial: 120, increment: 1 },
+  ] },
+  { title: 'Блиц', icon: 'clock', controls: [
+    { id: 'blitz-3-0', short: '3+0', label: '3+0', initial: 180, increment: 0 },
+    { id: 'blitz-3-2', short: '3+2', label: '3+2', initial: 180, increment: 2 },
+    { id: 'blitz-5-0', short: '5+0', label: '5+0', initial: 300, increment: 0 },
+    { id: 'blitz-5-3', short: '5+3', label: '5+3', initial: 300, increment: 3 },
+  ] },
+  { title: 'Рапид', icon: 'clock', controls: [
+    { id: 'rapid-10-0', short: '10+0', label: '10+0', initial: 600, increment: 0 },
+    { id: 'rapid-10-5', short: '10+5', label: '10+5', initial: 600, increment: 5 },
+    { id: 'rapid-15-10', short: '15+10', label: '15+10', initial: 900, increment: 10 },
+  ] },
+  { title: 'Классика', icon: 'clock', controls: [
+    { id: 'classical-30-0', short: '30+0', label: '30+0', initial: 1800, increment: 0 },
+  ] },
+  { title: 'Без часов', icon: 'clock', controls: [
+    { id: 'untimed', short: '∞', label: 'Без времени', initial: 0, increment: 0 },
+  ] },
+]
+const DEFAULT_TIME_CONTROL = TIME_CONTROL_GROUPS[1].controls[0]
 
 // Consistent engraved silhouette fallback, optionally layered beneath an archival portrait.
 function BotAvatar({ avatar, className = '' }) {
@@ -48,6 +73,35 @@ const getStockfishBot = (level) => {
     style: preset.desc,
     blurb: `Локальный шахматный движок, уровень ${preset.level}.`,
   }
+}
+
+function getThreatArrows(game, chess960) {
+  const fields = game.fen().split(' ')
+  const threatColor = fields[1] === 'w' ? 'b' : 'w'
+  fields[1] = threatColor
+  fields[3] = '-'
+  return createChessGame(fields.join(' '), { chess960 })
+    .moves({ verbose: true })
+    .filter(move => move.captured)
+    .slice(0, 4)
+    .map(move => ({ from: move.from, to: move.to, color: '#F43F5E' }))
+}
+
+function classifyMoveQuality(loss) {
+  if (!Number.isFinite(loss)) return 'good'
+  if (loss <= 0.1) return 'best'
+  if (loss <= 0.35) return 'good'
+  if (loss <= 0.7) return 'inaccuracy'
+  if (loss <= 1.5) return 'mistake'
+  return 'blunder'
+}
+
+const MOVE_QUALITY_LABELS = {
+  best: 'Лучший ход',
+  good: 'Хороший ход',
+  inaccuracy: 'Неточность',
+  mistake: 'Ошибка',
+  blunder: 'Грубая ошибка',
 }
 
 const BotCard = memo(function BotCard({ bot, isSelected, onSelect, getRatingInfo, isGrandmaster }) {
@@ -107,12 +161,23 @@ const GrandmasterBadge = memo(function GrandmasterBadge({ bot, isSelected, onSel
 })
 
 export default function BotsView({ socket, user, onNavigate }) {
-  const { theme, toggleTheme } = useTheme()
   const { updateUser } = useAuth()
   const [selectedBot, setSelectedBot] = useState(null)
-  const [selectedTimeControl, setSelectedTimeControl] = useState(TIME_CONTROLS[1]) // Blitz
+  const [selectedTimeControl, setSelectedTimeControl] = useState(DEFAULT_TIME_CONTROL)
   const [selectedColor, setSelectedColor] = useState('white') // white, black, random
+  const [gameMode, setGameMode] = useState('classic')
+  const [chess960Fen, setChess960Fen] = useState(() => Chess960.generateStartPosition())
+  const [customFen, setCustomFen] = useState('')
+  const [modeExpanded, setModeExpanded] = useState(false)
+  const [assistSettings, setAssistSettings] = useState({ chat: true, evaluation: true, threats: false, hints: false, moveLabels: true })
   const [selectedStockfishLevel, setSelectedStockfishLevel] = useState(4)
+  const customFenValidation = useMemo(() => validateChessFen(customFen), [customFen])
+  const selectedStartFen = useMemo(() => {
+    if (gameMode === 'chess960') return chess960Fen
+    if (gameMode === 'fen') return customFenValidation.valid ? customFenValidation.fen : new Chess().fen()
+    return normalizeFen(selectedTimeControl.startFen)
+  }, [gameMode, chess960Fen, customFenValidation, selectedTimeControl.startFen])
+  const canStartGame = !!selectedBot && (gameMode !== 'fen' || customFenValidation.valid)
   const [puzzlesSolved, setPuzzlesSolved] = useState(() => {
     try {
       return Math.max(Number(user?.puzzlesSolved) || 0, Number(localStorage.getItem(`komaru_puzzles_solved:${user?.id || 'guest'}`)) || 0)
@@ -133,6 +198,15 @@ export default function BotsView({ socket, user, onNavigate }) {
   const [result, setResult] = useState(null)
   const [thinking, setThinking] = useState(false)
   const [botMove, setBotMove] = useState(null)
+  const [evaluation, setEvaluation] = useState(null)
+  const [hintArrows, setHintArrows] = useState([])
+  const [threatArrows, setThreatArrows] = useState([])
+  const [moveQuality, setMoveQuality] = useState(null)
+  const [endgameReason, setEndgameReason] = useState(null)
+  const [showEndgameModal, setShowEndgameModal] = useState(false)
+  const positionEvalRef = useRef(null)
+  const hintMoveRef = useRef(null)
+  const gameGenerationRef = useRef(0)
   const [quote, setQuote] = useState('')
   const [expandedCategories, setExpandedCategories] = useState(['beginner', 'novice', 'intermediate'])
   const [notifications, setNotifications] = useState([])
@@ -160,8 +234,6 @@ export default function BotsView({ socket, user, onNavigate }) {
       },
     })
   }, [selectedBot, updateUser, user])
-
-  const { playNotification, playError, setEnabled: setAudioEnabled } = useAudio()
 
   useEffect(() => {
     const stored = Number(localStorage.getItem(`komaru_puzzles_solved:${user?.id || 'guest'}`)) || 0
@@ -214,42 +286,53 @@ export default function BotsView({ socket, user, onNavigate }) {
 
   // Local bot engine instance
   const localBotEngine = useLocalBotEngine(
-    selectedTimeControl.startFen || 'start',
+    selectedStartFen,
     // onMoveMade callback
-    (move, fen) => {
+    (move, fen, searchResult) => {
       setGameState(fen)
       if (!move) {
         setBotMove(null)
         return
       }
       setBotMove({ from: move.from, to: move.to })
-      const movedColor = new Chess(fen).turn() === 'w' ? 'b' : 'w'
+      if (searchResult && Number.isFinite(searchResult.score)) {
+        const whiteScore = (move.color === 'w' ? searchResult.score : -searchResult.score) / 100
+        setEvaluation({ score: whiteScore, depth: searchResult.depth, nodes: searchResult.nodes })
+        positionEvalRef.current = -searchResult.score / 100
+      }
+      const movedColor = createChessGame(fen, { chess960: gameMode === 'chess960' }).turn() === 'w' ? 'b' : 'w'
       if (movedColor !== myColorRef.current && selectedTimeControl.increment > 0) {
         if (movedColor === 'w') setWhiteTime(previous => previous + selectedTimeControl.increment)
         else setBlackTime(previous => previous + selectedTimeControl.increment)
       }
       setThinking(false)
-      setClockRunning(myColorRef.current === new Chess(fen).turn())
+      setClockRunning(selectedTimeControl.initial > 0 && myColorRef.current === createChessGame(fen, { chess960: gameMode === 'chess960' }).turn())
     },
     // onGameEnd callback - result is 'white' | 'black' | 'draw' (same as ChessBoard)
     (data) => {
       recordBotOutcome(data.result)
       setGameOver(true)
-      const resultValue = data.result === 'w' ? 'white' : data.result === 'b' ? 'black' : data.result === '1/2-1/2' ? 'draw' : data.result
+      const resultValue = data.result === 'w' ? 'white' : data.result === 'b' ? 'black' : ['draw', '1/2-1/2'].includes(data.result) ? 'draw' : data.result
       setResult(resultValue)
+      setEndgameReason(data.reason || (resultValue === 'draw' ? 'draw' : 'checkmate'))
+      setShowEndgameModal(true)
       setClockRunning(false)
       setThinking(false)
       if (selectedBot?.quotes) {
         const myColorWord = myColor === 'w' ? 'white' : 'black'
-        // If player won (result === myColorWord), bot says its 'lose' quote.
-        setQuote(data.result === 'draw' ? (selectedBot.quotes.draw || 'Ничья!') : (data.result === myColorWord ? selectedBot.quotes.lose : selectedBot.quotes.win))
+        setQuote(resultValue === 'draw' ? (selectedBot.quotes.draw || 'Ничья!') : (resultValue === myColorWord ? selectedBot.quotes.lose : selectedBot.quotes.win))
       }
-    }
+    },
+    { chess960: gameMode === 'chess960' }
   )
   const cancelPendingBotMove = localBotEngine.cancelBotMove
 
   // Start a new game against selected bot (local engine)
   const handleChallengeBot = useCallback((bot) => {
+    if (gameMode === 'fen' && !customFenValidation.valid) return
+    gameGenerationRef.current += 1
+    positionEvalRef.current = null
+    hintMoveRef.current = null
     botOutcomeRecordedRef.current = false
     // Resolve the player's color locally first - setMyColor is async, and the
     // first-move scheduling below must use this computed value, not stale state.
@@ -266,12 +349,18 @@ export default function BotsView({ socket, user, onNavigate }) {
     setMyColor(resolvedColor)
     setGameOver(false)
     setResult(null)
+    setEndgameReason(null)
+    setShowEndgameModal(false)
+    setEvaluation(null)
+    setHintArrows([])
+    setThreatArrows([])
+    setMoveQuality(null)
     setThinking(false)
     setBotMove(null)
     setQuote('')
 
     // Reset game state for local engine
-    const initialFen = normalizeFen(selectedTimeControl.startFen)
+    const initialFen = selectedStartFen
     localBotEngine.resetGame(initialFen)
     setGameState(initialFen)
 
@@ -281,7 +370,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       localBotEngine.makeBotMoveLocal(bot)
     }
 
-  }, [selectedColor, selectedTimeControl, localBotEngine])
+  }, [selectedColor, selectedTimeControl, localBotEngine, gameMode, customFenValidation, selectedStartFen])
 
   // Handle local bot game events - game end is handled in the engine callback
   // This effect just updates quote on game start
@@ -292,10 +381,42 @@ export default function BotsView({ socket, user, onNavigate }) {
     }
   }, [selectedBot])
 
-  const handleBoardMove = useCallback((move, fen, clockTimes) => {
+  const handleBoardMove = useCallback((move, fen, clockTimes, restoredHistory, restoredStartFen) => {
+    if (!move) {
+      if (!selectedBot || !fen) return
+      gameGenerationRef.current += 1
+      cancelPendingBotMove()
+      botOutcomeRecordedRef.current = false
+      positionEvalRef.current = null
+      hintMoveRef.current = null
+      setGameState(fen)
+      setGameOver(false)
+      setResult(null)
+      setEndgameReason(null)
+      setShowEndgameModal(false)
+      setEvaluation(null)
+      setHintArrows([])
+      setThreatArrows([])
+      setMoveQuality(null)
+      setThinking(false)
+      setClockRunning(false)
+      setBotMove(null)
+      if (fen === (restoredStartFen || selectedStartFen)) {
+        setWhiteTime(selectedTimeControl.initial)
+        setBlackTime(selectedTimeControl.initial)
+      }
+      localBotEngine.resetGame(restoredStartFen || selectedStartFen, restoredHistory || [])
+      if (createChessGame(fen, { chess960: gameMode === 'chess960' }).turn() !== myColorRef.current) {
+        setThinking(true)
+        localBotEngine.makeBotMoveLocal(selectedBot)
+      }
+      return
+    }
     if (!gameState || gameOver || thinking) return
-    // Sync the player's move into the authoritative engine game FIRST,
-    // otherwise the bot calculates from a stale position.
+    const expectedHumanScore = positionEvalRef.current
+    const suggestedMove = hintMoveRef.current
+    const matchedHint = !!suggestedMove && suggestedMove.from === move.from && suggestedMove.to === move.to && (suggestedMove.promotion || '') === (move.promotion || '')
+    const generation = gameGenerationRef.current
     const newFen = localBotEngine.applyPlayerMove(move)
     if (newFen) {
       setGameState(newFen)
@@ -304,11 +425,25 @@ export default function BotsView({ socket, user, onNavigate }) {
         setBlackTime(clockTimes.blackTime)
       }
       setBotMove({ from: move.from, to: move.to })
-      const updatedGame = new Chess(newFen)
+      hintMoveRef.current = null
+      setHintArrows([])
+      const updatedGame = createChessGame(newFen, { chess960: gameMode === 'chess960' })
+      if (assistSettings.moveLabels) {
+        window.setTimeout(() => {
+          if (generation !== gameGenerationRef.current) return
+          const review = searchBotMove(updatedGame, selectedBot, { maxDepth: 1, maxNodes: 600, maxTimeMs: 10, noiseCp: 0, chess960: gameMode === 'chess960' })
+          const humanScoreAfter = -review.score / 100
+          const loss = Number.isFinite(expectedHumanScore) ? expectedHumanScore - humanScoreAfter : Number.NaN
+          const quality = matchedHint ? 'best' : classifyMoveQuality(loss)
+          setMoveQuality({ san: move.san, quality, loss })
+        }, 0)
+      }
       if (updatedGame.isGameOver()) {
         const finalResult = updatedGame.isCheckmate() ? (updatedGame.turn() === 'w' ? 'b' : 'w') : '1/2-1/2'
         recordBotOutcome(finalResult)
         setGameOver(true)
+        setEndgameReason(updatedGame.isCheckmate() ? 'checkmate' : updatedGame.isStalemate() ? 'stalemate' : 'draw')
+        setShowEndgameModal(true)
         setResult(finalResult === 'w' ? 'white' : finalResult === 'b' ? 'black' : 'draw')
         setThinking(false)
         setClockRunning(false)
@@ -318,7 +453,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       setClockRunning(false)
       localBotEngine.makeBotMoveLocal(selectedBot)
     }
-  }, [gameState, gameOver, thinking, selectedBot, localBotEngine, recordBotOutcome])
+  }, [gameState, gameOver, thinking, selectedBot, localBotEngine, recordBotOutcome, gameMode, assistSettings.moveLabels, cancelPendingBotMove, selectedStartFen, selectedTimeControl.initial])
 
   const handleTimeChange = useCallback((times) => {
     setWhiteTime(times.whiteTime)
@@ -326,15 +461,17 @@ export default function BotsView({ socket, user, onNavigate }) {
   }, [])
 
   const handleClockRunningChange = useCallback((running) => {
-    setClockRunning(running)
-  }, [])
+    setClockRunning(selectedTimeControl.initial > 0 && running)
+  }, [selectedTimeControl.initial])
 
   const handleGameEnd = useCallback((data) => {
     setGameOver(true)
     const rawResult = typeof data === 'string' ? data : data.result
     recordBotOutcome(rawResult)
-    const normalized = rawResult === 'w' ? 'white' : rawResult === 'b' ? 'black' : rawResult === '1/2-1/2' ? 'draw' : rawResult
+    const normalized = rawResult === 'w' ? 'white' : rawResult === 'b' ? 'black' : ['draw', '1/2-1/2'].includes(rawResult) ? 'draw' : rawResult
     setResult(normalized)
+    setEndgameReason(typeof data === 'string' ? (normalized === 'draw' ? 'draw' : 'checkmate') : data.reason || (normalized === 'draw' ? 'draw' : 'checkmate'))
+    setShowEndgameModal(true)
     setClockRunning(false)
   }, [recordBotOutcome])
 
@@ -344,8 +481,46 @@ export default function BotsView({ socket, user, onNavigate }) {
     }
   }, [selectedBot, handleChallengeBot])
 
+  const handleOpenAnalysis = useCallback(() => {
+    const reportGame = createChessGame(selectedStartFen, { chess960: gameMode === 'chess960' })
+    for (const move of localBotEngine.game.history({ verbose: true })) {
+      reportGame.move({ from: move.from, to: move.to, ...(move.promotion ? { promotion: move.promotion } : {}) })
+    }
+    reportGame.setHeader?.('Event', 'KomaruChess bot game')
+    if (gameMode === 'chess960' || selectedStartFen !== new Chess().fen()) {
+      reportGame.setHeader?.('SetUp', '1')
+      reportGame.setHeader?.('FEN', selectedStartFen)
+    }
+    if (gameMode === 'chess960') reportGame.setHeader?.('Variant', 'Chess960')
+    sessionStorage.setItem('komaru_analysis_pgn', reportGame.pgn())
+    sessionStorage.setItem('komaru_analysis_fen', reportGame.fen())
+    sessionStorage.setItem('komaru_analysis_start_fen', selectedStartFen)
+    sessionStorage.setItem('komaru_analysis_chess960', String(gameMode === 'chess960'))
+    setShowEndgameModal(false)
+    onNavigate?.('analysis')
+  }, [selectedStartFen, gameMode, localBotEngine.game, onNavigate])
+
+  const handleChooseNewBot = useCallback(() => {
+    gameGenerationRef.current += 1
+    cancelPendingBotMove()
+    setShowEndgameModal(false)
+    setGameState(null)
+    setGameOver(false)
+    setResult(null)
+    setEndgameReason(null)
+    setEvaluation(null)
+    setHintArrows([])
+    setThreatArrows([])
+    setMoveQuality(null)
+    setSelectedBot(null)
+    setQuote('')
+  }, [cancelPendingBotMove])
+
   const handleSwitchColor = useCallback(() => {
     if (selectedBot) {
+      gameGenerationRef.current += 1
+      positionEvalRef.current = null
+      hintMoveRef.current = null
       botOutcomeRecordedRef.current = false
       // selectedColor uses 'white'/'black'/'random' - pass the full word, not 'w'/'b'
       const newColor = myColor === 'w' ? 'black' : 'white'
@@ -359,9 +534,15 @@ export default function BotsView({ socket, user, onNavigate }) {
       setClockRunning(false)
       setGameOver(false)
       setResult(null)
+      setEndgameReason(null)
+      setShowEndgameModal(false)
+      setEvaluation(null)
+      setHintArrows([])
+      setThreatArrows([])
+      setMoveQuality(null)
       setThinking(false)
       setBotMove(null)
-      const initialFen = normalizeFen(selectedTimeControl.startFen)
+      const initialFen = selectedStartFen
       localBotEngine.resetGame(initialFen)
       setGameState(initialFen)
       if (newColor === 'black') {
@@ -369,13 +550,15 @@ export default function BotsView({ socket, user, onNavigate }) {
         localBotEngine.makeBotMoveLocal(selectedBot)
       }
     }
-  }, [selectedBot, myColor, selectedTimeControl, localBotEngine])
+  }, [selectedBot, myColor, selectedTimeControl, localBotEngine, selectedStartFen])
 
   const handleResign = useCallback(() => {
     if (!selectedBot || gameOver) return
     cancelPendingBotMove()
     recordBotOutcome(myColor === 'w' ? 'b' : 'w')
     setGameOver(true)
+    setEndgameReason('resignation')
+    setShowEndgameModal(true)
     setResult(myColor === 'w' ? 'black' : 'white')
     setClockRunning(false)
   }, [selectedBot, gameOver, myColor, recordBotOutcome, cancelPendingBotMove])
@@ -456,55 +639,49 @@ export default function BotsView({ socket, user, onNavigate }) {
   // Grandmaster bots (the 5 main GMs with crowns)
   const GRANDMASTER_BOTS = useMemo(() => CELEBRITY_BOTS.filter(b => b.rating >= 2700), [])
 
-  // Time Control Grid - Lichess style
-  const TimeControlGrid = () => {
-    const timeControls = [
-      { initial: 0, increment: 0, label: 'Без времени', short: '∞' },
-      { initial: 60, increment: 0, label: '1+0', short: '1+0' },
-      { initial: 180, increment: 0, label: '3+0', short: '3+0' },
-      { initial: 180, increment: 2, label: '3+2', short: '3+2' },
-      { initial: 300, increment: 0, label: '5+0', short: '5+0' },
-      { initial: 600, increment: 0, label: '10+0', short: '10+0' },
-      { initial: 900, increment: 10, label: '15+10', short: '15+10' },
-      { initial: 1200, increment: 20, label: '20+20', short: '20+20' },
-    ]
-    // GameClock's TIME_CONTROLS only define 5 presets; synthesize any missing
-    // one so every grid button is actually selectable.
-    const findOrBuildTC = (tc) =>
-      TIME_CONTROLS.find(t => t.initial === tc.initial && t.increment === tc.increment) ||
-      { id: `grid-${tc.initial}-${tc.increment}`, label: tc.label, initial: tc.initial, increment: tc.increment }
-
-    return (
-      <div className="card p-4">
-        <div className="flex items-center justify-between mb-3">
-          <h4 className="font-semibold text-komaru-text flex items-center gap-2">
-            <Clock className="w-5 h-5 text-komaru-accent" />
-            Контроль времени
-          </h4>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {timeControls.map(tc => {
-            const tcFull = findOrBuildTC(tc)
-            const isSelected = selectedTimeControl.initial === tc.initial && selectedTimeControl.increment === tc.increment
-            return (
-              <button
-                key={`${tc.initial}-${tc.increment}`}
-                onClick={() => setSelectedTimeControl(tcFull)}
-                disabled={gameState}
-                className={`min-h-14 whitespace-nowrap px-5 py-4 text-base font-medium rounded-lg transition-colors duration-200 border-2 ${
-                  isSelected
-                    ? 'bg-komaru-accent text-white border-komaru-accent shadow-lg shadow-komaru-accent/25'
-                    : 'bg-komaru-bg text-komaru-text border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5'
-                }`}
-              >
-                {tc.short}
-              </button>
-            )
-          })}
-        </div>
+  // Grouped time controls use a dedicated vector icon for bullet games.
+  const TimeControlGrid = () => (
+    <div className="card p-4" data-testid="bot-time-controls">
+      <h4 className="mb-3 flex items-center gap-2 font-semibold text-komaru-text">
+        <Clock className="h-5 w-5 text-komaru-accent" />
+        Контроль времени
+      </h4>
+      <div className="space-y-3">
+        {TIME_CONTROL_GROUPS.map(group => {
+          const GroupIcon = group.icon === 'bullet' ? BulletIcon : Clock
+          return (
+            <section key={group.title}>
+              <h5 className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">
+                <GroupIcon className="h-4 w-4 text-komaru-accent" />
+                {group.title}
+              </h5>
+              <div className="grid grid-cols-2 gap-2">
+                {group.controls.map(control => {
+                  const isSelected = selectedTimeControl.id === control.id
+                  return (
+                    <button
+                      key={control.id}
+                      type="button"
+                      data-testid={`time-control-${control.id}`}
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedTimeControl(control)}
+                      disabled={!!gameState}
+                      className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${isSelected
+                        ? 'border-komaru-accent bg-komaru-accent text-white shadow-md shadow-komaru-accent/20'
+                        : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/50 hover:bg-komaru-accent/5'
+                      } disabled:cursor-not-allowed disabled:opacity-50`}
+                    >
+                      {control.short}
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        })}
       </div>
-    )
-  }
+    </div>
+  )
 
   // Color Selector
   const ColorSelector = () => (
@@ -567,6 +744,79 @@ export default function BotsView({ socket, user, onNavigate }) {
     </div>
   )
 
+  const GameModeSelector = () => (
+    <div className="card p-4">
+      <button type="button" data-testid="bot-mode-toggle" onClick={() => setModeExpanded(value => !value)} aria-expanded={modeExpanded} className="flex w-full items-center justify-between gap-3 text-left">
+        <span className="flex items-center gap-2 font-semibold text-komaru-text"><BookOpen className="h-5 w-5 text-komaru-accent" />Режим игры</span>
+        {modeExpanded ? <ChevronUp className="h-5 w-5 text-komaru-accent" /> : <ChevronDown className="h-5 w-5 text-komaru-textMuted" />}
+      </button>
+      <div className={`grid transition-[grid-template-rows,opacity] duration-300 ${modeExpanded ? 'mt-3 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+        <div className="overflow-hidden">
+          <div className="space-y-3">
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Режим игры">
+              {[
+                { id: 'classic', label: 'Классика' },
+                { id: 'chess960', label: 'Chess960' },
+                { id: 'fen', label: 'Свой FEN' },
+              ].map(mode => (
+                <button key={mode.id} type="button" data-testid={`bot-mode-${mode.id}`} role="radio" aria-checked={gameMode === mode.id} onClick={() => setGameMode(mode.id)} className={`rounded-lg border px-2 py-2 text-xs font-semibold transition-colors ${gameMode === mode.id ? 'border-komaru-accent bg-komaru-accent text-white' : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/50'}`}>
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+            {gameMode === 'chess960' && (
+              <div className="space-y-2">
+                <p className="text-xs text-komaru-textMuted">Случайная стартовая расстановка Фишера.</p>
+                <button type="button" onClick={() => setChess960Fen(Chess960.generateStartPosition())} className="btn-outline flex w-full items-center justify-center gap-2 text-sm"><RefreshCw className="h-4 w-4" />Новая расстановка</button>
+              </div>
+            )}
+            {gameMode === 'fen' && (
+              <div className="space-y-2">
+                <label htmlFor="bot-custom-fen" className="text-xs font-medium text-komaru-textMuted">Позиция в формате FEN</label>
+                <textarea id="bot-custom-fen" data-testid="bot-custom-fen" value={customFen} onChange={event => setCustomFen(event.target.value)} rows={2} placeholder="Введите полный FEN" className="w-full resize-y rounded-lg border border-komaru-border bg-komaru-bg px-3 py-2 font-mono text-xs text-komaru-text outline-none focus:border-komaru-accent" />
+                {customFen.trim() && <p role="status" className={`text-xs ${customFenValidation.valid ? 'text-emerald-400' : 'text-red-400'}`}>{customFenValidation.valid ? 'FEN корректен' : customFenValidation.error}</p>}
+              </div>
+            )}
+            <p className="break-all rounded-lg bg-komaru-bg/70 px-2 py-1.5 font-mono text-[10px] text-komaru-textDim" title={selectedStartFen}>{selectedStartFen}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+
+  const AssistanceSelector = () => {
+    const options = [
+      { key: 'chat', title: 'Чат с ботом', description: 'Показывать реплики соперника', icon: MessageCircle },
+      { key: 'evaluation', title: 'Оценка позиции', description: 'Полоса оценки рядом с доской', icon: Eye },
+      { key: 'threats', title: 'Стрелки угроз', description: 'Показывать угрозы соперника', icon: Target },
+      { key: 'hints', title: 'Стрелки подсказок', description: 'Показывать лучший доступный ход', icon: Lightbulb },
+      { key: 'moveLabels', title: 'Качество ходов', description: 'Помечать неточности и сильные ходы', icon: ArrowRight },
+    ]
+    return (
+      <div className="card p-4">
+        <h4 className="mb-3 flex items-center gap-2 font-semibold text-komaru-text"><Lightbulb className="h-5 w-5 text-komaru-accent" />Помощь в партии</h4>
+        <div className="space-y-2">
+          {options.map(option => {
+            const OptionIcon = option.icon
+            const enabled = assistSettings[option.key]
+            return (
+              <div key={option.key} className="flex items-center gap-3 rounded-lg bg-komaru-bg/60 px-3 py-2">
+                <OptionIcon className="h-4 w-4 shrink-0 text-komaru-accent" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-komaru-text">{option.title}</p>
+                  <p className="text-[11px] leading-snug text-komaru-textMuted">{option.description}</p>
+                </div>
+                <button type="button" data-testid={`bot-assist-${option.key}`} role="switch" aria-checked={enabled} aria-label={option.title} onClick={() => setAssistSettings(current => ({ ...current, [option.key]: !current[option.key] }))} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${enabled ? 'bg-komaru-accent' : 'bg-komaru-border'}`}>
+                  <span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
   // Right Sidebar - Sticky Panel with Selected Bot Details & Launch Controls
   const RightSidebar = useMemo(() => {
     if (!selectedBot || gameState || gameOver) return null
@@ -576,7 +826,8 @@ export default function BotsView({ socket, user, onNavigate }) {
     const isGrandmaster = GRANDMASTER_BOTS.some(gm => gm.id === selectedBot.id)
 
     return (
-      <aside className="relative w-full space-y-4 lg:sticky lg:overflow-y-auto lg:overscroll-contain" style={{ top: '80px', maxHeight: 'calc(100vh - 96px)' }}>
+      <aside data-testid="bot-setup-panel" className="relative flex max-h-none w-full flex-col lg:sticky lg:h-[calc(100vh-96px)] lg:overflow-hidden" style={{ top: '80px' }}>
+        <div className="min-h-0 w-full flex-1 space-y-4 overflow-y-auto overscroll-contain pb-3">
           {/* Selected Bot Profile Card */}
           <div className="card relative overflow-hidden border-2 border-komaru-accent/50 bg-gradient-to-r from-komaru-bg to-komaru-sbg">
             <div className="absolute left-0 top-0 bottom-0 w-1 bg-komaru-accent" />
@@ -633,20 +884,29 @@ export default function BotsView({ socket, user, onNavigate }) {
             {ColorSelector()}
             <div className="flex flex-col gap-3">
               {selectedBot?.isStockfish && StockfishLevelSelector()}
-              <button
-                onClick={() => handleChallengeBot(selectedBot)}
-                disabled={!selectedBot || !!gameState}
-                className="w-full py-4 md:py-5 bg-komaru-accent hover:bg-komaru-accentDark text-white font-bold text-lg md:text-xl rounded-xl transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-komaru-accent/30 flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
-              >
-                <Play className="w-6 h-6" />
-                <span>ИГРАТЬ</span>
-                <Zap className="w-6 h-6" />
-              </button>
+              {GameModeSelector()}
+              {AssistanceSelector()}
+              <div className="sticky bottom-0 z-20 -mx-4 border-t border-komaru-border bg-komaru-sbg/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
+                <button
+                  type="button"
+                  data-testid="bot-start"
+                  onClick={() => handleChallengeBot(selectedBot)}
+                  disabled={!canStartGame || !!gameState}
+                  className="flex w-full items-center justify-center gap-3 rounded-xl bg-komaru-accent py-4 text-lg font-bold text-white shadow-lg shadow-komaru-accent/30 transition-all duration-200 hover:scale-[1.02] hover:bg-komaru-accentDark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100 md:py-5 md:text-xl"
+                >
+                  <Play className="h-6 w-6" />
+                  <span>ИГРАТЬ</span>
+                  <Zap className="h-6 w-6" />
+                </button>
+              </div>
             </div>
           </div>
+        </div>
       </aside>
     )
-  }, [selectedBot, quote, getRatingInfo, handleChallengeBot, selectedTimeControl, selectedColor, selectedStockfishLevel, gameState, gameOver, handleSelectBot, localBotEngine])
+  }, [selectedBot, quote, getRatingInfo, handleChallengeBot, selectedTimeControl, selectedColor, selectedStockfishLevel, gameState, gameOver, handleSelectBot, localBotEngine, gameMode, chess960Fen, customFen, customFenValidation, modeExpanded, assistSettings, selectedStartFen, canStartGame])
+
+  const setupPreviewGame = useMemo(() => createChessGame(selectedStartFen, { chess960: gameMode === 'chess960' }), [selectedStartFen, gameMode])
 
   // Main Bot Selection View (Left Column)
   const BotSelectionView = useMemo(() => {
@@ -668,6 +928,35 @@ export default function BotsView({ socket, user, onNavigate }) {
             <span className="text-sm font-medium text-komaru-text">Нерейтинговые • Без изменений Эло</span>
           </div>
         </div>
+
+        {selectedBot && (
+          <section className="card space-y-4 p-4 md:p-6" data-testid="bot-setup-board">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-komaru-text">Предпросмотр партии</h2>
+                <p className="text-sm text-komaru-textMuted">{selectedBot.name} · {selectedTimeControl.label} · {gameMode === 'chess960' ? 'Chess960' : gameMode === 'fen' ? 'Свой FEN' : 'Классика'}</p>
+              </div>
+              <button type="button" onClick={() => setSelectedBot(null)} className="btn-outline text-sm">Выбрать другого бота</button>
+            </div>
+            <div className="pointer-events-none flex justify-center">
+              <ChessBoard
+                game={setupPreviewGame}
+                initialFen={selectedStartFen}
+                chess960={gameMode === 'chess960'}
+                gameDisabled
+                timeControl={selectedTimeControl}
+                whiteTime={selectedTimeControl.initial}
+                blackTime={selectedTimeControl.initial}
+                clockRunning={false}
+                orientation={selectedColor === 'black' ? 'black' : 'white'}
+                flipped={selectedColor === 'black'}
+                showTimerSidebar={false}
+                enableSounds={false}
+                showCoords
+              />
+            </div>
+          </section>
+        )}
 
         {/* Grandmaster Showcase Section */}
         <div className="card overflow-hidden">
@@ -772,16 +1061,47 @@ export default function BotsView({ socket, user, onNavigate }) {
         )}
       </div>
     )
-  }, [gameState, gameOver, selectedBot, socket, handleSelectBot, getRatingInfo, toggleCategory, expandedCategories, CATEGORIES, GRANDMASTER_BOTS, CELEBRITY_BOTS, puzzlesSolved, unlockedExclusiveCount])
+  }, [gameState, gameOver, selectedBot, socket, handleSelectBot, getRatingInfo, toggleCategory, expandedCategories, CATEGORIES, GRANDMASTER_BOTS, CELEBRITY_BOTS, puzzlesSolved, unlockedExclusiveCount, selectedTimeControl, gameMode, setupPreviewGame, selectedColor])
 
   const activeGame = useMemo(() => {
     if (!gameState) return null
-    const game = new Chess(normalizeFen(selectedTimeControl.startFen))
+    const game = createChessGame(selectedStartFen, { chess960: gameMode === 'chess960' })
     for (const move of localBotEngine.game.history({ verbose: true })) {
       game.move({ from: move.from, to: move.to, ...(move.promotion ? { promotion: move.promotion } : {}) })
     }
-    return game.fen() === gameState ? game : new Chess(gameState)
-  }, [gameState, selectedTimeControl.startFen])
+    return game.fen() === gameState ? game : createChessGame(gameState, { chess960: gameMode === 'chess960' })
+  }, [gameState, selectedStartFen, gameMode, localBotEngine.game])
+
+  useEffect(() => {
+    if (!gameState || gameOver || !selectedBot || !activeGame) {
+      hintMoveRef.current = null
+      setHintArrows([])
+      setThreatArrows([])
+      return
+    }
+    if (thinking || activeGame.turn() !== myColor) {
+      hintMoveRef.current = null
+      setHintArrows([])
+      setThreatArrows([])
+      return
+    }
+
+    const chess960 = gameMode === 'chess960'
+    if (assistSettings.evaluation || assistSettings.hints || assistSettings.moveLabels) {
+      const result = searchBotMove(activeGame, selectedBot, { maxDepth: 1, maxNodes: 800, maxTimeMs: 14, noiseCp: 0, chess960 })
+      const whiteScore = (activeGame.turn() === 'w' ? result.score : -result.score) / 100
+      setEvaluation({ score: whiteScore, depth: result.depth, nodes: result.nodes })
+      positionEvalRef.current = result.score / 100
+      hintMoveRef.current = result.move
+      setHintArrows(assistSettings.hints && result.move ? [{ from: result.move.from, to: result.move.to, color: '#22C55E' }] : [])
+    } else {
+      setEvaluation(null)
+      positionEvalRef.current = null
+      hintMoveRef.current = null
+      setHintArrows([])
+    }
+    setThreatArrows(assistSettings.threats ? getThreatArrows(activeGame, chess960) : [])
+  }, [gameState, gameOver, selectedBot, activeGame, thinking, myColor, gameMode, assistSettings.evaluation, assistSettings.hints, assistSettings.threats, assistSettings.moveLabels])
 
   // Active Game View (Full Width during game)
   const ActiveGameView = useMemo(() => {
@@ -790,8 +1110,11 @@ export default function BotsView({ socket, user, onNavigate }) {
 
     const ratingInfo = getRatingInfo(selectedBot.rating)
 
+    const moveHistory = activeGame?.history() || []
+    const playerToMove = activeGame?.turn() === myColor
     return (
-      <div className="w-full min-w-0 flex flex-col gap-6">
+      <div data-testid="active-bot-game" className="grid w-full min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        <section className="min-w-0 space-y-4">
         {/* Bot Info Bar */}
         <div className="card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-l-4 border-komaru-accent">
           <div className="flex items-center gap-4">
@@ -837,6 +1160,7 @@ export default function BotsView({ socket, user, onNavigate }) {
         <div className="grid min-w-0 grid-cols-1 gap-6 xl:items-start">
           <ChessBoard
             game={activeGame}
+            initialFen={selectedStartFen}
             onMove={handleBoardMove}
             onGameEnd={handleGameEnd}
             timeControl={selectedTimeControl}
@@ -847,13 +1171,45 @@ export default function BotsView({ socket, user, onNavigate }) {
             onClockRunningChange={handleClockRunningChange}
             orientation={myColor === 'w' ? 'white' : 'black'}
             flipped={myColor === 'b'}
+            whiteName={myColor === 'w' ? (user?.username || 'Вы') : selectedBot.name}
+            blackName={myColor === 'b' ? (user?.username || 'Вы') : selectedBot.name}
             isOpponentTurn={thinking || (!!activeGame && activeGame.turn() !== myColor)}
             gameDisabled={gameOver}
-            showTimerSidebar={true}
+            showTimerSidebar={selectedTimeControl.initial > 0}
             showCoords={true}
+            chess960={gameMode === 'chess960'}
+            evaluation={evaluation}
+            showEvalBar={assistSettings.evaluation}
+            threatArrows={assistSettings.threats ? threatArrows : []}
+            hintArrows={assistSettings.hints ? hintArrows : []}
           />
         </div>
-        <div className="card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        </section>
+        <aside data-testid="active-bot-panel" className="relative flex max-h-none w-full flex-col lg:sticky lg:top-20 lg:h-[calc(100vh-96px)] lg:overflow-hidden" style={{ top: '80px' }}>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-3">
+        {assistSettings.chat && quote && (
+          <div className="card flex items-start gap-3 border-l-4 border-komaru-accent p-4" data-testid="bot-chat">
+            <MessageCircle className="mt-0.5 h-5 w-5 shrink-0 text-komaru-accent" />
+            <div><p className="text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">Реплика бота</p><p className="mt-1 text-sm text-komaru-text">{quote}</p></div>
+          </div>
+        )}
+        {assistSettings.evaluation && evaluation && (
+          <div className="card flex items-center justify-between gap-3 p-4" data-testid="bot-evaluation">
+            <div><p className="text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">Оценка позиции</p><p className="mt-1 text-xl font-bold text-komaru-text">{evaluation.score >= 0 ? '+' : ''}{evaluation.score.toFixed(1)}</p></div>
+            <span className="rounded-full bg-komaru-bg px-3 py-1 text-xs text-komaru-textMuted">Глубина {evaluation.depth || 0}</span>
+          </div>
+        )}
+        {assistSettings.moveLabels && moveQuality && (
+          <div className="card flex items-center justify-between gap-3 p-4" data-testid="bot-move-quality">
+            <div><p className="text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">Качество последнего хода</p><p className={`mt-1 font-bold ${getMoveQualityClass(moveQuality.quality)}`}>{MOVE_QUALITY_LABELS[moveQuality.quality] || moveQuality.quality} · {moveQuality.san}</p><p className="mt-1 text-[11px] text-komaru-textMuted">Приблизительная оценка по короткому поиску</p></div>
+            {Number.isFinite(moveQuality.loss) && <span className="text-xs text-komaru-textMuted">−{Math.max(0, moveQuality.loss).toFixed(2)}</span>}
+          </div>
+        )}
+        <div className="card p-4" data-testid="bot-move-list">
+          <div className="mb-2 flex items-center justify-between"><h4 className="font-semibold text-komaru-text">Ходы</h4><span className="text-xs text-komaru-textMuted">{moveHistory.length}</span></div>
+          {moveHistory.length ? <div className="max-h-56 space-y-1 overflow-y-auto">{moveHistory.map((san, index) => <div key={`${index}-${san}`} className="grid grid-cols-[2rem_1fr] gap-2 rounded px-2 py-1 text-sm even:bg-komaru-bg/60"><span className="text-komaru-textMuted">{index % 2 === 0 ? `${Math.floor(index / 2) + 1}.` : '…'}</span><span className="font-mono text-komaru-text">{san}</span></div>)}</div> : <p className="text-sm text-komaru-textMuted">Партия ещё не началась.</p>}
+        </div>
+        <div className="card sticky bottom-0 z-10 flex flex-col gap-4 bg-komaru-sbg/95 p-4 backdrop-blur md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-4 flex-wrap">
             {gameOver ? (
               <div className="flex items-center gap-3">
@@ -880,9 +1236,9 @@ export default function BotsView({ socket, user, onNavigate }) {
             ) : (
               <div className="flex items-center gap-3">
                 <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                  clockRunning && myColor === (gameState ? new Chess(gameState).turn() : 'w') && !thinking ? 'bg-komaru-accent/20' : 'bg-komaru-bg'
+                  clockRunning && playerToMove && !thinking ? 'bg-komaru-accent/20' : 'bg-komaru-bg'
                 }`}>
-                  {clockRunning && myColor === (gameState ? new Chess(gameState).turn() : 'w') && !thinking ? (
+                  {clockRunning && playerToMove && !thinking ? (
                     <Zap className="w-5 h-5 text-komaru-accent animate-pulse" />
                   ) : thinking ? (
                     <Bot className="w-5 h-5 text-komaru-accent animate-pulse" />
@@ -892,7 +1248,7 @@ export default function BotsView({ socket, user, onNavigate }) {
                 </div>
                 <div>
                   <p className="font-medium text-komaru-text">
-                    {thinking ? 'Бот думает...' : myColor === (gameState ? new Chess(gameState).turn() : 'w') ? 'Ваш ход' : 'Ход бота'}
+                    {thinking ? 'Бот думает...' : playerToMove ? 'Ваш ход' : 'Ход бота'}
                   </p>
                   <p className="text-sm text-komaru-textMuted">
                     {selectedTimeControl.label} • {selectedTimeControl.increment > 0 ? `+${selectedTimeControl.increment}с` : 'Без добавки'}
@@ -907,7 +1263,7 @@ export default function BotsView({ socket, user, onNavigate }) {
               Новая игра
             </button>
             <button
-              onClick={() => { setSelectedBot(null); setGameState(null); setGameOver(false); setQuote(''); }}
+              onClick={handleChooseNewBot}
               className="btn-outline flex items-center gap-2"
             >
               <Bot className="w-4 h-4" />
@@ -915,9 +1271,11 @@ export default function BotsView({ socket, user, onNavigate }) {
             </button>
           </div>
         </div>
+          </div>
+        </aside>
       </div>
     )
-  }, [gameState, gameOver, selectedBot, selectedTimeControl, whiteTime, blackTime, clockRunning, myColor, thinking, botMove, result, getRatingInfo, handleSwitchColor, handleResign, handleNewGame, handleBoardMove, handleTimeChange, handleGameEnd, localBotEngine])
+  }, [gameState, gameOver, selectedBot, selectedTimeControl, whiteTime, blackTime, clockRunning, myColor, thinking, botMove, result, getRatingInfo, handleSwitchColor, handleResign, handleNewGame, handleChooseNewBot, handleBoardMove, handleTimeChange, handleGameEnd, localBotEngine, quote, assistSettings, gameMode, selectedStartFen, activeGame, moveQuality, evaluation, hintArrows, threatArrows, user])
 
   return (
     <div className="flex h-full w-full max-w-7xl flex-col gap-6 px-4 py-6 mx-auto">
@@ -928,6 +1286,27 @@ export default function BotsView({ socket, user, onNavigate }) {
           </div>
           <div className={`min-w-0 transition-all duration-300 ${selectedBot ? 'w-full opacity-100 lg:w-1/3' : 'pointer-events-none hidden opacity-0 lg:block lg:w-0'}`} style={{ transition: 'width .35s cubic-bezier(.22,1,.36,1), opacity .2s ease' }}>
             {RightSidebar}
+          </div>
+        </div>
+      )}
+
+      {showEndgameModal && gameOver && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="bot-endgame-title" data-testid="endgame-modal">
+          <div className="card w-full max-w-lg space-y-5 border border-komaru-border p-6 shadow-2xl animate-modal-in">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">{({ checkmate: 'Мат', stalemate: 'Пат', draw: 'Ничья', repetition: 'Повторение позиции', timeout: 'Время вышло', resignation: 'Сдача' })[endgameReason] || 'Партия завершена'}</p>
+                <h2 id="bot-endgame-title" className="mt-1 text-2xl font-bold text-komaru-text">{result === 'draw' ? 'Ничья' : result === (myColor === 'w' ? 'white' : 'black') ? 'Победа!' : 'Поражение'}</h2>
+                <p className="mt-1 text-sm text-komaru-textMuted">{selectedBot?.name} · {selectedTimeControl.label}</p>
+              </div>
+              <button type="button" onClick={() => setShowEndgameModal(false)} className="btn-ghost p-2" aria-label="Закрыть итог партии"><X className="h-5 w-5" /></button>
+            </div>
+            {assistSettings.chat && quote && <p className="rounded-xl bg-komaru-bg px-4 py-3 text-sm italic text-komaru-text">«{quote}»</p>}
+            <div className="grid gap-2 sm:grid-cols-3">
+              <button type="button" data-testid="endgame-report" onClick={handleOpenAnalysis} className="btn-outline flex items-center justify-center gap-2 text-sm"><FileText className="h-4 w-4" />Анализ</button>
+              <button type="button" data-testid="endgame-rematch" onClick={handleNewGame} className="btn-primary flex items-center justify-center gap-2 text-sm"><RefreshCw className="h-4 w-4" />Реванш</button>
+              <button type="button" data-testid="endgame-new-bot" onClick={handleChooseNewBot} className="btn-outline flex items-center justify-center gap-2 text-sm"><Bot className="h-4 w-4" />Новый бот</button>
+            </div>
           </div>
         </div>
       )}

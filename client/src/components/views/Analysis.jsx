@@ -1,7 +1,7 @@
 ﻿import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { Brain, Zap, RotateCw, Download, ChevronLeft, ChevronRight, Play, Pause, SkipBack, SkipForward, Settings, Search, X, Maximize, Minimize } from 'lucide-react'
 import ChessBoard from '../ChessBoard'
-import { Chess } from 'chess.js'
+import { createChessGame } from '../../utils/chessVariant.js'
 import { formatTimeShort } from '../../utils/chess'
 import { getMoveQualityClass, getMoveQualityLabel } from '../../utils/chess'
 import { useAudio } from '../../hooks/useAudio'
@@ -20,8 +20,30 @@ const MOCK_EVALUATIONS = [
   ]},
 ]
 
+function loadBotAnalysisHandoff() {
+  const standardStartFen = createChessGame().fen()
+  if (typeof window === 'undefined') return { game: createChessGame(), chess960: false, startFen: standardStartFen }
+  const chess960 = sessionStorage.getItem('komaru_analysis_chess960') === 'true'
+  const startFen = sessionStorage.getItem('komaru_analysis_start_fen') || standardStartFen
+  const pgn = sessionStorage.getItem('komaru_analysis_pgn')
+  const fen = sessionStorage.getItem('komaru_analysis_fen')
+  const game = createChessGame(startFen, { chess960 })
+  try {
+    if (pgn) {
+      const loaded = game.loadPgn(pgn)
+      if (loaded === false && fen) game.load(fen)
+    } else if (fen) game.load(fen)
+  } catch {
+    if (fen) game.load(fen)
+  }
+  return { game, chess960, startFen }
+}
+
 export default function AnalysisView({ socket, user, onNavigate }) {
-  const [game, setGame] = useState(() => new Chess())
+  const [handoff] = useState(loadBotAnalysisHandoff)
+  const [game, setGame] = useState(() => handoff.game)
+  const [analysisChess960, setAnalysisChess960] = useState(handoff.chess960)
+  const [analysisStartFen, setAnalysisStartFen] = useState(handoff.startFen)
   const [evaluation, setEvaluation] = useState(null)
   const [bestLines, setBestLines] = useState([])
   const [arrows, setArrows] = useState([])
@@ -33,6 +55,11 @@ export default function AnalysisView({ socket, user, onNavigate }) {
   const [flipped, setFlipped] = useState(false)
   const [moveClassifications, setMoveClassifications] = useState({})
   const [lastMove, setLastMove] = useState(null)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    for (const key of ['komaru_analysis_pgn', 'komaru_analysis_fen', 'komaru_analysis_start_fen', 'komaru_analysis_chess960']) sessionStorage.removeItem(key)
+  }, [])
 
   const { playMove, playCapture, playCheck, setEnabled: setAudioEnabled } = useAudio()
 
@@ -72,10 +99,22 @@ export default function AnalysisView({ socket, user, onNavigate }) {
     analyzePosition(fen)
   }, [game.fen(), analyzePosition])
 
-  const handleBoardMove = useCallback((move, fen) => {
-    if (!move) return
+  const handleBoardMove = useCallback((move, fen, clockTimes, restoredHistory, restoredStartFen) => {
+    if (!move) {
+      const resetGame = createChessGame(restoredStartFen || analysisStartFen, { chess960: analysisChess960 })
+      for (const historyMove of restoredHistory || []) resetGame.move({ from: historyMove.from, to: historyMove.to, ...(historyMove.promotion ? { promotion: historyMove.promotion } : {}) })
+      setGame(resetGame)
+      setMoveClassifications({})
+      setLastMove(restoredHistory?.at(-1) || null)
+      return
+    }
 
-    const newGame = new Chess(fen)
+    const newGame = createChessGame(analysisStartFen, { chess960: analysisChess960 })
+    for (const historyMove of game.history({ verbose: true })) {
+      newGame.move({ from: historyMove.from, to: historyMove.to, ...(historyMove.promotion ? { promotion: historyMove.promotion } : {}) })
+    }
+    newGame.move({ from: move.from, to: move.to, ...(move.promotion ? { promotion: move.promotion } : {}) })
+    if (newGame.fen() !== fen) newGame.load(fen)
     setGame(newGame)
     setLastMove(move)
 
@@ -95,9 +134,11 @@ export default function AnalysisView({ socket, user, onNavigate }) {
         else quality = 'good'
       }
 
+      const playedPly = game.history().length
+      const moveKey = Math.floor(playedPly / 2) + 1 + (move.color === 'b' ? 0.5 : 0)
       setMoveClassifications(prev => ({
         ...prev,
-        [game.moveNumber]: { move: playedMove, quality, evaluation: evaluation.score }
+        [moveKey]: { move: playedMove, quality, evaluation: evaluation.score }
       }))
 
       // Play sound
@@ -108,30 +149,35 @@ export default function AnalysisView({ socket, user, onNavigate }) {
       }
       if (newGame.inCheck()) playCheck()
     }
-  }, [evaluation, bestLines, playMove, playCapture, playCheck])
+  }, [evaluation, bestLines, playMove, playCapture, playCheck, game, analysisStartFen, analysisChess960])
 
   const handleUndo = useCallback(() => {
-    const move = game.undo()
-    if (move) {
-      setGame(new Chess(game.fen()))
-      setMoveClassifications(prev => {
-        const next = { ...prev }
-        delete next[game.moveNumber + (game.turn() === 'w' ? 1 : 0)]
-        return next
-      })
-      setLastMove(null)
-    }
-  }, [game])
+    const history = game.history({ verbose: true })
+    if (!history.length) return
+    const undoneMove = history.at(-1)
+    const undonePly = history.length - 1
+    const undoneMoveKey = Math.floor(undonePly / 2) + 1 + (undoneMove.color === 'b' ? 0.5 : 0)
+    const remaining = history.slice(0, -1)
+    const nextGame = createChessGame(analysisStartFen, { chess960: analysisChess960 })
+    for (const move of remaining) nextGame.move({ from: move.from, to: move.to, ...(move.promotion ? { promotion: move.promotion } : {}) })
+    setGame(nextGame)
+    setMoveClassifications(prev => {
+      const next = { ...prev }
+      delete next[undoneMoveKey]
+      return next
+    })
+    setLastMove(remaining.at(-1) || null)
+  }, [game, analysisStartFen, analysisChess960])
 
   const handleReset = useCallback(() => {
-    setGame(new Chess())
+    setGame(createChessGame(analysisStartFen, { chess960: analysisChess960 }))
     setMoveClassifications({})
     setLastMove(null)
     setEvaluation(null)
     setBestLines([])
     setArrows([])
     setEngineDepth(0)
-  }, [])
+  }, [analysisStartFen, analysisChess960])
 
   const handleFlip = useCallback(() => {
     setFlipped(prev => !prev)
@@ -143,16 +189,19 @@ export default function AnalysisView({ socket, user, onNavigate }) {
     const reader = new FileReader()
     reader.onload = (event) => {
       const pgn = event.target.result
-      const newGame = new Chess()
+      const loadedChess960 = String(pgn).toLowerCase().includes('[variant "chess960"]') || analysisChess960
+      const newGame = createChessGame(analysisStartFen, { chess960: loadedChess960 })
       const success = newGame.loadPgn(pgn)
       if (success) {
         setGame(newGame)
+        setAnalysisChess960(loadedChess960)
+        setAnalysisStartFen(newGame.getHeaders?.().FEN || analysisStartFen)
         setMoveClassifications({})
         setLastMove(null)
       }
     }
     reader.readAsText(file)
-  }, [])
+  }, [analysisStartFen, analysisChess960])
 
   const handlePgnDownload = useCallback(() => {
     const pgn = game.pgn()
@@ -304,6 +353,8 @@ export default function AnalysisView({ socket, user, onNavigate }) {
           {/* Chess Board */}
           <ChessBoard
             game={game}
+            initialFen={analysisStartFen}
+            chess960={analysisChess960}
             onMove={handleBoardMove}
             onGameEnd={() => {}}
             orientation={flipped ? 'black' : 'white'}
@@ -544,7 +595,7 @@ export default function AnalysisView({ socket, user, onNavigate }) {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-komaru-textMuted">Move</span>
-                  <span className="font-medium text-komaru-text">{game.moveNumber}</span>
+                  <span className="font-medium text-komaru-text">{game.moveNumber()}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-komaru-textMuted">In Check</span>

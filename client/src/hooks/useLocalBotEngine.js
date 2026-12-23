@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { Chess } from 'chess.js'
-import { chooseLegalBotMove } from '../utils/botSearch.js'
+import { createChessGame } from '../utils/chessVariant.js'
+import { searchBotMove } from '../utils/botSearch.js'
 
 export { chooseLegalBotMove } from '../utils/botSearch.js'
 
-function createGame(fen) {
-  return fen && fen !== 'start' && fen !== 'startpos' ? new Chess(fen) : new Chess()
+function createGame(fen, chess960) {
+  return fen && fen !== 'start' && fen !== 'startpos'
+    ? createChessGame(fen, { chess960 })
+    : createChessGame(undefined, { chess960 })
 }
 
 function getLegalMoves(game) {
@@ -19,15 +21,18 @@ function applyMove(game, move) {
 }
 
 function getGameResult(game) {
-  if (game.isCheckmate()) return game.turn() === 'w' ? 'b' : 'w'
-  return '1/2-1/2'
+  if (game.isCheckmate()) return { result: game.turn() === 'w' ? 'b' : 'w', reason: 'checkmate' }
+  if (game.isStalemate()) return { result: '1/2-1/2', reason: 'stalemate' }
+  if (game.isThreefoldRepetition()) return { result: '1/2-1/2', reason: 'repetition' }
+  if (game.isDraw()) return { result: '1/2-1/2', reason: 'draw' }
+  return { result: '1/2-1/2', reason: 'draw' }
 }
 
 function sameMove(left, right) {
   return left && right && left.from === right.from && left.to === right.to && (left.promotion || '') === (right.promotion || '')
 }
 
-function commitBotMove(request, proposedMove, refs) {
+function commitBotMove(request, searchPayload, refs) {
   const pending = refs.pendingRequestRef.current
   if (!pending || pending.requestId !== request.requestId || pending.generation !== refs.generationRef.current) return
   if (refs.workerWatchdogRef.current) clearTimeout(refs.workerWatchdogRef.current)
@@ -42,7 +47,7 @@ function commitBotMove(request, proposedMove, refs) {
   if (game.isGameOver()) {
     refs.pendingRequestRef.current = null
     refs.movePendingRef.current = false
-    refs.onGameEndRef.current?.({ result: getGameResult(game) })
+    refs.onGameEndRef.current?.(getGameResult(game))
     return
   }
 
@@ -50,14 +55,17 @@ function commitBotMove(request, proposedMove, refs) {
   if (!legalMoves.length) {
     refs.pendingRequestRef.current = null
     refs.movePendingRef.current = false
-    refs.onGameEndRef.current?.({ result: getGameResult(game) })
+    refs.onGameEndRef.current?.(getGameResult(game))
     return
   }
 
+  let result = searchPayload?.move !== undefined ? searchPayload : null
+  let proposedMove = result?.move || searchPayload
   let move = legalMoves.find(candidate => sameMove(candidate, proposedMove))
   if (!move) {
-    move = chooseLegalBotMove(game, request.bot, { maxDepth: 1, maxNodes: 800, maxTimeMs: 12 })
-    move = legalMoves.find(candidate => sameMove(candidate, move)) || legalMoves[0]
+    result = searchBotMove(game, request.bot, { maxDepth: 1, maxNodes: 800, maxTimeMs: 12, noiseCp: 0, chess960: request.chess960 })
+    proposedMove = result.move
+    move = legalMoves.find(candidate => sameMove(candidate, proposedMove)) || legalMoves[0]
   }
 
   let applied = null
@@ -71,17 +79,18 @@ function commitBotMove(request, proposedMove, refs) {
   refs.pendingRequestRef.current = null
   refs.movePendingRef.current = false
   if (!applied) {
-    refs.onGameEndRef.current?.({ result: getGameResult(game) })
+    refs.onGameEndRef.current?.(getGameResult(game))
     return
   }
 
   const fen = game.fen()
-  refs.onMoveMadeRef.current?.({ from: applied.from, to: applied.to, san: applied.san, flags: applied.flags }, fen)
-  if (game.isGameOver()) refs.onGameEndRef.current?.({ result: getGameResult(game) })
+  refs.onMoveMadeRef.current?.({ ...applied }, fen, result)
+  if (game.isGameOver()) refs.onGameEndRef.current?.(getGameResult(game))
 }
 
-export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
+export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd, { chess960 = false } = {}) {
   const gameRef = useRef(null)
+  const startFenRef = useRef(initialFen)
   const timeoutRef = useRef(null)
   const workerWatchdogRef = useRef(null)
   const movePendingRef = useRef(false)
@@ -94,7 +103,7 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
   onMoveMadeRef.current = onMoveMade
   onGameEndRef.current = onGameEnd
 
-  if (!gameRef.current) gameRef.current = createGame(initialFen)
+  if (!gameRef.current) gameRef.current = createGame(initialFen, chess960)
 
   useEffect(() => {
     if (typeof Worker === 'undefined') return undefined
@@ -111,7 +120,7 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
       const data = event.data || {}
       const request = pendingRequestRef.current
       if (!request || request.requestId !== data.requestId || request.generation !== generationRef.current) return
-      commitBotMove(request, data.error ? null : data.move, refs)
+      commitBotMove(request, data.error ? null : data, refs)
     })
     worker.addEventListener('error', () => {
       const request = pendingRequestRef.current
@@ -146,7 +155,7 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
     }
     if (!applied) return null
     const fen = game.fen()
-    onMoveMadeRef.current?.({ from: applied.from, to: applied.to, san: applied.san, flags: applied.flags }, fen)
+    onMoveMadeRef.current?.({ ...applied }, fen, null)
     return fen
   }, [])
 
@@ -166,7 +175,7 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
       }
       if (game.isGameOver() || !getLegalMoves(game).length) {
         movePendingRef.current = false
-        onGameEndRef.current?.({ result: getGameResult(game) })
+        onGameEndRef.current?.(getGameResult(game))
         return
       }
 
@@ -175,6 +184,9 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
         generation,
         game,
         fen: game.fen(),
+        startFen: startFenRef.current,
+        history: game.history({ verbose: true }).map(({ from, to, promotion }) => ({ from, to, ...(promotion ? { promotion } : {}) })),
+        chess960,
         bot,
       }
       pendingRequestRef.current = request
@@ -182,7 +194,7 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
       const worker = workerRef.current
       if (worker) {
         try {
-          worker.postMessage({ requestId: request.requestId, fen: request.fen, bot })
+          worker.postMessage({ requestId: request.requestId, fen: request.fen, startFen: request.startFen, history: request.history, chess960: request.chess960, bot })
           workerWatchdogRef.current = setTimeout(() => {
             if (pendingRequestRef.current?.requestId !== request.requestId) return
             worker.terminate()
@@ -199,11 +211,11 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
       // Older browsers get a small, bounded fallback search on the main thread.
       setTimeout(() => {
         if (pendingRequestRef.current?.requestId !== request.requestId) return
-        const move = chooseLegalBotMove(game, bot, { maxDepth: 1, maxNodes: 800, maxTimeMs: 12 })
-        commitBotMove(request, move, commitRefs)
+        const result = searchBotMove(game, bot, { maxDepth: 1, maxNodes: 800, maxTimeMs: 12, noiseCp: 0, chess960 })
+        commitBotMove(request, result, commitRefs)
       }, 0)
     }, delay)
-  }, [])
+  }, [chess960])
 
   const cancelBotMove = useCallback(() => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current)
@@ -215,7 +227,7 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
     generationRef.current += 1
   }, [])
 
-  const resetGame = useCallback((fen) => {
+  const resetGame = useCallback((fen, history = []) => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current)
     if (workerWatchdogRef.current) clearTimeout(workerWatchdogRef.current)
     timeoutRef.current = null
@@ -223,9 +235,11 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd) {
     generationRef.current += 1
     pendingRequestRef.current = null
     movePendingRef.current = false
-    gameRef.current = createGame(fen)
-    onMoveMadeRef.current?.(null, gameRef.current.fen())
-  }, [])
+    startFenRef.current = fen || 'start'
+    gameRef.current = createGame(startFenRef.current, chess960)
+    for (const move of history) gameRef.current.move(move)
+    onMoveMadeRef.current?.(null, gameRef.current.fen(), null)
+  }, [chess960])
 
   return { game: gameRef.current, applyPlayerMove, makeBotMoveLocal, resetGame, cancelBotMove }
 }

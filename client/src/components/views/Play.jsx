@@ -1,11 +1,53 @@
-﻿import { useState, useCallback, useEffect, useMemo } from 'react'
+﻿import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { Zap, Users, Clock, Search, X, RefreshCw, Bell, Shield, Star, UserPlus, MessageSquare, Link } from 'lucide-react'
 import ChessBoard from '../ChessBoard'
+import BulletIcon from '../BulletIcon'
 import { TIME_CONTROLS } from '../GameClock'
 import { useAudio } from '../../hooks/useAudio'
 import { Chess } from 'chess.js'
 import { t, DEFAULT_LANGUAGE } from '../../locales/translations'
 import { useAuth } from '../../context/AuthContext'
+
+const PENDING_INVITE_KEY = 'komaru_pending_invite'
+
+function getPendingInviteId() {
+  if (typeof window === 'undefined') return ''
+  const urlInviteId = new URLSearchParams(window.location.search).get('invite')?.trim()
+  if (urlInviteId) {
+    try { window.sessionStorage.setItem(PENDING_INVITE_KEY, urlInviteId) } catch {}
+    window.setTimeout(() => {
+      try {
+        if (window.sessionStorage.getItem(PENDING_INVITE_KEY) === urlInviteId) restoreInviteQuery(urlInviteId)
+      } catch {
+        restoreInviteQuery(urlInviteId)
+      }
+    }, 0)
+    return urlInviteId
+  }
+  try { return window.sessionStorage.getItem(PENDING_INVITE_KEY) || '' } catch { return '' }
+}
+
+function restoreInviteQuery(inviteId) {
+  if (typeof window === 'undefined' || !inviteId) return
+  const url = new URL(window.location.href)
+  if (url.searchParams.get('invite') === inviteId) return
+  url.searchParams.set('invite', inviteId)
+  if (!url.hash) url.hash = '#play'
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+}
+
+function clearInviteQuery(inviteId) {
+  if (typeof window === 'undefined' || !inviteId) return
+  try {
+    if (window.sessionStorage.getItem(PENDING_INVITE_KEY) === inviteId) window.sessionStorage.removeItem(PENDING_INVITE_KEY)
+  } catch {}
+  const url = new URL(window.location.href)
+  if (url.searchParams.get('invite') !== inviteId) return
+  url.searchParams.delete('invite')
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+}
+
+void getPendingInviteId()
 
 const RATING_RANGES = [
   { min: 0, max: 800, labelKey: 'beginner', color: 'text-green-400' },
@@ -57,6 +99,7 @@ const CORRESPONDENCE_CONTROLS = [
 export default function PlayView({ socket, user, onNavigate, addNotification }) {
   const { language } = useAuth()
   const lang = language || DEFAULT_LANGUAGE
+  const rawSocket = socket?.socket || socket
   const timeCategories = useMemo(() => [
     { id: 'bullet', label: t('bullet', lang), color: 'text-red-500', bg: 'bg-red-500/10' },
     { id: 'blitz', label: t('blitz', lang), color: 'text-orange-500', bg: 'bg-orange-500/10' },
@@ -97,8 +140,14 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   const [showRematch, setShowRematch] = useState(false)
   const [inviteUrl, setInviteUrl] = useState('')
   const [openChallenges, setOpenChallenges] = useState([])
+  const [pendingInviteId, setPendingInviteId] = useState(() => getPendingInviteId())
+  const inviteJoinStateRef = useRef({ inviteId: '', inFlight: false, resolved: false, retryTimer: null, attempts: 0, requestVersion: 0 })
 
   const { playNotification, playError, playGameStart } = useAudio()
+  const languageRef = useRef(lang)
+  const playErrorRef = useRef(playError)
+  languageRef.current = lang
+  playErrorRef.current = playError
 
   // Sync time control with selected tab
   const getTimeControlsForTab = (tab) => {
@@ -153,8 +202,8 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       const control = game.timeControl || selectedTimeControl
       if (control.initial) {
         setSelectedTimeControl(control)
-        setWhiteTime(control.initial)
-        setBlackTime(control.initial)
+        setWhiteTime(Number.isFinite(game.whiteTime) ? game.whiteTime : control.initial)
+        setBlackTime(Number.isFinite(game.blackTime) ? game.blackTime : control.initial)
       }
       setChatMessages([])
       setClockRunning(false)
@@ -212,7 +261,8 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     }
 
     const handleError = (data) => {
-      setNotifications(prev => [...prev, { id: Date.now(), type: 'error', message: data?.message || t('errorOccurred', lang) }])
+      const message = data?.code === 'invite_unavailable' ? t('inviteUnavailable', lang) : data?.message || t('errorOccurred', lang)
+      setNotifications(prev => [...prev, { id: Date.now(), type: 'error', message }])
       playError()
     }
 
@@ -222,17 +272,6 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       setInviteUrl(url)
       navigator.clipboard?.writeText(url).catch(() => {})
     }
-    const inviteId = new URLSearchParams(window.location.search).get('invite')
-    let inviteAttempted = false
-    const joinInvite = () => {
-      if (!inviteId || inviteAttempted) return
-      inviteAttempted = true
-      socket.emit('challenge:join', { inviteId })
-      window.history.replaceState(null, '', `${window.location.pathname}#play`)
-    }
-    socket.on('connect', joinInvite)
-    if (socket.connected) joinInvite()
-
     socket.on('challenge:created', handleChallengeCreated)
     socket.on('challenge:error', handleError)
     const requestChallengeList = () => socket.emit('challenge:list')
@@ -254,7 +293,6 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       socket.off('challenge:error', handleError)
       socket.off('challenge:list', handleChallengeList)
       socket.off('connect', requestChallengeList)
-      socket.off('connect', joinInvite)
       socket.off('matchFound', handleGameFound)
       socket.off('opponentMove', handleMove)
       socket.off('gameEnd', handleGameEnd)
@@ -266,6 +304,105 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       socket.off('error', handleError)
     }
   }, [socket, selectedTimeControl, myColor, playNotification, playGameStart, playError, lang])
+
+  useEffect(() => {
+    if (!rawSocket || !pendingInviteId) return undefined
+
+    let active = true
+    let state = inviteJoinStateRef.current
+    if (state.inviteId !== pendingInviteId) {
+      if (state.retryTimer) window.clearTimeout(state.retryTimer)
+      state = { inviteId: pendingInviteId, inFlight: false, resolved: false, retryTimer: null, attempts: 0, requestVersion: 0 }
+      inviteJoinStateRef.current = state
+    }
+
+    const clearRetryTimer = () => {
+      if (state.retryTimer) window.clearTimeout(state.retryTimer)
+      state.retryTimer = null
+    }
+    const finishInvite = () => {
+      if (state.resolved) return
+      state.resolved = true
+      state.inFlight = false
+      state.requestVersion += 1
+      clearRetryTimer()
+      clearInviteQuery(pendingInviteId)
+      if (active) setPendingInviteId(current => current === pendingInviteId ? '' : current)
+    }
+    const notifyInviteError = () => {
+      setNotifications(previous => [...previous, { id: Date.now(), type: 'error', message: t('inviteUnavailable', languageRef.current) }])
+      playErrorRef.current()
+    }
+    const requestJoin = () => {
+      if (!active || state.resolved || state.inFlight || !rawSocket.connected) return
+      restoreInviteQuery(pendingInviteId)
+      state.inFlight = true
+      state.attempts += 1
+      const requestVersion = ++state.requestVersion
+      rawSocket.timeout(5000).emit('challenge:join', { inviteId: pendingInviteId }, (timeoutError, response) => {
+        if (state.inviteId !== pendingInviteId || state.requestVersion !== requestVersion) return
+        state.inFlight = false
+        if (state.resolved) return
+        if (timeoutError || !response) {
+          const retryDelay = Math.min(500 * (2 ** Math.min(state.attempts - 1, 4)), 8000)
+          if (active && !state.retryTimer) {
+            state.retryTimer = window.setTimeout(() => {
+              state.retryTimer = null
+              requestJoin()
+            }, retryDelay)
+          }
+          return
+        }
+        if (response.ok) {
+          finishInvite()
+          return
+        }
+        notifyInviteError()
+        finishInvite()
+      })
+    }
+    const scheduleJoin = () => {
+      if (!active || state.resolved || state.retryTimer) return
+      state.retryTimer = window.setTimeout(() => {
+        state.retryTimer = null
+        requestJoin()
+      }, 0)
+    }
+    const handleConnect = () => {
+      state.requestVersion += 1
+      state.inFlight = false
+      clearRetryTimer()
+      scheduleJoin()
+    }
+    const handleDisconnect = () => {
+      state.requestVersion += 1
+      state.inFlight = false
+      clearRetryTimer()
+    }
+    const handleInviteAccepted = (data) => {
+      if (data?.inviteId === pendingInviteId) finishInvite()
+    }
+    const handleInviteRejected = (data) => {
+      if (data?.inviteId === pendingInviteId) finishInvite()
+    }
+
+    rawSocket.on('connect', handleConnect)
+    rawSocket.on('disconnect', handleDisconnect)
+    rawSocket.on('matchFound', handleInviteAccepted)
+    rawSocket.on('challenge:error', handleInviteRejected)
+    if (rawSocket.connected) scheduleJoin()
+
+    return () => {
+      active = false
+      state.requestVersion += 1
+      state.inFlight = false
+      clearRetryTimer()
+      rawSocket.off('connect', handleConnect)
+      rawSocket.off('disconnect', handleDisconnect)
+      rawSocket.off('matchFound', handleInviteAccepted)
+      rawSocket.off('challenge:error', handleInviteRejected)
+    }
+  }, [rawSocket, pendingInviteId])
 
   const handleSearch = useCallback(() => {
     if (!socket?.connected || searching) return
@@ -437,7 +574,8 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
             <div>
               {timeCategories.map(category => (
                 <div key={category.id} className="space-y-2">
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="mb-1 flex items-center gap-2">
+                    {category.id === 'bullet' ? <BulletIcon className={`h-4 w-4 ${category.color}`} /> : <Clock className={`h-4 w-4 ${category.color}`} />}
                     <span className={`text-xs font-semibold uppercase tracking-wider ${category.color}`}>{category.label}</span>
                     <div className="flex-1 h-px bg-komaru-border" />
                   </div>
@@ -480,7 +618,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                   } ${(searching || gameId) ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
                   <span className="block font-bold text-base">{getTimeControlLabel(tc)}</span>
-                  {tc.category && <span className="block mt-1 text-xs text-komaru-textMuted">{t(tc.category, lang)}</span>}
+                  {tc.category && <span className="mt-1 flex items-center justify-center gap-1 text-xs text-komaru-textMuted">{tc.category === 'bullet' && <BulletIcon className="h-3 w-3" />}{t(tc.category, lang)}</span>}
                   {selectedTimeControl.id === tc.id && (
                     <div className="absolute inset-0 border border-komaru-accent/30 pointer-events-none rounded-lg" />
                   )}

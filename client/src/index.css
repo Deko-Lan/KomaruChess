@@ -185,11 +185,46 @@ body {
 [data-theme="light"] .border-komaru-border {
   border-color: #E2E8F0;
 }
+[data-theme="light"] .komaru-sidebar .text-komaru-accent {
+  color: #0369A1 !important;
+}
+[data-theme="light"] .komaru-sidebar .text-amber-400 {
+  color: #92400E !important;
+}
+[data-theme="light"] .komaru-sidebar .text-red-400 {
+  color: #B91C1C !important;
+}
+[data-theme="light"] .komaru-sidebar .hover\:text-red-300:hover {
+  color: #991B1B !important;
+}
+[data-theme="light"] .komaru-sidebar button:focus-visible {
+  outline: 2px solid #0369A1;
+  outline-offset: 2px;
+}
 
 /* ---------- Modal / menu enter animations ---------- */
 @keyframes annotation-mark-in {
   from { opacity: 0; }
   to { opacity: 0.82; }
+}
+@keyframes piece-move-3d {
+  from { transform: translate3d(var(--piece-offset-x), var(--piece-offset-y), 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+@keyframes board-arrow-fade {
+  from { opacity: 0; }
+  to { opacity: 0.9; }
+}
+@keyframes last-move-cyan {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+.board-arrow-enter {
+  animation: board-arrow-fade 160ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-arrow-enter { animation: none; }
+  [data-piece-animation] { animation-duration: 1ms !important; }
 }
 @keyframes modal-in {
   from { opacity: 0; transform: translateY(8px) scale(0.97); }

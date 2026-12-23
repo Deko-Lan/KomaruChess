@@ -268,6 +268,7 @@ export const translations = {
     opponent: 'Соперник',
     you: 'Вы',
     errorOccurred: 'Произошла ошибка',
+    inviteUnavailable: 'Приглашение недоступно, истекло или уже принято.',
     drawOfferedToOpponent: 'Предложение ничьей отправлено',
     youSolvedPuzzles: 'Решено задач: {count}',
     // Puzzles view
@@ -474,6 +475,7 @@ export const translations = {
     opponent: 'Opponent',
     you: 'You',
     errorOccurred: 'Something went wrong',
+    inviteUnavailable: 'This invitation is unavailable, expired, or already accepted.',
     drawOfferedToOpponent: 'Draw offer sent',
     youSolvedPuzzles: 'Puzzles solved: {count}',
   },

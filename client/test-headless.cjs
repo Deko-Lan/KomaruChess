@@ -7,6 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises')
 
 let baseUrl = process.env.E2E_BASE_URL || null
 const startsPreview = !baseUrl
+const devMode = process.env.E2E_DEV === '1'
 let preview
 
 async function getFreePort() {
@@ -50,7 +51,8 @@ async function main() {
   if (startsPreview) {
     const port = await getFreePort()
     baseUrl = `http://127.0.0.1:${port}`
-    preview = spawn(process.execPath, [path.join(__dirname, 'node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+    const viteArgs = devMode ? ['dev', '--host', '127.0.0.1', '--port', String(port), '--strictPort'] : ['preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort']
+    preview = spawn(process.execPath, [path.join(__dirname, 'node_modules/vite/bin/vite.js'), ...viteArgs], {
       cwd: __dirname,
       stdio: 'inherit',
     })
@@ -88,11 +90,34 @@ async function main() {
     await playButton.waitFor()
     const setupPanel = page.locator('aside').filter({ has: playButton })
     assert.equal(await setupPanel.evaluate(element => getComputedStyle(element).position), 'sticky', 'bot setup panel should be sticky on desktop')
+    await page.getByTestId('bot-mode-toggle').click()
+    await page.getByTestId('bot-mode-chess960').click()
+    assert.equal(await page.getByTestId('bot-mode-chess960').getAttribute('aria-checked'), 'true')
+    await page.getByTestId('bot-mode-fen').click()
+    const fenInput = page.getByTestId('bot-custom-fen')
+    await fenInput.fill('not a FEN')
+    assert.equal(await playButton.isDisabled(), true, 'invalid custom FEN should prevent starting')
+    await fenInput.fill('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')
+    assert.equal(await playButton.isDisabled(), false, 'valid FEN should permit starting')
+    await page.getByTestId('bot-mode-classic').click()
+    const hintToggle = page.getByTestId('bot-assist-hints')
+    await hintToggle.click()
+    assert.equal(await hintToggle.getAttribute('aria-checked'), 'true')
+    const untimedControl = page.getByTestId('time-control-untimed')
+    await untimedControl.click()
+    assert.equal(await untimedControl.getAttribute('aria-pressed'), 'true')
     browserStage = 'starting bot game'
     await playButton.click()
 
     const board = page.getByTestId('chessboard')
     await board.waitFor({ state: 'visible' })
+    const activePanel = page.getByTestId('active-bot-panel')
+    assert.equal(await activePanel.evaluate(element => getComputedStyle(element).position), 'sticky', 'active bot controls should stay in a sticky panel')
+    assert.equal(await page.getByTestId('player-timer').count(), 0, 'untimed games should not render clocks')
+    await page.getByTestId('eval-bar').waitFor({ state: 'visible' })
+    const hintArrow = board.locator('[data-arrow-kind="hint"]')
+    await hintArrow.waitFor({ state: 'attached' })
+    assert.equal(await hintArrow.getAttribute('data-arrow-width'), '9', 'hint arrow strokes should use 15% of a 60 px square')
     const openingFen = await board.getAttribute('data-fen')
     const desktopBoardBox = await board.boundingBox()
     assert.ok(desktopBoardBox, 'chessboard should have a visible bounding box')
@@ -135,18 +160,28 @@ async function main() {
       const currentFen = document.querySelector('svg[data-testid="chessboard"]')?.getAttribute('data-fen')
       return currentFen && currentFen !== previousFen && currentFen.split(' ')[1] === 'b'
     }, openingFen)
+    await page.getByTestId('bot-move-quality').waitFor({ state: 'visible', timeout: 10000 })
     const playerFen = await board.getAttribute('data-fen')
     const highlightedSquares = await board.locator('[data-last-move-square]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-last-move-square')).sort())
     assert.deepEqual(highlightedSquares, ['e2', 'e4'], 'both last-move squares should glow')
     const pieceAnimation = board.locator('[data-piece-animation]')
     await pieceAnimation.waitFor({ state: 'attached' })
-    assert.equal(await pieceAnimation.getAttribute('dur'), '180ms', 'piece movement should animate for 180 ms')
+    assert.equal(await pieceAnimation.evaluate(element => getComputedStyle(element).animationName), 'piece-move-3d', 'piece movement should use translate3d animation')
+    assert.equal(await pieceAnimation.evaluate(element => getComputedStyle(element).animationDuration), '0.22s', 'piece movement should animate for 220 ms')
     await page.locator('rect[data-square="e7"]').click()
     assert.equal(await board.getAttribute('data-fen'), playerFen, 'opponent-side clicks must not change the player position')
     await page.waitForFunction((previousFen) => {
       const currentFen = document.querySelector('svg[data-testid="chessboard"]')?.getAttribute('data-fen')
       return currentFen && currentFen !== previousFen && currentFen.split(' ')[1] === 'w'
     }, playerFen, { timeout: 15000 })
+
+    browserStage = 'endgame report handoff'
+    const reportFen = await board.getAttribute('data-fen')
+    await page.getByRole('button', { name: 'Сдаться' }).click()
+    await page.getByTestId('endgame-modal').waitFor({ state: 'visible' })
+    await page.getByTestId('endgame-report').click()
+    await page.waitForFunction(() => window.location.hash === '#analysis')
+    await page.waitForFunction(expectedFen => document.querySelector('svg[data-testid="chessboard"]')?.getAttribute('data-fen') === expectedFen, reportFen)
 
     browserStage = 'settings persistence'
     await page.getByRole('button', { name: 'Настройки' }).click()
@@ -195,6 +230,7 @@ async function main() {
     assert.equal(await page.evaluate(() => localStorage.getItem('komaru_lang')), 'en')
     await page.getByRole('button', { name: 'Play', exact: true }).click()
     await page.getByRole('heading', { name: 'Play online', exact: true }).waitFor()
+    assert.ok(await page.getByTestId('bullet-icon').count() > 0, 'Play time controls should use the vector bullet icon')
 
     const persistedSettings = await page.evaluate(() => ({
       boardScheme: localStorage.getItem('komaru_board_scheme'),
@@ -221,7 +257,7 @@ async function main() {
     assert.deepEqual(persistedAfterReload, persistedSettings, 'all selected Settings values should survive a page reload')
 
     assert.deepEqual(browserErrors, [], `browser reported errors:\n${browserErrors.join('\n')}`)
-    console.log('PASS bot worker, board sizing/animation/turn guard, 10/100 catalog, persisted Settings, and Play translation')
+    console.log('PASS bot modes, hints, untimed clocks, endgame Analysis handoff, board behavior, 10/100 catalog, Settings, and Play bullet/i18n')
   } finally {
     await browser.close()
     if (preview && !preview.killed) preview.kill('SIGTERM')
