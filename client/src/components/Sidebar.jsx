@@ -1,12 +1,12 @@
 import React, { useState, useCallback } from 'react'
-import { LogOut, Home, Bot, Puzzle, Book, Users, Trophy, Microscope, Settings as SettingsIcon, MessageCircle, Crown, Eye } from 'lucide-react'
+import { LogOut, Home, Bot, Puzzle, Book, Users, Trophy, Microscope, Settings as SettingsIcon, MessageCircle, Crown, Eye, ShoppingBag } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { t } from '../locales/translations'
 import { BOTS, EXCLUSIVE_BOTS } from '../utils/chess'
 
 // Hash-based tab routing: all views use #play, #bots, #puzzles, etc.
-const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'profile', 'settings']
+const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'profile', 'settings', 'shop']
 
 const TabItem = ({ label, icon: Icon, onClick, isActive, collapsed, badge, secondaryBadge }) => {
   const handleClick = (e) => {
@@ -46,6 +46,12 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
       onClose()
     }
   }, [onNavigate, onClose])
+
+  const openLearnModule = useCallback((moduleId) => {
+    try { sessionStorage.setItem('komaru_learn_module', moduleId) } catch {}
+    handleTabChange('learn')
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('komaru:learn-module', { detail: moduleId }))
+  }, [handleTabChange])
 
   const isActive = (viewId) => currentView === viewId
 
@@ -178,6 +184,23 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
               <MessageCircle className="w-4 h-4" />
               {!collapsed && <span data-sidebar-label>Сообщество</span>}
             </button>
+            <button type="button" data-testid="sidebar-shop" title={collapsed ? 'Магазин' : undefined} onClick={() => handleTabChange('shop')} className={`flex w-full items-center ${collapsed ? 'justify-center' : 'gap-2'} rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${isActive('shop') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}>
+              <ShoppingBag className="h-4 w-4" />
+              {!collapsed && <span data-sidebar-label>Магазин</span>}
+            </button>
+            <div className="my-1 border-t border-komaru-border/70" aria-hidden="true" />
+            <button type="button" data-testid="sidebar-learn-coach" title={collapsed ? 'Coach' : undefined} onClick={() => openLearnModule('coach')} className={`flex w-full items-center ${collapsed ? 'justify-center' : 'gap-2'} rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${isActive('learn') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}>
+              <Bot className="h-4 w-4" />
+              {!collapsed && <span data-sidebar-label>Coach</span>}
+            </button>
+            <button type="button" data-testid="sidebar-learn-rules" title={collapsed ? 'Правила' : undefined} onClick={() => openLearnModule('rules')} className={`flex w-full items-center ${collapsed ? 'justify-center' : 'gap-2'} rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${isActive('learn') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}>
+              <Book className="h-4 w-4" />
+              {!collapsed && <span data-sidebar-label>Правила</span>}
+            </button>
+            <button type="button" data-testid="sidebar-learn-glossary" title={collapsed ? 'Глоссарий' : undefined} onClick={() => openLearnModule('glossary')} className={`flex w-full items-center ${collapsed ? 'justify-center' : 'gap-2'} rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${isActive('learn') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}>
+              <MessageCircle className="h-4 w-4" />
+              {!collapsed && <span data-sidebar-label>Глоссарий</span>}
+            </button>
           </div>
         )}
       </div>
@@ -185,13 +208,13 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
       {/* Profile and Quick Actions at the bottom */}
       <div className="p-2 border-t border-komaru-border mt-auto flex flex-col items-center gap-2">
         {user && (
-          <div className="flex flex-col items-center gap-2">
-            {user.avatar ? <img src={user.avatar} alt={username || 'Профиль'} title={collapsed ? username : undefined} className="w-10 h-10 rounded-full object-cover border border-komaru-border" /> : <span title={collapsed ? username : undefined} className="w-10 h-10 rounded-full bg-komaru-accent/15 text-komaru-accent flex items-center justify-center font-bold">{username?.[0]?.toUpperCase() || '?'}</span>}
-            <div className="flex items-center gap-1 text-center text-xs text-komaru-textMuted">
+          <button type="button" data-testid="sidebar-profile" aria-label={username ? `Профиль ${username}` : 'Профиль'} title={collapsed ? username : undefined} onClick={() => handleTabChange('profile')} className="flex flex-col items-center gap-2 rounded-lg p-2 transition-colors hover:bg-komaru-accent/10">
+            {user.avatar ? <img src={user.avatar} alt={username || 'Профиль'} className="h-10 w-10 rounded-full border border-komaru-border object-cover" /> : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-komaru-accent/15 font-bold text-komaru-accent">{username?.[0]?.toUpperCase() || '?'}</span>}
+            <span className="flex items-center gap-1 text-center text-xs text-komaru-textMuted">
               {!collapsed && <span data-sidebar-label>{username || 'Игрок'}</span>}
-              {(user.isCrownAdmin || user.isCreator || role) && <Crown className="w-3.5 h-3.5 text-komaru-accent" aria-label="Роль администратора" />}
-            </div>
-          </div>
+              {(user.isCrownAdmin || user.isCreator || role) && <Crown className="h-3.5 w-3.5 text-komaru-accent" aria-label="Роль администратора" />}
+            </span>
+          </button>
         )}
         {!user && (
           <button onClick={() => onNavigate('profile')} title={collapsed ? 'Войти' : undefined} className={`w-full rounded px-3 py-2 text-sm text-komaru-accent transition-colors hover:text-komaru-accent/90 ${collapsed ? 'flex justify-center' : 'text-left'}`} aria-label="Войти">

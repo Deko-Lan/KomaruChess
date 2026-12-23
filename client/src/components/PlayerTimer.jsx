@@ -9,7 +9,7 @@ function formatTime(seconds) {
   return `${minutes.toString().padStart(2, '0')}:${wholeSeconds.toString().padStart(2, '0')}.${centiseconds.toString().padStart(2, '0')}`
 }
 
-function PlayerTimerCard({ label, time, isActive, increment, initialTime, className = '' }) {
+function PlayerTimerCard({ label, time, isActive, increment, initialTime, className = '', boardStrip = false, avatar = null, flag = '', rating = null, material = 0, capturedPieces = [] }) {
   const critical = time <= 10
   const warning = time <= 30 && !critical
   const tone = critical ? 'text-red-400' : warning ? 'text-amber-400' : 'text-komaru-text'
@@ -21,6 +21,35 @@ function PlayerTimerCard({ label, time, isActive, increment, initialTime, classN
         ? 'bg-komaru-accent/10 border-komaru-accent/30'
         : 'bg-komaru-bg border-komaru-border'
   const progress = Math.max(0, Math.min(100, (time / Math.max(1, initialTime)) * 100))
+
+  if (boardStrip) {
+    const materialLabel = material > 0 ? `+${material}` : String(material)
+    return (
+      <div data-testid="player-timer" data-player-strip="true" className={`relative flex min-h-14 min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl border px-2.5 py-2 sm:px-3 ${background} ${className}`}>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-komaru-border bg-komaru-accent/15 text-xs font-bold text-komaru-accent">{String(label || '?').slice(0, 1).toUpperCase()}{avatar && <img src={avatar} alt="" className="absolute inset-0 h-full w-full rounded-full object-cover" onError={event => { event.currentTarget.remove() }} />}</span>
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-komaru-text">
+              {flag && <span aria-hidden="true">{flag}</span>}
+              <span className="truncate">{label}</span>
+              {Number.isFinite(rating) && <span className="shrink-0 text-[10px] font-mono text-komaru-textMuted">{rating}</span>}
+            </div>
+            <div className="flex min-h-3 items-center gap-1 text-[11px] leading-none text-komaru-textMuted" title={capturedPieces.length ? `Взятые фигуры: ${capturedPieces.join(' ')}` : 'Нет взятых фигур'}>
+              {capturedPieces.slice(0, 6).map((piece, index) => <span key={`${piece}-${index}`} aria-hidden="true">{piece}</span>)}
+              {capturedPieces.length > 6 && <span className="text-[9px]">+{capturedPieces.length - 6}</span>}
+              {material !== 0 && <span className={`ml-1 font-semibold ${material > 0 ? 'text-green-500' : 'text-red-400'}`}>{materialLabel}</span>}
+            </div>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {isActive ? <span className="h-2 w-2 animate-pulse rounded-full bg-komaru-accent" /> : critical ? <AlertCircle className="h-4 w-4 text-red-400" /> : <Clock className="h-4 w-4 text-komaru-textMuted" />}
+          <span className={`font-mono text-lg font-bold tabular-nums sm:text-xl ${tone}`} aria-live={isActive ? 'off' : undefined}>{formatTime(time)}</span>
+          {increment > 0 && <span className="text-[10px] text-komaru-textMuted">+{increment}</span>}
+        </div>
+        <div className="absolute inset-x-0 bottom-0 h-0.5 bg-komaru-bg"><div className="h-full bg-komaru-accent transition-[width]" style={{ width: `${progress}%` }} /></div>
+      </div>
+    )
+  }
 
   return (
     <div data-testid="player-timer" className={`relative flex min-w-0 flex-col items-center rounded-xl border-2 p-3 sm:p-4 ${background} ${className}`}>
@@ -37,7 +66,7 @@ function PlayerTimerCard({ label, time, isActive, increment, initialTime, classN
   )
 }
 
-function PlayerClock({ color, time, label, isActive, increment, initialTime, onTimeUp, onTimeChange, onRegister, className = '' }) {
+function PlayerClock({ color, time, label, isActive, increment, initialTime, onTimeUp, onTimeChange, onRegister, className = '', boardStrip = false, avatar = null, flag = '', rating = null, material = 0, capturedPieces = [] }) {
   const [displayTime, setDisplayTime] = useState(time)
   const timeRef = useRef(time)
   const isActiveRef = useRef(isActive)
@@ -94,7 +123,7 @@ function PlayerClock({ color, time, label, isActive, increment, initialTime, onT
     }
   }, [color, isActive, time, onTimeChange, onTimeUp])
 
-  return <PlayerTimerCard label={label} time={displayTime} isActive={isActive} increment={increment} initialTime={initialTime} className={className} />
+  return <PlayerTimerCard label={label} time={displayTime} isActive={isActive} increment={increment} initialTime={initialTime} className={className} boardStrip={boardStrip} avatar={avatar} flag={flag} rating={rating} material={material} capturedPieces={capturedPieces} />
 }
 
 export const PlayerTimer = forwardRef(function PlayerTimer({
@@ -106,8 +135,18 @@ export const PlayerTimer = forwardRef(function PlayerTimer({
   onTimeChange,
   increment = 0,
   initialTime = 600,
-  whiteName = 'White',
-  blackName = 'Black',
+  whiteName = 'Белые',
+  blackName = 'Чёрные',
+  whiteAvatar = null,
+  blackAvatar = null,
+  whiteFlag = '',
+  blackFlag = '',
+  whiteRating = null,
+  blackRating = null,
+  whiteMaterial = 0,
+  blackMaterial = 0,
+  whiteCapturedPieces = [],
+  blackCapturedPieces = [],
   vertical = true,
   compact = false,
   boardLayout = false,
@@ -157,6 +196,12 @@ export const PlayerTimer = forwardRef(function PlayerTimer({
         onTimeChange={reportTime}
         onRegister={registerClock}
         className={className}
+        boardStrip={boardLayout}
+        avatar={isWhite ? whiteAvatar : blackAvatar}
+        flag={isWhite ? whiteFlag : blackFlag}
+        rating={isWhite ? whiteRating : blackRating}
+        material={isWhite ? whiteMaterial : blackMaterial}
+        capturedPieces={isWhite ? whiteCapturedPieces : blackCapturedPieces}
       />
     )
   }
@@ -165,7 +210,7 @@ export const PlayerTimer = forwardRef(function PlayerTimer({
     const topColor = flipped ? 'w' : 'b'
     const bottomColor = flipped ? 'b' : 'w'
     return (
-      <div className="flex w-full max-w-[560px] flex-col items-center gap-3">
+      <div className="flex w-full min-w-0 flex-col items-center gap-3" style={{ maxWidth: 'min(76vh, 720px, 100%)' }}>
         {renderClock(topColor, 'w-full')}
         {children}
         {renderClock(bottomColor, 'w-full')}

@@ -1,4 +1,5 @@
 import { getPieceProgress } from './pieceProgress.js'
+import { getKomaruWallet } from './komaruWallet.js'
 
 export const PIECE_SET_BASE_URL = '/pieces/lichess'
 export const DEFAULT_PIECE_SET = 'cburnett'
@@ -135,6 +136,10 @@ const BOARD_SCHEMES = Object.freeze({
   'brown-blue': { light: '#F0D9B5', dark: '#B58863' },
   'purple-orange': { light: '#E6C9F5', dark: '#A267B8' },
   'gray-red': { light: '#F2F2F2', dark: '#9999FF' },
+  neon: { light: '#E9F8FF', dark: '#1D6B91' },
+  marble: { light: '#F5F1EA', dark: '#77756E' },
+  emerald: { light: '#D6F0E0', dark: '#0F6B4F' },
+  royal: { light: '#E8DBFF', dark: '#59369B' },
 })
 
 export function getPieceSetDefinition(setId) {
@@ -145,11 +150,24 @@ export function getPieceSetProgress(user = null) {
   return getPieceProgress(user)
 }
 
+function getCurrentProfile(user) {
+  if (user) return user
+  try {
+    const profile = JSON.parse(localStorage.getItem('komaru_local_user') || 'null')
+    return profile && typeof profile === 'object' ? profile : null
+  } catch {
+    return null
+  }
+}
+
 export function isPieceSetUnlocked(setId, user = null, progressOverride = null) {
   const pieceSet = PIECE_SET_BY_ID.get(setId)
   if (!pieceSet) return false
   if (pieceSet.isFree) return true
-  const progress = progressOverride || getPieceProgress(user)
+  const profile = getCurrentProfile(user)
+  const wallet = getKomaruWallet(profile?.id || 'guest', profile || {})
+  if (wallet.ownedItems.includes(`piece:${setId}`)) return true
+  const progress = progressOverride || getPieceProgress(profile)
   return progress[pieceSet.unlock.metric] >= pieceSet.unlock.threshold
 }
 
@@ -197,6 +215,26 @@ export function getBoardColors() {
   } catch {
     return DEFAULT_BOARD_COLORS
   }
+}
+
+export function applyBoardColors(colors, schemeId = null) {
+  const next = {
+    light: typeof colors?.light === 'string' ? colors.light : DEFAULT_BOARD_COLORS.light,
+    dark: typeof colors?.dark === 'string' ? colors.dark : DEFAULT_BOARD_COLORS.dark,
+  }
+  try {
+    localStorage.setItem('komaru_board_colors', JSON.stringify(next))
+    if (schemeId) localStorage.setItem('komaru_board_scheme', schemeId)
+  } catch {}
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement
+    root.style.setProperty('--komaru-board-light', next.light)
+    root.style.setProperty('--komaru-board-dark', next.dark)
+    root.style.setProperty('--board-light', next.light)
+    root.style.setProperty('--board-dark', next.dark)
+  }
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('komaru:board-scheme-change', { detail: { schemeId, colors: next } }))
+  return next
 }
 
 export function getPieceAssetUrl(setName, pieceKey) {

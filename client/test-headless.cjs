@@ -81,6 +81,10 @@ async function main() {
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
     browserStage = 'guest login'
     await page.getByText('Играть как гость', { exact: true }).click()
+    await page.evaluate(() => {
+      const profile = JSON.parse(localStorage.getItem('komaru_local_user'))
+      localStorage.setItem(`komaru_wallet_v1:${profile.id}`, JSON.stringify({ version: 1, balance: 10000, ownedItems: [], claimedRewards: [] }))
+    })
     browserStage = 'Bots navigation'
     await page.getByText('Боты', { exact: true }).click()
     await page.getByRole('heading', { name: 'Игра против ботов' }).waitFor()
@@ -100,17 +104,44 @@ async function main() {
     await fenInput.fill('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')
     assert.equal(await playButton.isDisabled(), false, 'valid FEN should permit starting')
     await page.getByTestId('bot-mode-classic').click()
+    const assistAccordion = page.getByTestId('bot-assist-toggle')
+    await assistAccordion.click()
+    assert.equal(await assistAccordion.getAttribute('aria-expanded'), 'true')
     const hintToggle = page.getByTestId('bot-assist-hints')
     await hintToggle.click()
     assert.equal(await hintToggle.getAttribute('aria-checked'), 'true')
+    await assistAccordion.click()
+    assert.equal(await assistAccordion.getAttribute('aria-expanded'), 'false', 'assistance accordion should close on a second click')
+    const timeAccordion = page.getByTestId('bot-time-controls-toggle')
+    await timeAccordion.click()
+    assert.equal(await timeAccordion.getAttribute('aria-expanded'), 'true')
     const untimedControl = page.getByTestId('time-control-untimed')
     await untimedControl.click()
     assert.equal(await untimedControl.getAttribute('aria-pressed'), 'true')
+    assert.equal(await timeAccordion.getAttribute('aria-expanded'), 'false', 'choosing a control should collapse the time accordion')
+    await timeAccordion.click()
+    assert.equal(await timeAccordion.getAttribute('aria-expanded'), 'true')
+    await timeAccordion.click()
+    assert.equal(await timeAccordion.getAttribute('aria-expanded'), 'false', 'time accordion should close when clicked again')
     browserStage = 'starting bot game'
     await playButton.click()
 
     const board = page.getByTestId('chessboard')
     await board.waitFor({ state: 'visible' })
+    const boardGrid = page.getByTestId('board-square-grid')
+    const gridMetrics = await boardGrid.evaluate(element => ({
+      display: getComputedStyle(element).display,
+      columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+      rows: getComputedStyle(element).gridTemplateRows.trim().split(/\s+/).length,
+      width: element.clientWidth,
+      height: element.clientHeight,
+      cells: element.querySelectorAll('[data-board-cell]').length,
+    }))
+    assert.equal(gridMetrics.display, 'grid')
+    assert.equal(gridMetrics.columns, 8, 'board grid should contain eight columns')
+    assert.equal(gridMetrics.rows, 8, 'board grid should contain eight rows')
+    assert.equal(gridMetrics.cells, 64, 'board grid should contain 64 fixed cells')
+    assert.ok(Math.abs(gridMetrics.width - gridMetrics.height) <= 1, 'board grid should stay square')
     const activePanel = page.getByTestId('active-bot-panel')
     assert.equal(await activePanel.evaluate(element => getComputedStyle(element).position), 'sticky', 'active bot controls should stay in a sticky panel')
     assert.equal(await page.getByTestId('player-timer').count(), 0, 'untimed games should not render clocks')
@@ -161,6 +192,10 @@ async function main() {
       return currentFen && currentFen !== previousFen && currentFen.split(' ')[1] === 'b'
     }, openingFen)
     await page.getByTestId('bot-move-quality').waitFor({ state: 'visible', timeout: 10000 })
+    const qualityBadge = board.locator('[data-testid="move-quality-badge"]')
+    await qualityBadge.waitFor({ state: 'attached', timeout: 10000 })
+    assert.equal(await qualityBadge.getAttribute('data-move-quality'), 'best', 'the bot move should receive a destination-cell badge')
+    assert.ok(await qualityBadge.getAttribute('aria-label'), 'move quality badges should expose an accessible tooltip')
     const playerFen = await board.getAttribute('data-fen')
     const highlightedSquares = await board.locator('[data-last-move-square]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-last-move-square')).sort())
     assert.deepEqual(highlightedSquares, ['e2', 'e4'], 'both last-move squares should glow')
@@ -186,15 +221,36 @@ async function main() {
     browserStage = 'settings persistence'
     await page.getByRole('button', { name: 'Настройки' }).click()
     const schemeButton = page.getByTestId('board-scheme-brown-blue')
+    assert.equal(await page.getByTestId('board-scheme-neon').getAttribute('data-theme-locked'), 'true', 'unowned premium themes should remain locked')
     await schemeButton.click()
     assert.equal(await schemeButton.getAttribute('aria-pressed'), 'true')
     assert.equal(await page.evaluate(() => localStorage.getItem('komaru_board_scheme')), 'brown-blue')
+    const preview = page.getByTestId('settings-board-preview')
+    const previewMetrics = await preview.evaluate(element => ({
+      display: getComputedStyle(element).display,
+      columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+      width: element.getBoundingClientRect().width,
+      height: element.getBoundingClientRect().height,
+      lightColor: getComputedStyle(element.querySelector('[data-preview-cell="0"]')).backgroundColor,
+    }))
+    assert.equal(previewMetrics.display, 'grid')
+    assert.equal(previewMetrics.columns, 8)
+    assert.ok(previewMetrics.width <= 360, 'Settings preview should cap at 360 px')
+    assert.ok(Math.abs(previewMetrics.width - previewMetrics.height) <= 1, 'Settings preview should remain square')
+    assert.equal(previewMetrics.lightColor, 'rgb(240, 217, 181)', 'preview should update to the selected board colors')
+    assert.equal(await page.getByTestId('settings-board-controls').evaluate(element => getComputedStyle(element).minWidth), '0px')
 
     const themeBefore = await page.evaluate(() => localStorage.getItem('komaru_theme') || 'dark')
     await page.getByTestId('theme-toggle').click()
     const savedTheme = await page.evaluate(() => localStorage.getItem('komaru_theme'))
     assert.notEqual(savedTheme, themeBefore, 'theme choice should persist')
+    const sidebarContrast = await page.getByTestId('sidebar').evaluate(element => ({
+      background: getComputedStyle(element).backgroundColor,
+      color: getComputedStyle(element).color,
+    }))
+    assert.deepEqual(sidebarContrast, { background: 'rgb(255, 255, 255)', color: 'rgb(15, 23, 42)' }, 'light Sidebar should keep a white background and dark text')
 
+    assert.equal(await page.getByTestId('annotation-color-glow-cyan').getAttribute('data-highlight-locked'), 'true', 'unowned glow colors should remain locked')
     const orangePreset = page.getByTestId('annotation-color-orange')
     await orangePreset.click()
     assert.equal(await orangePreset.getAttribute('aria-pressed'), 'true', 'selected annotation color should be marked pressed')
@@ -256,8 +312,96 @@ async function main() {
     }))
     assert.deepEqual(persistedAfterReload, persistedSettings, 'all selected Settings values should survive a page reload')
 
+    browserStage = 'Shop route and premium theme'
+    const moreToggle = page.locator('[data-testid="sidebar"] button[aria-label="Показать ещё"]')
+    await moreToggle.click()
+    await page.getByTestId('sidebar-shop').click()
+    await page.getByTestId('shop-root').waitFor({ state: 'visible' })
+    await page.getByTestId('shop-category-themes').click()
+    await page.getByTestId('shop-action-theme-neon').click()
+    await page.getByTestId('shop-tab-collection').click()
+    await page.getByTestId('shop-category-themes').click()
+    await page.getByTestId('shop-apply-theme-neon').click()
+    await page.waitForFunction(() => localStorage.getItem('komaru_board_scheme') === 'neon')
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--komaru-board-dark').trim()), '#1D6B91')
+
+    browserStage = 'piece and glow application'
+    await page.getByTestId('sidebar').getByRole('button', { name: 'Settings' }).click()
+    const neonScheme = page.getByTestId('board-scheme-neon')
+    assert.equal(await neonScheme.getAttribute('data-theme-locked'), 'false', 'owned premium themes should be selectable')
+    assert.equal(await neonScheme.getAttribute('aria-pressed'), 'true')
+    await page.getByTestId('settings-open-shop').click()
+    await page.getByTestId('shop-category-pieces').click()
+    await page.getByTestId('shop-action-piece-anarcandy').click()
+    await page.getByTestId('shop-tab-collection').click()
+    await page.getByTestId('shop-category-pieces').click()
+    await page.getByTestId('shop-apply-piece-anarcandy').click()
+    assert.equal(await page.evaluate(() => localStorage.getItem('komaru_piece_set')), 'anarcandy')
+    await page.getByTestId('shop-tab-shop').click()
+    await page.getByTestId('shop-category-highlights').click()
+    await page.getByTestId('shop-action-highlight-glow-cyan').click()
+    await page.getByTestId('shop-tab-collection').click()
+    await page.getByTestId('shop-category-highlights').click()
+    await page.getByTestId('shop-apply-highlight-glow-cyan').click()
+    assert.equal(await page.evaluate(() => localStorage.getItem('komaru_annotation_color')), 'glow-cyan')
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--komaru-highlight-glow-color').trim()), '#22D3EE')
+
+    browserStage = 'profile cosmetic collection'
+    await page.getByTestId('shop-tab-shop').click()
+    await page.getByTestId('shop-category-frames').click()
+    await page.getByTestId('shop-action-frame-aurora').click()
+    await page.getByTestId('shop-tab-shop').click()
+    await page.getByTestId('shop-category-titles').click()
+    await page.getByTestId('shop-action-title-strategist').click()
+    await page.getByTestId('shop-tab-collection').click()
+    await page.getByTestId('shop-category-frames').click()
+    await page.getByTestId('shop-apply-frame-aurora').click()
+    await page.getByTestId('shop-category-titles').click()
+    await page.getByTestId('shop-apply-title-strategist').click()
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => window.location.hash === '#shop')
+    const cosmeticsAfterReload = await page.evaluate(() => ({
+      boardScheme: localStorage.getItem('komaru_board_scheme'),
+      pieceSet: localStorage.getItem('komaru_piece_set'),
+      highlight: localStorage.getItem('komaru_annotation_color'),
+      glowColor: getComputedStyle(document.documentElement).getPropertyValue('--komaru-highlight-glow-color').trim(),
+    }))
+    assert.deepEqual(cosmeticsAfterReload, { boardScheme: 'neon', pieceSet: 'anarcandy', highlight: 'glow-cyan', glowColor: '#22D3EE' })
+    await page.getByTestId('sidebar-profile').click()
+    const profileFrame = page.getByTestId('profile-avatar-frame')
+    await page.waitForFunction(() => document.querySelector('[data-testid="profile-avatar-frame"]')?.getAttribute('data-frame-id') === 'frame:aurora')
+    assert.equal(await profileFrame.getAttribute('data-frame-id'), 'frame:aurora')
+    await page.waitForFunction(() => document.querySelector('[data-testid="profile-active-title"]')?.getAttribute('data-title-id') === 'title:strategist')
+    assert.equal(await page.getByTestId('profile-active-title').getAttribute('data-title-id'), 'title:strategist')
+
+    browserStage = 'Sidebar learning deep links'
+    const coachShortcut = page.getByTestId('sidebar-learn-coach')
+    if (!(await coachShortcut.isVisible())) await page.getByTestId('sidebar').getByRole('button', { name: 'Показать ещё' }).click()
+    await coachShortcut.click()
+    const coachTab = page.getByTestId('learn-module-coach')
+    await page.waitForFunction(() => document.querySelector('[data-testid="learn-module-coach"]')?.getAttribute('aria-selected') === 'true')
+    await coachTab.waitFor({ state: 'visible' })
+    await page.getByTestId('sidebar-learn-rules').click()
+    await page.waitForFunction(() => document.querySelector('[data-testid="learn-module-rules"]')?.getAttribute('aria-selected') === 'true')
+    await page.getByTestId('sidebar-learn-glossary').click()
+    await page.waitForFunction(() => document.querySelector('[data-testid="learn-module-glossary"]')?.getAttribute('aria-selected') === 'true')
+
+    browserStage = 'black-side bot opening'
+    await page.getByTestId('sidebar').getByText('Bots', { exact: true }).click()
+    await page.locator('.bot-select-card:not([disabled])').first().click()
+    await page.getByTestId('bot-color-black').click()
+    await page.getByRole('button', { name: /ИГРАТЬ/ }).click()
+    const blackBoard = page.getByTestId('chessboard')
+    await blackBoard.waitFor({ state: 'visible' })
+    assert.equal(await blackBoard.getAttribute('data-flipped'), 'true', 'black should orient the board from Black’s side')
+    assert.equal(await page.locator('[data-player-strip="true"]').count(), 2, 'timed games should show both compact player strips')
+    await page.waitForFunction(() => {
+      const fen = document.querySelector('svg[data-testid="chessboard"]')?.getAttribute('data-fen')
+      return fen && fen.split(' ')[1] === 'b'
+    }, null, { timeout: 15000 })
+
     assert.deepEqual(browserErrors, [], `browser reported errors:\n${browserErrors.join('\n')}`)
-    console.log('PASS bot modes, hints, untimed clocks, endgame Analysis handoff, board behavior, 10/100 catalog, Settings, and Play bullet/i18n')
+    console.log('PASS bot modes, board UI, Settings, Shop purchases/application, profile cosmetics, Learn deep links, Play/i18n, and Black-side opening')
   } finally {
     await browser.close()
     if (preview && !preview.killed) preview.kill('SIGTERM')

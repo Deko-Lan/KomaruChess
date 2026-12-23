@@ -1,10 +1,14 @@
 ﻿import { useState, useCallback, useEffect, useMemo } from 'react'
-import { Puzzle, Zap, Trophy, Star, Heart, RotateCw, SkipForward, X, Check, X as XIcon, Clock, Target, Flame, Brain, Trophy as TrophyIcon } from 'lucide-react'
+import { Puzzle, Zap, Star, RotateCw, SkipForward, X, Check, X as XIcon, Target, Flame, Brain, Trophy as TrophyIcon, CalendarDays, Crown } from 'lucide-react'
 import ChessBoard from '../ChessBoard'
+import DailyPuzzlePanel from '../puzzles/DailyPuzzlePanel'
+import SoloChess from '../puzzles/SoloChess'
 import { useAudio } from '../../hooks/useAudio'
 import { Chess } from 'chess.js'
-import { t } from '../../locales/translations'
+import { t as translate } from '../../locales/translations'
 import { useAuth } from '../../context/AuthContext'
+import { awardKomaruCoins } from '../../utils/komaruWallet'
+import { getDailyPuzzleForDate, getLocalDateKey, getRushDurationSeconds, readRushHighScores, survivalRunIsOver, writeRushHighScores } from '../../utils/puzzleModes'
 import { EXCLUSIVE_BOTS } from '../../utils/chess'
 
 // Mock puzzle data
@@ -87,9 +91,14 @@ const readPuzzleCount = (userId, profileCount = 0) => {
   return Math.max(0, Math.floor(Number(profileCount) || 0), localCount, readSolvedPuzzleIds(userId).length)
 }
 
-export default function PuzzlesView({ socket, user, onNavigate }) {
-  const { updateUser } = useAuth()
-  const [mode, setMode] = useState('practice') // 'practice', 'rush', 'battle'
+export default function PuzzlesView({ user, onNavigate }) {
+  const { updateUser, language } = useAuth()
+  const lang = language || 'ru'
+  const isRussian = lang.startsWith('ru')
+  const t = (key, paramsOrLang) => typeof paramsOrLang === 'string'
+    ? translate(key, paramsOrLang)
+    : translate(key, lang, paramsOrLang || {})
+  const [mode, setMode] = useState('practice')
   const [currentPuzzleIndex, setCurrentPuzzleIndex] = useState(0)
   const [game, setGame] = useState(() => new Chess(PUZZLES[0].fen))
   const [puzzle, setPuzzle] = useState(PUZZLES[0])
@@ -98,34 +107,49 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
   const [failed, setFailed] = useState(false)
   const [showSolution, setShowSolution] = useState(false)
   const [streak, setStreak] = useState(0)
-  const [solvedPuzzleIds, setSolvedPuzzleIds] = useState(() => readSolvedPuzzleIds(user?.id))
   const [totalSolved, setTotalSolved] = useState(() => readPuzzleCount(user?.id, user?.puzzlesSolved))
   const [unlockNotice, setUnlockNotice] = useState(null)
   const [rating, setRating] = useState(1500)
+  const [dailyDateKey, setDailyDateKey] = useState(() => getLocalDateKey())
 
   // Puzzle Rush state
+  const [rushMode, setRushMode] = useState('three')
+  const [rushLastMode, setRushLastMode] = useState('three')
   const [rushActive, setRushActive] = useState(false)
-  const [rushTime, setRushTime] = useState(180) // 3 minutes
+  const [rushFinished, setRushFinished] = useState(false)
+  const [rushTime, setRushTime] = useState(180)
   const [rushScore, setRushScore] = useState(0)
+  const [rushStreak, setRushStreak] = useState(0)
+  const [rushMistakes, setRushMistakes] = useState(0)
+  const [rushNewRecord, setRushNewRecord] = useState(false)
+  const [rushHighScores, setRushHighScores] = useState(() => readRushHighScores(user?.id))
   const [rushPuzzleIndex, setRushPuzzleIndex] = useState(0)
   const [rushGame, setRushGame] = useState(null)
   const [rushMoveIndex, setRushMoveIndex] = useState(0)
   const [rushSolved, setRushSolved] = useState(false)
 
-  const { playMove, playCapture, playCheck, playGameEnd, playError, playNotification, setEnabled: setAudioEnabled } = useAudio()
+  const { playMove, playCapture, playCheck, playGameEnd, playError, playNotification } = useAudio()
+  const userId = user?.id || 'guest'
+  const rushDuration = getRushDurationSeconds(rushMode)
+  const dailyPuzzle = useMemo(() => getDailyPuzzleForDate(dailyDateKey, PUZZLES), [dailyDateKey])
 
-  const recordPuzzleSolve = useCallback((puzzleId) => {
-    const userId = user?.id || 'guest'
+  const awardPuzzleCoins = useCallback((amount, rewardId) => {
+    const { wallet, awarded } = awardKomaruCoins(userId, amount, rewardId, user)
+    if (awarded) updateUser({ komaruCoins: wallet.balance, shopInventory: wallet.ownedItems })
+    return awarded
+  }, [userId, user, updateUser])
+
+  const recordPuzzleSolve = useCallback((puzzleId, rewardId = null) => {
     const ids = readSolvedPuzzleIds(userId)
-    if (ids.includes(puzzleId)) return
+    if (ids.includes(puzzleId)) return false
     const previousCount = Math.max(readPuzzleCount(userId, user?.puzzlesSolved), totalSolved)
     const nextCount = previousCount + 1
     const nextIds = [...ids, puzzleId]
     localStorage.setItem(puzzleProgressKey(userId), JSON.stringify(nextIds))
     localStorage.setItem(puzzleCountKey(userId), String(nextCount))
-    setSolvedPuzzleIds(nextIds)
     setTotalSolved(nextCount)
     updateUser({ puzzlesSolved: nextCount })
+    if (rewardId) awardPuzzleCoins(3, rewardId)
 
     const previousUnlocked = Math.floor(previousCount / 3)
     const nextUnlocked = Math.floor(nextCount / 3)
@@ -133,23 +157,53 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
     if (nextUnlocked > previousUnlocked && newlyUnlockedBot) {
       setUnlockNotice({ bot: newlyUnlockedBot, count: nextCount })
     }
-  }, [user, totalSolved, updateUser])
+    return true
+  }, [userId, user?.puzzlesSolved, totalSolved, updateUser, awardPuzzleCoins])
 
-  // Puzzle Rush timer
+  const finishRush = useCallback((finishedMode, score) => {
+    setRushLastMode(finishedMode)
+    const previousScores = readRushHighScores(userId)
+    const previousBest = previousScores[finishedMode] || 0
+    const newRecord = score > previousBest
+    if (newRecord) {
+      const nextScores = { ...previousScores, [finishedMode]: score }
+      writeRushHighScores(userId, nextScores)
+      setRushHighScores(nextScores)
+      if (previousBest === 0) awardPuzzleCoins(8, `puzzle:highscore:${userId}:${finishedMode}`)
+    }
+    setRushNewRecord(newRecord)
+  }, [userId, awardPuzzleCoins])
+
+  const endRush = useCallback((won = false) => {
+    setRushActive(false)
+    setRushFinished(true)
+    finishRush(rushMode, rushScore)
+    playGameEnd(won)
+  }, [finishRush, rushMode, rushScore, playGameEnd])
+
   useEffect(() => {
-    if (!rushActive || rushTime <= 0) return
-    const interval = setInterval(() => {
-      setRushTime(prev => {
-        if (prev <= 1) {
-          setRushActive(false)
-          playGameEnd(false)
-          return 0
-        }
-        return prev - 1
-      })
-    }, 1000)
+    const refreshLocalDate = () => {
+      const today = getLocalDateKey()
+      setDailyDateKey((previous) => previous === today ? previous : today)
+    }
+    const interval = setInterval(refreshLocalDate, 60_000)
     return () => clearInterval(interval)
-  }, [rushActive, rushTime, playGameEnd])
+  }, [])
+
+  useEffect(() => {
+    setTotalSolved(readPuzzleCount(user?.id, user?.puzzlesSolved))
+    setRushHighScores(readRushHighScores(user?.id))
+  }, [user?.id, user?.puzzlesSolved])
+
+  useEffect(() => {
+    if (!rushActive || rushMode === 'survival') return
+    const interval = setInterval(() => setRushTime((previous) => Math.max(0, previous - 1)), 1000)
+    return () => clearInterval(interval)
+  }, [rushActive, rushMode])
+
+  useEffect(() => {
+    if (rushActive && rushMode !== 'survival' && rushTime === 0) endRush(false)
+  }, [rushActive, rushMode, rushTime, endRush])
 
   const currentPracticePuzzle = useMemo(() => PUZZLES[currentPuzzleIndex], [currentPuzzleIndex])
   const currentRushPuzzle = useMemo(() => PUZZLE_RUSH_PUZZLES[rushPuzzleIndex], [rushPuzzleIndex])
@@ -165,7 +219,8 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
   }, [])
 
   const loadRushPuzzle = useCallback((index) => {
-    const p = PUZZLE_RUSH_PUZZLES[index]
+    const puzzleIndex = (index + PUZZLE_RUSH_PUZZLES.length) % PUZZLE_RUSH_PUZZLES.length
+    const p = PUZZLE_RUSH_PUZZLES[puzzleIndex]
     setRushGame(new Chess(p.fen))
     setRushMoveIndex(0)
     setRushSolved(false)
@@ -205,58 +260,55 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
     if (nextMoveIndex >= puzzle.solution.length) {
       setSolved(true)
       setStreak(prev => prev + 1)
-      recordPuzzleSolve(puzzle.id)
+      recordPuzzleSolve(puzzle.id, `puzzle:practice:${userId}:${puzzle.id}`)
       setRating(prev => prev + 12)
       playGameEnd(true)
       playNotification()
     }
-  }, [game, puzzle, moveIndex, solved, failed, playMove, playCapture, playCheck, playGameEnd, playError, playNotification, recordPuzzleSolve])
+  }, [game, puzzle, moveIndex, solved, failed, playMove, playCapture, playCheck, playGameEnd, playError, playNotification, recordPuzzleSolve, userId])
 
-  const handleRushMove = useCallback((move, fen) => {
-    if (!move || rushSolved || !rushActive) return
+  const handleRushMove = useCallback((move) => {
+    if (!move || rushSolved || !rushActive || !rushGame) return
+
+    const expectedMove = currentRushPuzzle.solution[rushMoveIndex]
+    if (move.san !== expectedMove) {
+      setRushGame(new Chess(currentRushPuzzle.fen))
+      setRushMoveIndex(0)
+      setRushSolved(false)
+      setRushStreak(0)
+      const nextMistakes = rushMistakes + 1
+      setRushMistakes(nextMistakes)
+      if (rushMode === 'survival') {
+        if (survivalRunIsOver(nextMistakes)) endRush(false)
+      } else {
+        setRushTime((previous) => Math.max(0, previous - 10))
+      }
+      playError()
+      return
+    }
 
     const newGame = new Chess(rushGame.fen())
     newGame.move({ from: move.from, to: move.to, promotion: move.promotion })
     setRushGame(newGame)
+    if (move.flags.includes('c') || move.flags.includes('e')) playCapture()
+    else playMove()
+    if (newGame.inCheck()) playCheck()
 
-    const expectedMove = currentRushPuzzle.solution[rushMoveIndex]
-    const playedMove = move.san
-
-    if (playedMove === expectedMove) {
-      if (move.flags.includes('c') || move.flags.includes('e')) {
-        playCapture()
-      } else {
-        playMove()
-      }
-      if (newGame.inCheck()) playCheck()
-
-      const nextMoveIndex = rushMoveIndex + 1
-      setRushMoveIndex(nextMoveIndex)
-
-      if (nextMoveIndex >= currentRushPuzzle.solution.length) {
-        // Rush puzzle solved!
-        setRushSolved(true)
-        recordPuzzleSolve(currentRushPuzzle.id)
-        setRushScore(prev => prev + 1)
-        playNotification()
-
-        // Auto-advance after short delay
-        setTimeout(() => {
-          if (rushPuzzleIndex + 1 < PUZZLE_RUSH_PUZZLES.length) {
-            setRushPuzzleIndex(prev => prev + 1)
-            loadRushPuzzle(rushPuzzleIndex + 1)
-          } else {
-            setRushActive(false)
-            playGameEnd(true)
-          }
-        }, 800)
-      }
-    } else {
-      // Wrong move - penalty time
-      setRushTime(prev => Math.max(0, prev - 10))
-      playError()
+    const nextMoveIndex = rushMoveIndex + 1
+    setRushMoveIndex(nextMoveIndex)
+    if (nextMoveIndex >= currentRushPuzzle.solution.length) {
+      setRushSolved(true)
+      recordPuzzleSolve(currentRushPuzzle.id, `puzzle:rush:${userId}:${currentRushPuzzle.id}`)
+      setRushScore((previous) => previous + 1)
+      setRushStreak((previous) => previous + 1)
+      playNotification()
+      setTimeout(() => {
+        const nextIndex = (rushPuzzleIndex + 1) % PUZZLE_RUSH_PUZZLES.length
+        setRushPuzzleIndex(nextIndex)
+        loadRushPuzzle(nextIndex)
+      }, 700)
     }
-  }, [currentRushPuzzle, rushMoveIndex, rushSolved, rushActive, rushPuzzleIndex, playMove, playCapture, playCheck, playNotification, playError, playGameEnd, loadRushPuzzle, recordPuzzleSolve])
+  }, [rushGame, currentRushPuzzle, rushMoveIndex, rushSolved, rushActive, rushMistakes, rushMode, rushPuzzleIndex, rushScore, userId, endRush, playMove, playCapture, playCheck, playNotification, playError, loadRushPuzzle, recordPuzzleSolve])
 
   const handleNextPuzzle = useCallback(() => {
     if (currentPuzzleIndex + 1 < PUZZLES.length) {
@@ -271,17 +323,28 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
 
   const handleStartRush = useCallback(() => {
     setRushActive(true)
-    setRushTime(180)
+    setRushFinished(false)
+    setRushNewRecord(false)
+    setRushTime(rushDuration)
     setRushScore(0)
+    setRushStreak(0)
+    setRushMistakes(0)
     setRushPuzzleIndex(0)
     loadRushPuzzle(0)
-  }, [loadRushPuzzle])
+  }, [loadRushPuzzle, rushDuration])
 
   const formatTime = (seconds) => {
     const mins = Math.floor(seconds / 60)
     const secs = seconds % 60
     return `${mins}:${secs.toString().padStart(2, '0')}`
   }
+  const rushModeOptions = [
+    { id: 'three', label: isRussian ? '3 минуты' : '3 minutes', description: isRussian ? 'Таймер на 3 минуты' : '3-minute countdown' },
+    { id: 'five', label: isRussian ? '5 минут' : '5 minutes', description: isRussian ? 'Таймер на 5 минут' : '5-minute countdown' },
+    { id: 'survival', label: isRussian ? 'Выживание' : 'Survival', description: isRussian ? 'Три ошибки завершают игру' : 'Three mistakes end the run' },
+  ]
+  const selectedRushMode = rushModeOptions.find((option) => option.id === rushMode) || rushModeOptions[0]
+  const lastRushModeLabel = rushModeOptions.find((option) => option.id === rushLastMode)?.label || rushModeOptions[0].label
 
   return (
     <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6">
@@ -304,10 +367,10 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
 
       <div className="card p-4">
         <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="text-komaru-text">Решено задач: <strong>{totalSolved}</strong></span>
-          <span className="text-komaru-textMuted">До следующего бота: {totalSolved % 3}/3</span>
+          <span className="text-komaru-text">{isRussian ? 'Решено задач:' : 'Puzzles solved:'} <strong>{totalSolved}</strong></span>
+          <span className="text-komaru-textMuted">{isRussian ? 'До следующего бота:' : 'Until the next bot:'} {totalSolved % 3}/3</span>
         </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-komaru-bg" role="progressbar" aria-valuenow={totalSolved % 3} aria-valuemin={0} aria-valuemax={3} aria-label="Прогресс разблокировки бота">
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-komaru-bg" role="progressbar" aria-valuenow={totalSolved % 3} aria-valuemin={0} aria-valuemax={3} aria-label={isRussian ? 'Прогресс разблокировки бота' : 'Bot unlock progress'}>
           <div className="h-full rounded-full bg-komaru-accent transition-[width] duration-300" style={{ width: `${(totalSolved % 3) * 100 / 3}%` }} />
         </div>
       </div>
@@ -318,13 +381,13 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
           <div className="flex items-start gap-3">
             <Star className="mt-1 h-5 w-5 shrink-0 text-komaru-accent" />
             <div className="min-w-0 flex-1">
-              <p className="font-semibold text-komaru-text">Открыт новый эксклюзивный бот: {unlockNotice.bot.name}</p>
-              <p className="mt-1 text-sm text-komaru-textMuted">Вы решили {unlockNotice.count} задач.</p>
+              <p className="font-semibold text-komaru-text">{isRussian ? 'Открыт новый эксклюзивный бот:' : 'New exclusive bot unlocked:'} {unlockNotice.bot.name}</p>
+              <p className="mt-1 text-sm text-komaru-textMuted">{isRussian ? 'Решено задач:' : 'Puzzles solved:'} {unlockNotice.count}.</p>
               <button onClick={() => {
                 try { sessionStorage.setItem('komaru_unlock_bot', unlockNotice.bot.id) } catch {}
                 setUnlockNotice(null)
                 onNavigate?.('bots')
-              }} className="btn-primary mt-3">Перейти к боту</button>
+              }} className="btn-primary mt-3">{isRussian ? 'Перейти к боту' : 'Go to bot'}</button>
             </div>
             <button onClick={() => setUnlockNotice(null)} className="btn-ghost p-1" aria-label="Закрыть уведомление"><X className="h-4 w-4" /></button>
           </div>
@@ -333,32 +396,55 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
 
       {/* Mode Selector */}
       <div className="card p-2">
-        <div className="flex gap-1" role="tablist">
+        <div className="grid grid-cols-2 gap-1 sm:grid-cols-5" role="tablist">
           {[
-            { id: 'practice', label: t('practice'), icon: Target, desc: t('learnAtYourOwnPace') },
-            { id: 'rush', label: t('puzzleRush'), icon: Flame, desc: t('threeMinutesMaxPuzzles') },
-            { id: 'battle', label: t('puzzleBattle'), icon: TrophyIcon, desc: t('raceVsOpponentComingSoon') },
+            { id: 'practice', label: t('practice', lang), icon: Target, desc: isRussian ? 'Решайте в своём темпе' : 'Solve at your own pace' },
+            { id: 'daily', label: isRussian ? 'Задача дня' : 'Daily puzzle', icon: CalendarDays, desc: isRussian ? 'Новая задача по местной дате' : 'New puzzle by local date' },
+            { id: 'rush', label: t('puzzleRush', lang), icon: Flame, desc: isRussian ? '3 минуты, 5 минут или выживание' : '3-minute, 5-minute, or survival' },
+            { id: 'solo', label: isRussian ? 'Соло-шахматы' : 'Solo Chess', icon: Crown, desc: isRussian ? 'Оставьте одну фигуру' : 'Leave one piece' },
+            { id: 'battle', label: t('puzzleBattle', lang), icon: TrophyIcon, desc: t('raceVsOpponentComingSoon', lang) },
           ].map(tab => (
             <button
               key={tab.id}
               onClick={() => setMode(tab.id)}
               role="tab"
               aria-selected={mode === tab.id}
-              className={`flex-1 flex items-center gap-2 px-4 py-3 rounded-lg transition-all duration-200 ${
+              className={`flex min-w-0 items-center justify-center gap-2 rounded-lg px-2 py-3 text-left transition-all duration-200 sm:justify-start sm:px-3 ${
                 mode === tab.id
                   ? 'bg-komaru-accent text-komaru-bg shadow-lg'
-                  : 'text-komaru-textMuted hover:text-komaru-text hover:bg-komaru-border'
+                  : 'text-komaru-textMuted hover:bg-komaru-border hover:text-komaru-text'
               }`}
             >
-              <tab.icon className="w-5 h-5" />
-              <div className="hidden sm:block">
-                <div className="font-medium">{tab.label}</div>
-                <div className="text-xs opacity-80">{tab.desc}</div>
+              <tab.icon className="h-5 w-5 shrink-0" />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium">{tab.label}</div>
+                <div className="hidden truncate text-xs opacity-80 sm:block">{tab.desc}</div>
               </div>
             </button>
           ))}
         </div>
       </div>
+
+      {mode === 'daily' && (
+        <DailyPuzzlePanel
+          key={`${userId}:${dailyDateKey}`}
+          dateKey={dailyDateKey}
+          puzzle={dailyPuzzle}
+          user={user}
+          lang={lang}
+          awardCoins={awardPuzzleCoins}
+          onSolve={recordPuzzleSolve}
+        />
+      )}
+
+      {mode === 'solo' && (
+        <SoloChess
+          user={user}
+          lang={lang}
+          awardCoins={awardPuzzleCoins}
+          onSolve={recordPuzzleSolve}
+        />
+      )}
 
       {/* Practice Mode */}
       {mode === 'practice' && (
@@ -407,7 +493,7 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
                 </button>
                 <button onClick={handleNextPuzzle} disabled={currentPuzzleIndex >= PUZZLES.length - 1} className="w-full btn-primary">
                   <SkipForward className="w-4 h-4 mr-1" />
-                  Next Puzzle
+                  {isRussian ? 'Следующая задача' : 'Next puzzle'}
                 </button>
               </div>
             </div>
@@ -449,8 +535,8 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
 
               {failed && (
                 <div className="mt-4 p-4 bg-red-500/10 border border-red-500/30 rounded-lg">
-                  <p className="text-red-400 font-medium">Incorrect move. The solution was: <span className="font-mono">{puzzle.solution.join(' ')}</span></p>
-                  <button onClick={handleRetryPuzzle} className="mt-2 btn-primary text-sm">Try Again</button>
+                  <p className="text-red-400 font-medium">{isRussian ? 'Неверный ход. Решение:' : 'Incorrect move. The solution was:'} <span className="font-mono">{puzzle.solution.join(' ')}</span></p>
+                  <button onClick={handleRetryPuzzle} className="mt-2 btn-primary text-sm">{isRussian ? 'Попробовать снова' : 'Try again'}</button>
                 </div>
               )}
 
@@ -468,82 +554,82 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
       {/* Puzzle Rush Mode */}
       {mode === 'rush' && (
         <div className="flex flex-col gap-6">
-          {/* Rush Header */}
-          <div className="card p-4">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <section className="card p-4">
+            <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div className="flex items-center gap-4">
-                <div className={`w-16 h-16 rounded-xl flex items-center justify-center text-3xl ${rushActive ? 'bg-komaru-accent/20 border-2 border-komaru-accent animate-pulse' : 'bg-komaru-bg border border-komaru-border'}`}>
-                  <Flame className={`w-8 h-8 ${rushActive ? 'text-komaru-accent' : 'text-komaru-textMuted'}`} />
-                </div>
+                <div className={`flex h-14 w-14 items-center justify-center rounded-xl ${rushActive ? 'border-2 border-komaru-accent bg-komaru-accent/20 animate-pulse' : 'border border-komaru-border bg-komaru-bg'}`}><Flame className={`h-7 w-7 ${rushActive ? 'text-komaru-accent' : 'text-komaru-textMuted'}`} /></div>
                 <div>
-                  <h3 className="text-xl font-bold text-komaru-text">{t('puzzleRush')}</h3>
-                  <p className="text-komaru-textMuted">{t('solveAsManyPuzzlesIn3Minutes')}</p>
+                  <h3 className="text-xl font-bold text-komaru-text">{t('puzzleRush', lang)} · {selectedRushMode.label}</h3>
+                  <p className="text-sm text-komaru-textMuted">{isRussian ? 'Счёт — решённые задачи. Серия растёт за каждый верный ответ подряд.' : 'Score counts solved puzzles. The streak grows with each consecutive correct answer.'}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-6">
-                <div className="text-center">
-                  <div className={`text-3xl font-bold font-mono ${rushTime <= 30 ? 'text-red-400 animate-pulse' : 'text-komaru-text'}`}>
-                    {formatTime(rushTime)}
-                  </div>
-                  <div className="text-xs text-komaru-textMuted">Time Remaining</div>
+              {rushActive && (
+                <div className="flex flex-wrap items-center gap-5">
+                  {rushMode !== 'survival' ? (
+                    <div className="text-center">
+                      <div className={`font-mono text-3xl font-bold ${rushTime <= 30 ? 'text-red-400 animate-pulse' : 'text-komaru-text'}`}>{formatTime(rushTime)}</div>
+                      <div className="text-xs text-komaru-textMuted">{isRussian ? 'Осталось' : 'Time left'}</div>
+                    </div>
+                  ) : (
+                    <div className="text-center">
+                      <div className="font-mono text-3xl font-bold text-red-400">{rushMistakes}/3</div>
+                      <div className="text-xs text-komaru-textMuted">{isRussian ? 'Ошибки' : 'Mistakes'}</div>
+                    </div>
+                  )}
+                  <div className="text-center"><div className="font-mono text-3xl font-bold text-komaru-accent">{rushScore}</div><div className="text-xs text-komaru-textMuted">{isRussian ? 'Решено' : 'Solved'}</div></div>
+                  <div className="text-center"><div className="font-mono text-3xl font-bold text-green-400">{rushStreak}</div><div className="text-xs text-komaru-textMuted">{isRussian ? 'Серия' : 'Streak'}</div></div>
                 </div>
-                <div className="text-center">
-                  <div className="text-3xl font-bold font-mono text-komaru-accent">{rushScore}</div>
-                  <div className="text-xs text-komaru-textMuted">Score</div>
-                </div>
-                {rushActive && (
-                  <div className="text-center">
-                    <div className="text-3xl font-bold font-mono text-green-400">{rushPuzzleIndex + 1}</div>
-                    <div className="text-xs text-komaru-textMuted">Current</div>
-                  </div>
-                )}
-              </div>
+              )}
             </div>
-          </div>
+          </section>
 
-          {!rushActive ? (
-            <div className="card flex flex-col items-center justify-center py-16">
-              <div className="w-24 h-24 rounded-full bg-komaru-accent/20 border border-komaru-accent/30 flex items-center justify-center mb-6">
-                <Flame className="w-12 h-12 text-komaru-accent" />
+          {!rushActive && (
+            <section className="card p-4 md:p-6">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div><h3 className="text-lg font-semibold text-komaru-text">{isRussian ? 'Выберите режим' : 'Choose a mode'}</h3><p className="mt-1 text-sm text-komaru-textMuted">{isRussian ? 'Рекорды сохраняются отдельно для каждого игрока и режима.' : 'High scores are stored separately for each player and mode.'}</p></div>
+                <div className="hidden h-12 w-12 items-center justify-center rounded-full bg-komaru-accent/10 sm:flex"><TrophyIcon className="h-6 w-6 text-komaru-accent" /></div>
               </div>
-              <h3 className="text-2xl font-bold text-komaru-text mb-2">Puzzle Rush</h3>
-              <p className="text-komaru-textMuted text-center max-w-md mb-6">
-                You have 3 minutes to solve as many puzzles as possible. Each wrong move costs 10 seconds. How high can you score?
-              </p>
-              <button onClick={handleStartRush} className="btn-primary text-lg px-8 py-3 flex items-center gap-2">
-                <Flame className="w-5 h-5" />
-                {t('startRush')}
-              </button>
-              <div className="mt-6 text-center">
-                <p className="text-sm text-komaru-textMuted">{t('bestScore')}: <span className="font-bold text-komaru-accent">12</span></p>
+              <div className="grid gap-3 md:grid-cols-3">
+                {rushModeOptions.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={rushMode === option.id}
+                    onClick={() => setRushMode(option.id)}
+                    className={`rounded-xl border p-4 text-left transition-colors ${rushMode === option.id ? 'border-komaru-accent bg-komaru-accent/10' : 'border-komaru-border bg-komaru-bg hover:border-komaru-accent/50'}`}
+                  >
+                    <span className="block font-semibold text-komaru-text">{option.label}</span>
+                    <span className="mt-1 block text-sm text-komaru-textMuted">{option.description}</span>
+                    <span className="mt-3 block text-sm text-komaru-textMuted">{isRussian ? 'Рекорд' : 'Best'}: <strong className="text-komaru-accent">{rushHighScores[option.id] || 0}</strong></span>
+                  </button>
+                ))}
               </div>
-            </div>
-          ) : (
-            <div className="flex flex-col lg:flex-row gap-6">
-              <div className="lg:w-64 flex-shrink-0">
-                <div className="card p-4">
-                  <h3 className="font-semibold text-komaru-text mb-4">{t('progress')}</h3>
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-komaru-textMuted">Puzzles Solved</span>
-                      <span className="font-bold text-komaru-accent">{rushScore}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-komaru-textMuted">Current Puzzle</span>
-                      <span className="font-bold text-komaru-text">{rushPuzzleIndex + 1}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-komaru-textMuted">Time Left</span>
-                      <span className={`font-bold font-mono ${rushTime <= 30 ? 'text-red-400' : 'text-komaru-text'}`}>{formatTime(rushTime)}</span>
-                    </div>
-                    <div className="h-2 bg-komaru-bg rounded-full overflow-hidden mt-4">
-                      <div className="h-full bg-komaru-accent transition-all duration-300" style={{ width: `${(rushTime / 180) * 100}%` }} />
-                    </div>
-                  </div>
+              <div className="mt-5 flex flex-col gap-4 border-t border-komaru-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="max-w-2xl text-sm text-komaru-textMuted">{rushMode === 'survival' ? (isRussian ? 'В режиме выживания игра заканчивается после трёх ошибок. Неверный ход сбрасывает серию.' : 'Survival ends after three mistakes. A wrong move resets the streak.') : (isRussian ? 'Неверный ход отнимает 10 секунд и сбрасывает серию.' : 'A wrong move costs 10 seconds and resets the streak.')}</div>
+                <button onClick={handleStartRush} className="btn-primary flex shrink-0 items-center justify-center gap-2 px-6 py-3 text-lg"><Flame className="h-5 w-5" />{isRussian ? 'Начать' : 'Start'}</button>
+              </div>
+            </section>
+          )}
+
+          {rushActive && (
+            <div className="flex flex-col gap-6 lg:flex-row">
+              <aside className="card h-fit p-4 lg:w-64">
+                <h3 className="mb-4 font-semibold text-komaru-text">{isRussian ? 'Прогресс' : 'Progress'}</h3>
+                <div className="space-y-3 text-sm">
+                  <div className="flex justify-between"><span className="text-komaru-textMuted">{isRussian ? 'Задач решено' : 'Puzzles solved'}</span><strong className="text-komaru-accent">{rushScore}</strong></div>
+                  <div className="flex justify-between"><span className="text-komaru-textMuted">{isRussian ? 'Серия подряд' : 'Solved streak'}</span><strong className="text-green-400">{rushStreak}</strong></div>
+                  <div className="flex justify-between"><span className="text-komaru-textMuted">{isRussian ? 'Личный рекорд' : 'Personal best'}</span><strong className="text-komaru-text">{rushHighScores[rushMode] || 0}</strong></div>
+                  {rushMode === 'survival' ? (
+                    <div className="flex justify-between"><span className="text-komaru-textMuted">{isRussian ? 'Ошибки' : 'Mistakes'}</span><strong className="text-red-400">{rushMistakes}/3</strong></div>
+                  ) : (
+                    <>
+                      <div className="flex justify-between"><span className="text-komaru-textMuted">{isRussian ? 'Осталось времени' : 'Time left'}</span><strong className={`font-mono ${rushTime <= 30 ? 'text-red-400' : 'text-komaru-text'}`}>{formatTime(rushTime)}</strong></div>
+                      <div className="h-2 overflow-hidden rounded-full bg-komaru-bg" role="progressbar" aria-valuenow={rushTime} aria-valuemin={0} aria-valuemax={rushDuration} aria-label={isRussian ? 'Оставшееся время' : 'Time remaining'}><div className="h-full bg-komaru-accent transition-[width] duration-300" style={{ width: `${Math.max(0, (rushTime / rushDuration) * 100)}%` }} /></div>
+                    </>
+                  )}
                 </div>
-              </div>
-
-              <div className="flex-1">
+              </aside>
+              <div className="min-w-0 flex-1">
                 <div className="card p-4">
                   <ChessBoard
                     game={rushGame}
@@ -552,8 +638,8 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
                     clockRunning={false}
                     orientation={currentRushPuzzle.fen.split(' ')[1] === 'b' ? 'black' : 'white'}
                     flipped={currentRushPuzzle.fen.split(' ')[1] === 'b'}
-                    showCoords={true}
-                    enableSounds={true}
+                    showCoords
+                    enableSounds
                     lastMove={null}
                     check={rushGame?.inCheck()}
                   />
@@ -562,18 +648,15 @@ export default function PuzzlesView({ socket, user, onNavigate }) {
             </div>
           )}
 
-          {rushTime <= 0 && rushScore > 0 && (
-            <div className="card p-6 text-center animate-in zoom-in">
-              <div className="w-20 h-20 rounded-full bg-green-500/20 flex items-center justify-center mx-auto mb-4">
-                <TrophyIcon className="w-10 h-10 text-green-400" />
-              </div>
-              <h3 className="text-2xl font-bold text-komaru-text mb-2">{t('timesUp')}</h3>
-              <p className="text-komaru-textMuted mb-4">{t('youSolvedPuzzles', { count: rushScore })}</p>
-              <button onClick={handleStartRush} className="btn-primary flex items-center gap-2 mx-auto">
-                <RotateCw className="w-4 h-4" />
-                Play Again
-              </button>
-            </div>
+          {rushFinished && !rushActive && (
+            <section className="card p-6 text-center animate-in zoom-in" role="status">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-komaru-accent/10"><TrophyIcon className="h-8 w-8 text-komaru-accent" /></div>
+              <h3 className="text-2xl font-bold text-komaru-text">{isRussian ? 'Забег завершён' : 'Run complete'} · {lastRushModeLabel}</h3>
+              <p className="mt-2 text-komaru-textMuted">{isRussian ? 'Решено задач' : 'Puzzles solved'}: <strong className="text-komaru-text">{rushScore}</strong>{rushLastMode === 'survival' ? ` · ${isRussian ? 'ошибок' : 'mistakes'}: ${rushMistakes}/3` : ` · ${isRussian ? 'серия' : 'streak'}: ${rushStreak}`}</p>
+              <p className="mt-1 text-sm text-komaru-textMuted">{isRussian ? 'Личный рекорд режима' : 'Mode best'}: <strong className="text-komaru-accent">{rushHighScores[rushLastMode] || 0}</strong></p>
+              {rushNewRecord && <p className="mt-2 font-semibold text-komaru-accent">{isRussian ? 'Новый личный рекорд!' : 'New personal best!'}</p>}
+              <button onClick={handleStartRush} className="btn-primary mx-auto mt-5 flex items-center gap-2"><RotateCw className="h-4 w-4" />{isRussian ? 'Играть снова' : 'Play again'}</button>
+            </section>
           )}
         </div>
       )}

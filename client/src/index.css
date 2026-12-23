@@ -201,6 +201,25 @@ body {
   outline: 2px solid #0369A1;
   outline-offset: 2px;
 }
+[data-theme="light"] .komaru-sidebar {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+}
+[data-theme="light"] .komaru-sidebar button,
+[data-theme="light"] .komaru-sidebar button svg,
+[data-theme="light"] .komaru-sidebar [data-sidebar-label],
+[data-theme="light"] .komaru-sidebar .text-komaru-text,
+[data-theme="light"] .komaru-sidebar .text-komaru-textMuted,
+[data-theme="light"] .komaru-sidebar .text-komaru-accent,
+[data-theme="light"] .komaru-sidebar .text-amber-400,
+[data-theme="light"] .komaru-sidebar .text-red-400 {
+  color: #0F172A !important;
+  stroke: currentColor;
+}
+[data-theme="light"] .komaru-sidebar button:hover,
+[data-theme="light"] .komaru-sidebar button:hover svg {
+  color: #0F172A !important;
+}
 
 /* ---------- Modal / menu enter animations ---------- */
 @keyframes annotation-mark-in {
@@ -352,6 +371,36 @@ body {
 
   .board-square-dark {
     background-color: var(--komaru-board-dark);
+  }
+
+  .komaru-board-grid {
+    display: grid !important;
+    grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+    grid-template-rows: repeat(8, minmax(0, 1fr)) !important;
+    aspect-ratio: 1 / 1 !important;
+    overflow: hidden;
+  }
+
+  .komaru-board-cell {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    aspect-ratio: 1 / 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .komaru-board-preview {
+    width: 100%;
+    max-width: 360px;
+    aspect-ratio: 1 / 1;
+    align-self: center;
+    flex-shrink: 0;
+    margin: 0 auto;
   }
 
   .scrollbar-thin {

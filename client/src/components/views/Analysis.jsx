@@ -246,8 +246,20 @@ export default function AnalysisView({ socket, user, onNavigate }) {
     return evaluation.score < -0.2
   }, [evaluation])
 
+  const analysisMoveBadge = useMemo(() => {
+    const history = game.history({ verbose: true })
+    const last = history.at(-1)
+    if (!last) return null
+    const ply = history.length - 1
+    const moveKey = Math.floor(ply / 2) + 1 + (last.color === 'b' ? 0.5 : 0)
+    const classification = moveClassifications[moveKey]
+    const isCastle = last.flags.includes('k') || last.flags.includes('q')
+    const badgeSquare = analysisChess960 && isCastle ? `${last.flags.includes('k') ? 'g' : 'c'}${last.color === 'w' ? '1' : '8'}` : last.to
+    return classification ? { square: badgeSquare, quality: classification.quality } : null
+  }, [game, moveClassifications, analysisChess960])
+
   return (
-    <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6">
+    <div className="flex min-w-0 flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="flex items-center gap-4 flex-wrap">
@@ -298,9 +310,9 @@ export default function AnalysisView({ socket, user, onNavigate }) {
       </div>
 
       {/* Main Layout: Board + Engine Panel */}
-      <div className="flex flex-col lg:flex-row gap-6">
+      <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         {/* Board Area */}
-        <div className={`${showEnginePanel ? 'lg:w-2/3' : 'w-full'} flex flex-col gap-4`}>
+        <div className={`${showEnginePanel ? 'lg:col-span-1' : 'lg:col-span-2'} flex min-w-0 flex-col gap-4`}>
           {/* Evaluation Bar */}
           <div className="card p-4">
             <div className="flex items-center justify-between mb-3">
@@ -366,6 +378,7 @@ export default function AnalysisView({ socket, user, onNavigate }) {
             bestLines={bestLines}
             arrows={arrows}
             lastMove={lastMove}
+            moveQualityBadge={analysisMoveBadge}
             check={game.inCheck()}
             highlightSquares={bestLines.length > 0 ? [bestLines[0].move] : []}
           />
@@ -452,7 +465,7 @@ export default function AnalysisView({ socket, user, onNavigate }) {
 
         {/* Engine Panel */}
         {showEnginePanel && (
-          <div className="lg:w-1/3 flex flex-col gap-4 min-w-0">
+          <div className="flex min-w-0 flex-col gap-4">
             {/* Top Lines */}
             <div className="card flex-1 overflow-hidden">
               <div className="p-4 border-b border-komaru-border flex items-center justify-between">

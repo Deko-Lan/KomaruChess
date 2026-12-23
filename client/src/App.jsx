@@ -10,13 +10,16 @@ import LearnView from './components/views/Learn'
 import LoginView from './components/views/LoginView'
 import ProfileView from './components/views/ProfileView'
 import SettingsView from './components/views/Settings'
+import ShopView from './components/views/Shop'
 import FriendsView from './components/views/FriendsView'
 import { CommunityView, SpectateView, TournamentView } from './components/views/MoreViews'
 import { useAuth } from './context/AuthContext'
 import { useSocket } from './hooks/useSocket'
+import { applyBoardColors, getBoardColors, getSavedPieceSet } from './utils/pieceSets.js'
+import { applyAnnotationColor, getSavedAnnotationColor } from './utils/annotationColors.js'
 
 // Hash-based routing: all tabs use #play, #bots, #puzzles, etc.
-const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'leaderboard', 'spectate', 'community', 'profile', 'settings']
+const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'leaderboard', 'spectate', 'community', 'profile', 'settings', 'shop']
 
 function ViewContent({ currentView, socket, user, onNavigate, addNotification, onlineCount }) {
   switch (currentView) {
@@ -46,6 +49,8 @@ function ViewContent({ currentView, socket, user, onNavigate, addNotification, o
       return <ProfileView socket={socket} user={user} onNavigate={onNavigate} />
     case 'settings':
       return <SettingsView socket={socket} user={user} onNavigate={onNavigate} />
+    case 'shop':
+      return <ShopView user={user} />
     default:
       return <PlayView socket={socket} user={user} onNavigate={onNavigate} addNotification={addNotification} />
   }
@@ -59,6 +64,12 @@ function App() {
   const [notifications, setNotifications] = useState([])
   const [onlineCount, setOnlineCount] = useState(0)
   const [openChallengeCount, setOpenChallengeCount] = useState(0)
+
+  useEffect(() => {
+    applyBoardColors(getBoardColors())
+    applyAnnotationColor(getSavedAnnotationColor(user?.id, user), user?.id, user)
+    document.documentElement.style.setProperty('--komaru-piece-set', getSavedPieceSet(user))
+  }, [user])
 
   const toggleSidebar = useCallback(() => {
     if (window.innerWidth < 1024) setSidebarOpen(open => !open)

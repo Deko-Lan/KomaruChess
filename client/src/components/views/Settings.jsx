@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
-import { Globe, Flag, ChevronDown, Check, Sun, Moon, Trash2, Search, X, Eye, EyeOff, Lock, Volume2, VolumeX } from 'lucide-react'
+import { Globe, Flag, ChevronDown, Check, Sun, Moon, Trash2, Search, X, Eye, EyeOff, Lock, Volume2, VolumeX, ShoppingBag } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { t, getCountryName, LANGUAGES } from '../../locales/translations'
 import { getFlagEmoji } from '../../services/geoip'
 import { ColorPicker } from './ColorPicker'
-import { PIECE_SETS, FREE_PIECE_SETS, EXCLUSIVE_PIECE_SETS, getBoardColors, getSavedPieceSet, getPieceAssetUrl, getPieceSetDefinition, getPieceSetProgress, getPieceSetUnlockLabel, isPieceSetUnlocked, savePieceSet } from '../../utils/pieceSets'
+import { PIECE_SETS, FREE_PIECE_SETS, EXCLUSIVE_PIECE_SETS, applyBoardColors as setBoardColorScheme, getBoardColors, getSavedPieceSet, getPieceAssetUrl, getPieceSetDefinition, getPieceSetProgress, getPieceSetUnlockLabel, isPieceSetUnlocked, savePieceSet } from '../../utils/pieceSets'
+import { getKomaruWallet } from '../../utils/komaruWallet.js'
 import { ANNOTATION_COLORS, getSavedAnnotationColor, saveAnnotationColor } from '../../utils/annotationColors'
 import { getSavedAudioEnabled, saveAudioEnabled } from '../../utils/audioSettings.js'
 
@@ -23,6 +24,10 @@ const BOARD_SCHEMES = [
   { id: 'brown-blue', label: 'Коричневая классика', labelEn: 'Classic brown', labelVi: 'Nâu cổ điển', light: '#F0D9B5', dark: '#B58863' },
   { id: 'purple-orange', label: 'Лавандовая', labelEn: 'Lavender', labelVi: 'Tím oải hương', light: '#E6C9F5', dark: '#A267B8' },
   { id: 'gray-red', label: 'Серо-сиреневая', labelEn: 'Gray and lilac', labelVi: 'Xám và tím nhạt', light: '#F2F2F2', dark: '#9999FF' },
+  { id: 'neon', label: 'Неоновая', labelEn: 'Neon', labelVi: 'Neon', light: '#E9F8FF', dark: '#1D6B91', premium: true },
+  { id: 'marble', label: 'Мрамор', labelEn: 'Marble', labelVi: 'Đá cẩm thạch', light: '#F5F1EA', dark: '#77756E', premium: true },
+  { id: 'emerald', label: 'Изумрудная', labelEn: 'Emerald', labelVi: 'Ngọc lục bảo', light: '#D6F0E0', dark: '#0F6B4F', premium: true },
+  { id: 'royal', label: 'Королевская', labelEn: 'Royal', labelVi: 'Hoàng gia', light: '#E8DBFF', dark: '#59369B', premium: true },
 ]
 
 const BACKGROUND_OPTIONS = [
@@ -37,7 +42,7 @@ const COUNTRY_CODES = [
   'UA', 'VN', 'OTHER',
 ]
 
-function SettingsView({ user }) {
+function SettingsView({ user, onNavigate }) {
   const { language, changeLanguage, geoCountry, changeCountry, resetCache, updateUser } = useAuth()
   const { theme, toggleTheme, isDark } = useTheme()
   const lang = language || 'ru'
@@ -83,6 +88,13 @@ function SettingsView({ user }) {
     )
   }, [languageSearch])
 
+  const [walletVersion, setWalletVersion] = useState(0)
+  useEffect(() => {
+    const refreshWallet = () => setWalletVersion(version => version + 1)
+    window.addEventListener('komaru:wallet-change', refreshWallet)
+    return () => window.removeEventListener('komaru:wallet-change', refreshWallet)
+  }, [])
+  const ownedShopItems = useMemo(() => new Set(getKomaruWallet(user?.id, user).ownedItems), [user, walletVersion])
   const pieceProgress = useMemo(() => getPieceSetProgress(user), [user])
   const filteredPieceSets = useMemo(() => {
     const source = pieceCatalogFilter === 'free'
@@ -212,18 +224,11 @@ function SettingsView({ user }) {
   }, [theme]) // Re-apply when theme changes
 
   // Apply board scheme to CSS variables
-  const applyBoardScheme = (scheme) => {
-    const root = document.documentElement
-    root.style.setProperty('--komaru-board-dark', scheme.dark)
-    root.style.setProperty('--komaru-board-light', scheme.light)
-    root.style.setProperty('--board-dark', scheme.dark)
-    root.style.setProperty('--board-light', scheme.light)
-    localStorage.setItem('komaru_board_colors', JSON.stringify({ light: scheme.light, dark: scheme.dark }))
-  }
+  const applyBoardScheme = (scheme, schemeId = boardScheme) => setBoardColorScheme(scheme, schemeId)
 
   useEffect(() => {
     const scheme = boardScheme === 'custom' ? customBoardColors : BOARD_SCHEMES.find((item) => item.id === boardScheme) || BOARD_SCHEMES[0]
-    applyBoardScheme(scheme)
+    applyBoardScheme(scheme, boardScheme)
   }, [boardScheme, customBoardColors])
 
   // Save board scheme to localStorage
@@ -252,13 +257,16 @@ function SettingsView({ user }) {
     else document.documentElement.style.removeProperty('--komaru-page-bg-image')
   }, [customBackgroundImage])
 
-  const handleAnnotationColorChange = (colorId) => setAnnotationColorId(saveAnnotationColor(colorId))
+  const handleAnnotationColorChange = (colorId) => setAnnotationColorId(saveAnnotationColor(colorId, user))
 
   return (
     <div className="flex flex-col h-full w-full max-w-3xl mx-auto px-4 py-6 gap-6">
-      <h1 className="text-2xl md:text-3xl font-bold text-komaru-text">
-        {t('settings', lang)}
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl md:text-3xl font-bold text-komaru-text">{t('settings', lang)}</h1>
+        <button type="button" data-testid="settings-open-shop" onClick={() => onNavigate?.('shop')} className="inline-flex items-center gap-2 rounded-lg border border-komaru-border bg-komaru-card px-3 py-2 text-sm font-semibold text-komaru-text transition-colors hover:border-komaru-accent/60 hover:text-komaru-accent">
+          <ShoppingBag className="h-4 w-4" aria-hidden="true" />{lang === 'ru' ? 'Магазин и коллекция' : lang === 'vi' ? 'Cửa hàng và bộ sưu tập' : 'Shop & collection'}
+        </button>
+      </div>
 
       {/* Language */}
       <div className="card p-6">
@@ -443,7 +451,7 @@ function SettingsView({ user }) {
 
         <div className="flex flex-col lg:flex-row gap-6">
           {/* Left: Tabs & controls */}
-          <div className="flex-1 min-w-0">
+          <div data-testid="settings-board-controls" className="flex-1 min-w-0">
             {/* Tabs */}
             <div className="flex border-b border-komaru-border mb-6">
               <button
@@ -483,40 +491,51 @@ function SettingsView({ user }) {
               <>
                 <p className="text-sm text-komaru-textMuted mb-4">
                   {lang === 'ru'
-                    ? 'Цветовая схема доски по умолчанию — голубо-белая.'
+                    ? 'Выберите палитру доски. Неон, мрамор, изумрудная и королевская темы открываются в магазине.'
                     : lang === 'vi'
-                    ? 'Màu sẵn của bàn cờ mặc định là trắng xanh.'
-                    : 'Default board color scheme is blue-white.'}
+                    ? 'Chọn bảng màu bàn cờ. Các chủ đề Neon, Marble, Emerald và Royal có trong cửa hàng.'
+                    : 'Choose a board palette. Neon, Marble, Emerald and Royal themes are available in the shop.'}
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {BOARD_SCHEMES.map((scheme) => (
-                    <button
-                      key={scheme.id}
-                      data-testid={`board-scheme-${scheme.id}`}
-                      aria-pressed={boardScheme === scheme.id}
-                      onClick={() => {
-                        setBoardScheme(scheme.id)
-                        saveBoardScheme(scheme.id)
-                        applyBoardScheme(scheme)
-                      }}
-                      className={`flex items-center gap-3 px-4 py-4 rounded-xl border transition-all ${
-                        boardScheme === scheme.id
-                          ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
-                          : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text'
-                      }`}
-                    >
-                      <div className="w-10 h-10 rounded-lg border border-komaru-border flex items-center justify-center overflow-hidden relative">
-                        <div className="absolute inset-0 flex">
-                          <div className="w-1/2 h-full" style={{ backgroundColor: scheme.light }} />
-                          <div className="w-1/2 h-full" style={{ backgroundColor: scheme.dark }} />
+                  {BOARD_SCHEMES.map((scheme) => {
+                    const unlocked = !scheme.premium || ownedShopItems.has(`theme:${scheme.id}`)
+                    return (
+                      <button
+                        key={scheme.id}
+                        type="button"
+                        data-testid={`board-scheme-${scheme.id}`}
+                        data-theme-locked={!unlocked}
+                        aria-pressed={boardScheme === scheme.id}
+                        onClick={() => {
+                          if (!unlocked) {
+                            try { sessionStorage.setItem('komaru_shop_category', 'themes') } catch {}
+                            onNavigate?.('shop')
+                            return
+                          }
+                          setBoardScheme(scheme.id)
+                          saveBoardScheme(scheme.id)
+                          applyBoardScheme(scheme, scheme.id)
+                        }}
+                        className={`flex min-w-0 items-center gap-3 rounded-xl border px-3 py-4 text-left transition-all sm:px-4 ${
+                          boardScheme === scheme.id
+                            ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-text'
+                            : unlocked ? 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:border-komaru-accent/50 hover:text-komaru-text' : 'border-komaru-border/70 bg-komaru-bg/60 text-komaru-textMuted hover:border-komaru-accent/50'
+                        }`}
+                      >
+                        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-komaru-border">
+                          <div className="absolute inset-0 flex">
+                            <div className="h-full w-1/2" style={{ backgroundColor: scheme.light }} />
+                            <div className="h-full w-1/2" style={{ backgroundColor: scheme.dark }} />
+                          </div>
                         </div>
-                      </div>
-                      <div>
-                        <span className="font-medium text-komaru-text">{lang === 'ru' ? scheme.label : lang === 'vi' ? scheme.labelVi : scheme.labelEn}</span>
-                      </div>
-                      {boardScheme === scheme.id && <Check className="w-4 h-4 text-komaru-accent ml-auto" />}
-                    </button>
-                  ))}
+                        <div className="min-w-0 flex-1">
+                          <span className="block truncate font-medium text-komaru-text">{lang === 'ru' ? scheme.label : lang === 'vi' ? scheme.labelVi : scheme.labelEn}</span>
+                          {scheme.premium && !unlocked && <span className="mt-1 block text-xs text-komaru-accent">{lang === 'ru' ? 'Открыть в магазине' : lang === 'vi' ? 'Mở trong cửa hàng' : 'Unlock in shop'}</span>}
+                        </div>
+                        {boardScheme === scheme.id && unlocked ? <Check className="h-4 w-4 shrink-0 text-komaru-accent" /> : scheme.premium && !unlocked ? <Lock className="h-4 w-4 shrink-0 text-komaru-textMuted" aria-hidden="true" /> : null}
+                      </button>
+                    )
+                  })}
                 </div>
                 <div className="mt-5 rounded-xl border border-komaru-border p-4">
                   <p className="mb-3 text-sm font-semibold text-komaru-text">{lang === 'ru' ? 'Свои цвета клеток' : lang === 'vi' ? 'Màu ô tùy chỉnh' : 'Custom square colors'}</p>
@@ -533,10 +552,10 @@ function SettingsView({ user }) {
               <>
                 <p className="mb-3 text-sm text-komaru-textMuted">
                   {lang === 'ru'
-                    ? 'Десять базовых стилей открыты сразу. Ещё сто наборов открываются за задачи, победы над сильными ботами и уроки.'
+                    ? 'Десять базовых стилей открыты сразу. Эксклюзивные наборы можно получить за достижения или купить в магазине.'
                     : lang === 'vi'
-                    ? 'Mười kiểu cơ bản được mở sẵn. Một trăm bộ khác mở khóa qua câu đố, thắng bot mạnh và bài học.'
-                    : 'Ten base styles are free. One hundred more unlock through puzzles, wins against stronger bots, and lessons.'}
+                    ? 'Mười kiểu cơ bản được mở sẵn. Có thể nhận bộ độc quyền qua thành tích hoặc mua trong cửa hàng.'
+                    : 'Ten base styles are free. Exclusive sets can be earned through achievements or purchased in the shop.'}
                 </p>
                 <div className="mb-3 flex flex-wrap gap-2 text-xs">
                   <span className="rounded-full bg-komaru-accent/10 px-3 py-1.5 font-semibold text-komaru-accent">{FREE_PIECE_SETS.length} {lang === 'ru' ? 'бесплатно' : lang === 'vi' ? 'miễn phí' : 'free'}</span>
@@ -572,7 +591,12 @@ function SettingsView({ user }) {
                         aria-pressed={selected}
                         onClick={() => {
                           setPiecePreviewSet(pieceSet.id)
-                          if (!unlocked || !savePieceSet(pieceSet.id, user)) return
+                          if (!unlocked) {
+                            try { sessionStorage.setItem('komaru_shop_category', 'pieces') } catch {}
+                            onNavigate?.('shop')
+                            return
+                          }
+                          if (!savePieceSet(pieceSet.id, user)) return
                           setPieceSetState(pieceSet.id)
                           document.documentElement.style.setProperty('--komaru-piece-set', pieceSet.id)
                         }}
@@ -660,7 +684,7 @@ function SettingsView({ user }) {
           </div>
 
           {/* Right: Live board preview with figures */}
-          <div className="w-full max-w-sm lg:w-72 aspect-square grid grid-cols-8 grid-rows-8 border border-komaru-border rounded-xl overflow-hidden shadow-lg">
+          <div data-testid="settings-board-preview" className="komaru-board-preview komaru-board-grid relative grid grid-cols-8 grid-rows-8 border border-komaru-border rounded-xl shadow-lg">
             {Array.from({ length: 64 }, (_, i) => {
               const row = Math.floor(i / 8)
               const col = i % 8
@@ -669,7 +693,7 @@ function SettingsView({ user }) {
                 : row === 1 || row === 6 ? 'P' : null
               const color = row < 2 ? 'b' : 'w'
               return (
-                <div key={i} className="aspect-square flex items-center justify-center" style={{ backgroundColor: (row + col) % 2 === 0 ? activeBoardColors.light : activeBoardColors.dark }}>
+                <div key={i} data-preview-cell={i} className="komaru-board-cell" style={{ backgroundColor: (row + col) % 2 === 0 ? activeBoardColors.light : activeBoardColors.dark }}>
                   {type && <img src={getPieceAssetUrl(piecePreviewSet, `${color}${type}`)} alt={`${color === 'w' ? (lang === 'ru' ? 'Белые' : lang === 'vi' ? 'Trắng' : 'White') : (lang === 'ru' ? 'Чёрные' : lang === 'vi' ? 'Đen' : 'Black')} ${type}`} className="h-[88%] w-[88%] object-contain" loading="lazy" style={previewPieceStyle.filter === 'none' ? undefined : { filter: previewPieceStyle.filter }} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = `/pieces/lichess/cburnett/${color}${type}.svg` }} />}
                 </div>
               )
@@ -679,19 +703,30 @@ function SettingsView({ user }) {
       </div>
 
       <section className="card p-6">
-        <h2 className="text-lg font-semibold text-komaru-text mb-1">{lang === 'ru' ? 'Цвет стрелок и выделений' : lang === 'vi' ? 'Màu mũi tên và đánh dấu' : 'Arrow and highlight color'}</h2>
-        <p className="mb-4 text-sm text-komaru-textMuted">{lang === 'ru' ? 'Цвет стрелок, кружков и выбранных клеток.' : lang === 'vi' ? 'Màu mũi tên, vòng tròn và ô được chọn.' : 'Color for arrows, circles and selected squares.'}</p>
+        <h2 className="text-lg font-semibold text-komaru-text mb-1">{lang === 'ru' ? 'Цвет стрелок, выделений и свечения' : lang === 'vi' ? 'Màu mũi tên và hiệu ứng sáng' : 'Arrow, highlight and glow colors'}</h2>
+        <p className="mb-4 text-sm text-komaru-textMuted">{lang === 'ru' ? 'Премиальные эффекты свечения открываются в магазине.' : lang === 'vi' ? 'Hiệu ứng phát sáng cao cấp có trong cửa hàng.' : 'Premium glow effects are available in the shop.'}</p>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {ANNOTATION_COLORS.map(option => (
-            <button key={option.id} type="button" data-testid={`annotation-color-${option.id}`} data-annotation-color-option={option.id} aria-pressed={annotationColorId === option.id} onClick={() => handleAnnotationColorChange(option.id)} className={`flex items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${annotationColorId === option.id ? 'border-komaru-accent bg-komaru-accent/10' : 'border-komaru-border bg-komaru-bg hover:border-komaru-accent/50'}`}>
-              <svg viewBox="0 0 48 28" className="h-7 w-12 shrink-0" aria-hidden="true">
-                <path d="M4 21L37 7" stroke={option.color} strokeWidth="4" strokeLinecap="round" />
-                <path d="M31 5L40 6L36 14Z" fill={option.color} />
-                <circle cx="14" cy="20" r="6" fill="none" stroke={option.color} strokeWidth="3" />
-              </svg>
-              <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? option.label : option.labelEn}</span>
-            </button>
-          ))}
+          {ANNOTATION_COLORS.map(option => {
+            const unlocked = !option.premium || ownedShopItems.has(`highlight:${option.id}`)
+            return (
+              <button key={option.id} type="button" data-testid={`annotation-color-${option.id}`} data-annotation-color-option={option.id} data-highlight-locked={!unlocked} aria-pressed={annotationColorId === option.id} onClick={() => {
+                if (!unlocked) {
+                  try { sessionStorage.setItem('komaru_shop_category', 'highlights') } catch {}
+                  onNavigate?.('shop')
+                  return
+                }
+                handleAnnotationColorChange(option.id)
+              }} className={`flex min-w-0 items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${annotationColorId === option.id ? 'border-komaru-accent bg-komaru-accent/10' : unlocked ? 'border-komaru-border bg-komaru-bg hover:border-komaru-accent/50' : 'border-komaru-border/70 bg-komaru-bg/60'}`}>
+                <svg viewBox="0 0 48 28" className="h-7 w-12 shrink-0" aria-hidden="true">
+                  <path d="M4 21L37 7" stroke={option.color} strokeWidth="4" strokeLinecap="round" />
+                  <path d="M31 5L40 6L36 14Z" fill={option.color} />
+                  <circle cx="14" cy="20" r="6" fill="none" stroke={option.color} strokeWidth="3" />
+                </svg>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-komaru-text">{lang === 'ru' ? option.label : lang === 'vi' ? option.labelEn : option.labelEn}</span>
+                {option.premium && !unlocked && <Lock className="h-4 w-4 shrink-0 text-komaru-textMuted" aria-hidden="true" />}
+              </button>
+            )
+          })}
         </div>
       </section>
 

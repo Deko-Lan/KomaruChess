@@ -23,6 +23,10 @@ export function sanitizeUser(userObj) {
   const history = Array.isArray(userObj.history) ? userObj.history : []
   const friends = Array.isArray(userObj.friends) ? userObj.friends : []
   const openedPacks = Array.isArray(userObj.openedPacks) ? userObj.openedPacks : []
+  const shopInventory = Array.isArray(userObj.shopInventory)
+    ? [...new Set(userObj.shopInventory.filter(item => typeof item === 'string' && item.length > 0 && item.length <= 100))].slice(0, 500)
+    : []
+  const komaruCoins = Math.max(0, Math.min(1_000_000_000, Math.floor(Number(userObj.komaruCoins) || 0)))
   const anonymityEnabled = !!userObj.anonymityEnabled
 
   return {
@@ -41,6 +45,8 @@ export function sanitizeUser(userObj) {
     history,
     friends,
     openedPacks,
+    shopInventory,
+    komaruCoins,
     puzzlesSolved: Math.max(0, Math.floor(Number(userObj.puzzlesSolved) || 0)),
     lessonsCompleted: Math.max(0, Math.floor(Number(userObj.lessonsCompleted ?? stats.lessonsCompleted) || 0)),
     isCrownAdmin: !!userObj.isCrownAdmin,
@@ -206,6 +212,10 @@ export function AuthProvider({ children }) {
     if ('anonymityEnabled' in fields) profileFields.anonymityEnabled = fields.anonymityEnabled
     if ('puzzlesSolved' in fields) profileFields.puzzlesSolved = Math.max(0, Math.floor(Number(fields.puzzlesSolved) || 0))
     if ('lessonsCompleted' in fields) profileFields.lessonsCompleted = Math.max(0, Math.floor(Number(fields.lessonsCompleted) || 0))
+    if ('komaruCoins' in fields) profileFields.komaruCoins = Math.max(0, Math.min(1_000_000_000, Math.floor(Number(fields.komaruCoins) || 0)))
+    if ('shopInventory' in fields) profileFields.shopInventory = Array.isArray(fields.shopInventory)
+      ? [...new Set(fields.shopInventory.filter(item => typeof item === 'string' && item.length > 0 && item.length <= 100))].slice(0, 500)
+      : []
     if (fields.stats && typeof fields.stats === 'object') {
       if ('botWins' in fields.stats) profileFields.botWins = Math.max(0, Math.floor(Number(fields.stats.botWins) || 0))
       if ('botWins1000Plus' in fields.stats) profileFields.botWins1000Plus = Math.max(0, Math.floor(Number(fields.stats.botWins1000Plus) || 0))

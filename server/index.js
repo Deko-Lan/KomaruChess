@@ -168,6 +168,8 @@ app.post('/api/auth/register', async (req, res) => {
       puzzlesSolved: 0,
       stats: { wins: 0, losses: 0, draws: 0, botWins: 0, botWins1000Plus: 0, lessonsCompleted: 0 },
       openedPacks: [],
+      komaruCoins: 0,
+      shopInventory: [],
       isCreator: creator,
       isCrownAdmin: creator,
       createdAt: new Date().toISOString(),
@@ -179,7 +181,7 @@ app.post('/api/auth/register', async (req, res) => {
     saveData(data)
 
     const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ token, user: { id: user.id, username, email, rating: user.rating, stats: user.stats, isCreator: user.isCreator, isCrownAdmin: user.isCrownAdmin } })
+    res.json({ token, user: { id: user.id, username, email, rating: user.rating, stats: user.stats, komaruCoins: user.komaruCoins || 0, shopInventory: user.shopInventory || [], isCreator: user.isCreator, isCrownAdmin: user.isCrownAdmin } })
   } catch (e) {
     res.status(500).json({ error: 'Registration failed' })
   }
@@ -200,7 +202,7 @@ app.post('/api/auth/login', async (req, res) => {
     saveData(data)
 
     const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ token, user: { id: user.id, username: user.username, email: user.email, rating: user.rating, stats: user.stats, isCreator: user.isCreator, isCrownAdmin: user.isCrownAdmin } })
+    res.json({ token, user: { id: user.id, username: user.username, email: user.email, rating: user.rating, stats: user.stats, komaruCoins: user.komaruCoins || 0, shopInventory: user.shopInventory || [], isCreator: user.isCreator, isCrownAdmin: user.isCrownAdmin } })
   } catch (e) {
     res.status(500).json({ error: 'Login failed' })
   }
@@ -226,6 +228,8 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
       puzzlesSolved: Math.max(0, Number(user.puzzlesSolved) || 0),
       lessonsCompleted: Math.max(0, Number(user.lessonsCompleted) || 0),
       openedPacks: user.openedPacks || [],
+      komaruCoins: Math.max(0, Number(user.komaruCoins) || 0),
+      shopInventory: Array.isArray(user.shopInventory) ? user.shopInventory : [],
       isCreator: user.isCreator || false,
       isCrownAdmin: user.isCrownAdmin || false,
       isMuted: user.isMuted || false,
@@ -240,7 +244,7 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
   const user = data.users.find(u => u.id === req.user.id)
   if (!user) return res.status(404).json({ error: 'User not found' })
 
-  const { username, bio, country, avatar, openedPacks, anonymityEnabled, puzzlesSolved, lessonsCompleted, botWins, botWins1000Plus } = req.body || {}
+  const { username, bio, country, avatar, openedPacks, anonymityEnabled, puzzlesSolved, lessonsCompleted, botWins, botWins1000Plus, komaruCoins, shopInventory } = req.body || {}
 
   if (username !== undefined) {
     if (typeof username !== 'string' || username.length < 3 || username.length > 20) {
@@ -287,6 +291,19 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
   if (openedPacks !== undefined) {
     user.openedPacks = Array.isArray(openedPacks) ? openedPacks.slice(0, 110) : (user.openedPacks || [])
   }
+  if (komaruCoins !== undefined) {
+    const balance = Number(komaruCoins)
+    if (!Number.isSafeInteger(balance) || balance < 0 || balance > 1_000_000_000) {
+      return res.status(400).json({ error: 'Invalid Komaru coin balance' })
+    }
+    user.komaruCoins = balance
+  }
+  if (shopInventory !== undefined) {
+    if (!Array.isArray(shopInventory) || shopInventory.length > 500 || shopInventory.some(item => typeof item !== 'string' || item.trim().length === 0 || item.length > 100)) {
+      return res.status(400).json({ error: 'Invalid shop inventory' })
+    }
+    user.shopInventory = [...new Set(shopInventory.map(item => item.trim()))]
+  }
 
   // Enforce server-side protection for Crown/creator status:
   // If user tries to set isCrownAdmin/isCreator falsely, block or ignore unless authorized.
@@ -312,6 +329,8 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
       puzzlesSolved: Math.max(0, Number(user.puzzlesSolved) || 0),
       lessonsCompleted: Math.max(0, Number(user.lessonsCompleted) || 0),
       openedPacks: user.openedPacks || [],
+      komaruCoins: Math.max(0, Number(user.komaruCoins) || 0),
+      shopInventory: Array.isArray(user.shopInventory) ? user.shopInventory : [],
       isCreator: user.isCreator || false,
       isCrownAdmin: user.isCrownAdmin || false
     }
@@ -385,6 +404,8 @@ app.post('/api/auth/google', async (req, res) => {
         puzzlesSolved: 0,
         stats: { wins: 0, losses: 0, draws: 0, botWins: 0, botWins1000Plus: 0, lessonsCompleted: 0 },
         openedPacks: [],
+        komaruCoins: 0,
+        shopInventory: [],
         isCreator: creator,
         isCrownAdmin: creator,
         createdAt: new Date().toISOString(),
@@ -421,6 +442,8 @@ app.post('/api/auth/google', async (req, res) => {
         email: user.email,
         rating: user.rating,
         stats: user.stats,
+        komaruCoins: user.komaruCoins || 0,
+        shopInventory: user.shopInventory || [],
         isCreator: user.isCreator || false,
         isCrownAdmin: user.isCrownAdmin || false,
         avatar: user.avatar || null

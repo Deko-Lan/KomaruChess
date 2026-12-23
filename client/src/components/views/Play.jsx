@@ -7,6 +7,7 @@ import { useAudio } from '../../hooks/useAudio'
 import { Chess } from 'chess.js'
 import { t, DEFAULT_LANGUAGE } from '../../locales/translations'
 import { useAuth } from '../../context/AuthContext'
+import { awardKomaruCoins } from '../../utils/komaruWallet.js'
 
 const PENDING_INVITE_KEY = 'komaru_pending_invite'
 
@@ -97,7 +98,7 @@ const CORRESPONDENCE_CONTROLS = [
 ]
 
 export default function PlayView({ socket, user, onNavigate, addNotification }) {
-  const { language } = useAuth()
+  const { language, updateUser } = useAuth()
   const lang = language || DEFAULT_LANGUAGE
   const rawSocket = socket?.socket || socket
   const timeCategories = useMemo(() => [
@@ -142,6 +143,15 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   const [openChallenges, setOpenChallenges] = useState([])
   const [pendingInviteId, setPendingInviteId] = useState(() => getPendingInviteId())
   const inviteJoinStateRef = useRef({ inviteId: '', inFlight: false, resolved: false, retryTimer: null, attempts: 0, requestVersion: 0 })
+
+  const awardOnlineWin = useCallback((outcome, resultGameId = gameId) => {
+    const rawResult = typeof outcome === 'string' ? outcome : outcome?.result
+    const winner = rawResult === 'white' || rawResult === 'w' ? 'w' : rawResult === 'black' || rawResult === 'b' ? 'b' : null
+    if (!resultGameId || !winner || winner !== myColor) return false
+    const reward = awardKomaruCoins(user?.id || 'guest', 10, `online-win:${resultGameId}`, user || {})
+    if (reward.awarded) updateUser({ komaruCoins: reward.wallet.balance, shopInventory: reward.wallet.ownedItems })
+    return reward.awarded
+  }, [gameId, myColor, updateUser, user])
 
   const { playNotification, playError, playGameStart } = useAudio()
   const languageRef = useRef(lang)
@@ -223,6 +233,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     }
 
     const handleGameEnd = (data) => {
+      awardOnlineWin(data.result, data.gameId || gameId)
       setGameOver(true)
       setResult(data.result === 'white' ? 'w' : data.result === 'black' ? 'b' : 'draw')
       setClockRunning(false)
@@ -303,7 +314,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       socket.off('chatError', handleError)
       socket.off('error', handleError)
     }
-  }, [socket, selectedTimeControl, myColor, playNotification, playGameStart, playError, lang])
+  }, [socket, selectedTimeControl, myColor, gameId, awardOnlineWin, playNotification, playGameStart, playError, lang])
 
   useEffect(() => {
     if (!rawSocket || !pendingInviteId) return undefined
@@ -494,11 +505,12 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   }, [])
 
   const handleGameEnd = useCallback((data) => {
+    awardOnlineWin(data.result, gameId)
     setGameOver(true)
     setResult(data.result === 'white' ? 'w' : data.result === 'black' ? 'b' : 'draw')
     setClockRunning(false)
     if (socket && gameId) socket.emit('finishGame', { gameId, result: data.result })
-  }, [socket, gameId])
+  }, [socket, gameId, awardOnlineWin])
 
   // Notification dismissal timeout
   useEffect(() => {

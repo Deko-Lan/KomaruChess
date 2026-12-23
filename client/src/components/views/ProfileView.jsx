@@ -10,6 +10,8 @@ import { getFlagEmoji } from '../../services/geoip'
 import AvatarUploadModal from '../AvatarUploadModal'
 import api from '../../services/api'
 import { getPieceProgress } from '../../utils/pieceProgress.js'
+import { getActiveProfileCosmetic } from '../../utils/komaruCosmetics.js'
+import { getShopItemName, SHOP_ITEM_BY_ID } from '../shop/catalog.js'
 
 // Country codes (names resolved via translations based on current language)
 const COUNTRY_CODES = [
@@ -53,8 +55,25 @@ function ProfileView({ user, onNavigate }) {
   const [isSaving, setIsSaving] = useState(false)
   const [showAvatarModal, setShowAvatarModal] = useState(false)
   const [toast, setToast] = useState(null)
+  const [profileCosmetics, setProfileCosmetics] = useState(() => ({
+    frame: getActiveProfileCosmetic('frame', user?.id, user),
+    title: getActiveProfileCosmetic('title', user?.id, user),
+  }))
   const countryRef = useRef(null)
   const fileInputRef = useRef(null)
+
+  useEffect(() => {
+    const refreshCosmetics = (event) => {
+      if (event?.detail?.userId && event.detail.userId !== (user?.id || 'guest')) return
+      setProfileCosmetics({
+        frame: getActiveProfileCosmetic('frame', user?.id, user),
+        title: getActiveProfileCosmetic('title', user?.id, user),
+      })
+    }
+    refreshCosmetics()
+    window.addEventListener('komaru:profile-cosmetics-change', refreshCosmetics)
+    return () => window.removeEventListener('komaru:profile-cosmetics-change', refreshCosmetics)
+  }, [user])
 
   const showToast = useCallback((message, type = 'info') => {
     setToast({ message, type })
@@ -302,6 +321,7 @@ function ProfileView({ user, onNavigate }) {
   const safeRating = typeof user?.rating === 'object' ? user.rating : { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzle: 400 }
   const safeStats = user?.stats || { games: 0, wins: 0, losses: 0, draws: 0 }
   const pieceProgress = getPieceProgress(user)
+  const activeTitle = SHOP_ITEM_BY_ID.get(profileCosmetics.title)
   const safeHistory = Array.isArray(user?.history) ? user.history : []
   const getRating = (mode) => safeRating[mode] || 400
   const getStats = () => safeStats
@@ -353,7 +373,7 @@ function ProfileView({ user, onNavigate }) {
             <div className="relative flex-shrink-0">
               <div className="relative">
                 {/* Remove overflow-hidden from outer container so + button isn't clipped */}
-                <div className="w-32 h-32 md:w-40 md:h-40 rounded-full border-4 border-komaru-border bg-komaru-bg shadow-xl relative">
+                <div data-testid="profile-avatar-frame" data-frame-id={profileCosmetics.frame} className="relative h-32 w-32 rounded-full border-4 border-komaru-border bg-komaru-bg shadow-xl md:h-40 md:w-40" style={profileCosmetics.frame ? { borderColor: SHOP_ITEM_BY_ID.get(profileCosmetics.frame)?.preview?.color, boxShadow: `0 0 0 3px ${SHOP_ITEM_BY_ID.get(profileCosmetics.frame)?.preview?.ring || 'transparent'}, 0 0 24px ${SHOP_ITEM_BY_ID.get(profileCosmetics.frame)?.preview?.color || 'transparent'}` } : undefined}>
                   <div className="absolute inset-0 rounded-full overflow-hidden">
                     {avatarPreview ? (
                       <img src={avatarPreview} alt="" className="w-full h-full object-cover" />
@@ -410,6 +430,7 @@ function ProfileView({ user, onNavigate }) {
                           </span>
                         </span>
                       )}
+                      {activeTitle && <span data-testid="profile-active-title" data-title-id={profileCosmetics.title} className="rounded-full border border-komaru-accent/40 bg-komaru-accent/10 px-2.5 py-1 text-xs font-semibold text-komaru-accent">{getShopItemName(activeTitle, lang === 'ru' ? 'ru' : 'en')}</span>}
                     </h1>
                   )}
                 </div>

@@ -8,9 +8,16 @@ import { BOTS, EXCLUSIVE_BOTS, getMoveQualityClass } from '../../utils/chess'
 import { searchBotMove } from '../../utils/botSearch.js'
 import { useAuth } from '../../context/AuthContext'
 import { getPieceProgress, recordPieceBotWin } from '../../utils/pieceProgress.js'
+import { awardKomaruCoins } from '../../utils/komaruWallet.js'
 import { useLocalBotEngine } from '../../hooks/useLocalBotEngine'
+import { getFlagEmoji } from '../../services/geoip'
 
 const normalizeFen = (fen) => (fen && fen !== 'start' ? fen : new Chess().fen())
+const getBadgeDestination = (move, chess960) => {
+  if (!move || !chess960 || !(move.flags?.includes('k') || move.flags?.includes('q'))) return move?.to
+  const rank = move.color === 'w' ? '1' : '8'
+  return `${move.flags.includes('k') ? 'g' : 'c'}${rank}`
+}
 
 const TIME_CONTROL_GROUPS = [
   { title: 'Пуля', icon: 'bullet', controls: [
@@ -88,20 +95,23 @@ function getThreatArrows(game, chess960) {
 }
 
 function classifyMoveQuality(loss) {
-  if (!Number.isFinite(loss)) return 'good'
-  if (loss <= 0.1) return 'best'
-  if (loss <= 0.35) return 'good'
+  if (!Number.isFinite(loss)) return 'excellent'
+  if (loss <= 0.03) return 'brilliant'
+  if (loss <= 0.12) return 'best'
+  if (loss <= 0.35) return 'excellent'
   if (loss <= 0.7) return 'inaccuracy'
   if (loss <= 1.5) return 'mistake'
   return 'blunder'
 }
 
 const MOVE_QUALITY_LABELS = {
+  brilliant: 'Блестящий ход',
+  excellent: 'Отличный ход',
   best: 'Лучший ход',
   good: 'Хороший ход',
   inaccuracy: 'Неточность',
   mistake: 'Ошибка',
-  blunder: 'Грубая ошибка',
+  blunder: 'Зевок',
 }
 
 const BotCard = memo(function BotCard({ bot, isSelected, onSelect, getRatingInfo, isGrandmaster }) {
@@ -164,6 +174,8 @@ export default function BotsView({ socket, user, onNavigate }) {
   const { updateUser } = useAuth()
   const [selectedBot, setSelectedBot] = useState(null)
   const [selectedTimeControl, setSelectedTimeControl] = useState(DEFAULT_TIME_CONTROL)
+  const [timeControlsExpanded, setTimeControlsExpanded] = useState(false)
+  const [assistExpanded, setAssistExpanded] = useState(false)
   const [selectedColor, setSelectedColor] = useState('white') // white, black, random
   const [gameMode, setGameMode] = useState('classic')
   const [chess960Fen, setChess960Fen] = useState(() => Chess960.generateStartPosition())
@@ -220,8 +232,12 @@ export default function BotsView({ socket, user, onNavigate }) {
     botOutcomeRecordedRef.current = true
     const won = !isDraw && winner === myColorRef.current
     const progress = won ? recordPieceBotWin(user, selectedBot.rating) : getPieceProgress(user)
+    const coinReward = won
+      ? awardKomaruCoins(user?.id || 'guest', 10, `bot-win:${gameGenerationRef.current}:${selectedBot.id}`, user || {})
+      : null
     const stats = user?.stats || {}
     updateUser({
+      ...(coinReward?.awarded ? { komaruCoins: coinReward.wallet.balance, shopInventory: coinReward.wallet.ownedItems } : {}),
       stats: {
         ...stats,
         games: (Number(stats.games) || 0) + 1,
@@ -295,6 +311,7 @@ export default function BotsView({ socket, user, onNavigate }) {
         return
       }
       setBotMove({ from: move.from, to: move.to })
+      setMoveQuality({ san: move.san, square: getBadgeDestination(move, gameMode === 'chess960'), quality: 'best', loss: 0 })
       if (searchResult && Number.isFinite(searchResult.score)) {
         const whiteScore = (move.color === 'w' ? searchResult.score : -searchResult.score) / 100
         setEvaluation({ score: whiteScore, depth: searchResult.depth, nodes: searchResult.nodes })
@@ -419,6 +436,7 @@ export default function BotsView({ socket, user, onNavigate }) {
     const generation = gameGenerationRef.current
     const newFen = localBotEngine.applyPlayerMove(move)
     if (newFen) {
+      setMoveQuality(null)
       setGameState(newFen)
       if (clockTimes) {
         setWhiteTime(clockTimes.whiteTime)
@@ -435,7 +453,7 @@ export default function BotsView({ socket, user, onNavigate }) {
           const humanScoreAfter = -review.score / 100
           const loss = Number.isFinite(expectedHumanScore) ? expectedHumanScore - humanScoreAfter : Number.NaN
           const quality = matchedHint ? 'best' : classifyMoveQuality(loss)
-          setMoveQuality({ san: move.san, quality, loss })
+          setMoveQuality({ san: move.san, square: getBadgeDestination(move, gameMode === 'chess960'), quality, loss })
         }, 0)
       }
       if (updatedGame.isGameOver()) {
@@ -639,46 +657,50 @@ export default function BotsView({ socket, user, onNavigate }) {
   // Grandmaster bots (the 5 main GMs with crowns)
   const GRANDMASTER_BOTS = useMemo(() => CELEBRITY_BOTS.filter(b => b.rating >= 2700), [])
 
-  // Grouped time controls use a dedicated vector icon for bullet games.
+  // Grouped time controls use one compact accordion and a vector bullet icon.
   const TimeControlGrid = () => (
-    <div className="card p-4" data-testid="bot-time-controls">
-      <h4 className="mb-3 flex items-center gap-2 font-semibold text-komaru-text">
-        <Clock className="h-5 w-5 text-komaru-accent" />
-        Контроль времени
-      </h4>
-      <div className="space-y-3">
-        {TIME_CONTROL_GROUPS.map(group => {
-          const GroupIcon = group.icon === 'bullet' ? BulletIcon : Clock
-          return (
-            <section key={group.title}>
-              <h5 className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">
-                <GroupIcon className="h-4 w-4 text-komaru-accent" />
-                {group.title}
-              </h5>
-              <div className="grid grid-cols-2 gap-2">
-                {group.controls.map(control => {
-                  const isSelected = selectedTimeControl.id === control.id
-                  return (
-                    <button
-                      key={control.id}
-                      type="button"
-                      data-testid={`time-control-${control.id}`}
-                      aria-pressed={isSelected}
-                      onClick={() => setSelectedTimeControl(control)}
-                      disabled={!!gameState}
-                      className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${isSelected
-                        ? 'border-komaru-accent bg-komaru-accent text-white shadow-md shadow-komaru-accent/20'
-                        : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/50 hover:bg-komaru-accent/5'
-                      } disabled:cursor-not-allowed disabled:opacity-50`}
-                    >
-                      {control.short}
-                    </button>
-                  )
-                })}
-              </div>
-            </section>
-          )
-        })}
+    <div className="card p-3" data-testid="bot-time-controls">
+      <button type="button" data-testid="bot-time-controls-toggle" aria-expanded={timeControlsExpanded} onClick={() => setTimeControlsExpanded(value => !value)} className="flex w-full items-center justify-between gap-3 text-left">
+        <span className="flex min-w-0 items-center gap-2 font-semibold text-komaru-text"><Clock className="h-5 w-5 shrink-0 text-komaru-accent" /><span>Контроль времени</span></span>
+        <span className="flex shrink-0 items-center gap-2 text-sm text-komaru-textMuted"><span>{selectedTimeControl.id === 'untimed' ? 'Без таймера' : selectedTimeControl.short}</span>{timeControlsExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</span>
+      </button>
+      <div className={`grid transition-[grid-template-rows,opacity] duration-200 ${timeControlsExpanded ? 'mt-3 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+        <div className="overflow-hidden">
+          <div className="space-y-3">
+            {TIME_CONTROL_GROUPS.map(group => {
+              const GroupIcon = group.icon === 'bullet' ? BulletIcon : Clock
+              return (
+                <section key={group.title}>
+                  <h5 className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">
+                    <GroupIcon className="h-4 w-4 text-komaru-accent" />
+                    {group.title}
+                  </h5>
+                  <div className="grid grid-cols-2 gap-2">
+                    {group.controls.map(control => {
+                      const isSelected = selectedTimeControl.id === control.id
+                      return (
+                        <button
+                          key={control.id}
+                          type="button"
+                          data-testid={`time-control-${control.id}`}
+                          aria-pressed={isSelected}
+                          onClick={() => { setSelectedTimeControl(control); setTimeControlsExpanded(false) }}
+                          disabled={!!gameState}
+                          className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${isSelected
+                            ? 'border-komaru-accent bg-komaru-accent text-white shadow-md shadow-komaru-accent/20'
+                            : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/50 hover:bg-komaru-accent/5'
+                          } disabled:cursor-not-allowed disabled:opacity-50`}
+                        >
+                          {control.short}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </section>
+              )
+            })}
+          </div>
+        </div>
       </div>
     </div>
   )
@@ -698,6 +720,8 @@ export default function BotsView({ socket, user, onNavigate }) {
         ].map(c => (
           <button
             key={c.value}
+            type="button"
+            data-testid={`bot-color-${c.value}`}
             onClick={() => setSelectedColor(c.value)}
             className={`flex-1 flex flex-col items-center gap-1.5 px-3 py-3 rounded-lg border-2 transition-all duration-200 ${
               selectedColor === c.value
@@ -793,9 +817,14 @@ export default function BotsView({ socket, user, onNavigate }) {
       { key: 'moveLabels', title: 'Качество ходов', description: 'Помечать неточности и сильные ходы', icon: ArrowRight },
     ]
     return (
-      <div className="card p-4">
-        <h4 className="mb-3 flex items-center gap-2 font-semibold text-komaru-text"><Lightbulb className="h-5 w-5 text-komaru-accent" />Помощь в партии</h4>
-        <div className="space-y-2">
+      <div className="card p-3" data-testid="bot-assistance">
+        <button type="button" data-testid="bot-assist-toggle" aria-expanded={assistExpanded} onClick={() => setAssistExpanded(value => !value)} className="flex w-full items-center justify-between gap-3 text-left">
+          <span className="flex min-w-0 items-center gap-2 font-semibold text-komaru-text"><Lightbulb className="h-5 w-5 shrink-0 text-komaru-accent" /><span>Помощь в партии</span></span>
+          {assistExpanded ? <ChevronUp className="h-4 w-4 text-komaru-accent" /> : <ChevronDown className="h-4 w-4 text-komaru-textMuted" />}
+        </button>
+        <div className={`grid transition-[grid-template-rows,opacity] duration-200 ${assistExpanded ? 'mt-3 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+          <div className="overflow-hidden">
+            <div className="space-y-2">
           {options.map(option => {
             const OptionIcon = option.icon
             const enabled = assistSettings[option.key]
@@ -812,6 +841,8 @@ export default function BotsView({ socket, user, onNavigate }) {
               </div>
             )
           })}
+            </div>
+          </div>
         </div>
       </div>
     )
@@ -904,7 +935,7 @@ export default function BotsView({ socket, user, onNavigate }) {
         </div>
       </aside>
     )
-  }, [selectedBot, quote, getRatingInfo, handleChallengeBot, selectedTimeControl, selectedColor, selectedStockfishLevel, gameState, gameOver, handleSelectBot, localBotEngine, gameMode, chess960Fen, customFen, customFenValidation, modeExpanded, assistSettings, selectedStartFen, canStartGame])
+  }, [selectedBot, quote, getRatingInfo, handleChallengeBot, selectedTimeControl, selectedColor, selectedStockfishLevel, gameState, gameOver, handleSelectBot, localBotEngine, gameMode, chess960Fen, customFen, customFenValidation, modeExpanded, timeControlsExpanded, assistExpanded, assistSettings, selectedStartFen, canStartGame])
 
   const setupPreviewGame = useMemo(() => createChessGame(selectedStartFen, { chess960: gameMode === 'chess960' }), [selectedStartFen, gameMode])
 
@@ -1173,6 +1204,12 @@ export default function BotsView({ socket, user, onNavigate }) {
             flipped={myColor === 'b'}
             whiteName={myColor === 'w' ? (user?.username || 'Вы') : selectedBot.name}
             blackName={myColor === 'b' ? (user?.username || 'Вы') : selectedBot.name}
+            whiteAvatar={myColor === 'w' ? user?.avatar : selectedBot.avatar}
+            blackAvatar={myColor === 'b' ? user?.avatar : selectedBot.avatar}
+            whiteFlag={getFlagEmoji(myColor === 'w' ? user?.country : selectedBot.country)}
+            blackFlag={getFlagEmoji(myColor === 'b' ? user?.country : selectedBot.country)}
+            whiteRating={myColor === 'w' ? user?.rating?.blitz : selectedBot.rating}
+            blackRating={myColor === 'b' ? user?.rating?.blitz : selectedBot.rating}
             isOpponentTurn={thinking || (!!activeGame && activeGame.turn() !== myColor)}
             gameDisabled={gameOver}
             showTimerSidebar={selectedTimeControl.initial > 0}
@@ -1182,6 +1219,7 @@ export default function BotsView({ socket, user, onNavigate }) {
             showEvalBar={assistSettings.evaluation}
             threatArrows={assistSettings.threats ? threatArrows : []}
             hintArrows={assistSettings.hints ? hintArrows : []}
+            moveQualityBadge={assistSettings.moveLabels ? moveQuality : null}
           />
         </div>
         </section>

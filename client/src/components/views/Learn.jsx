@@ -1,10 +1,15 @@
 ﻿import { useState, useCallback, useEffect, useMemo } from 'react'
-import { BookOpen, Play, CheckCircle, ArrowRight, ArrowLeft, Star, Brain, Target, Crown, Zap, Lock, Unlock, ChevronRight, Menu, X } from 'lucide-react'
+import { BookOpen, CheckCircle, ArrowRight, ArrowLeft, Star, Brain, Target, Crown, Zap, Lock, X, Coins } from 'lucide-react'
 import ChessBoard from '../ChessBoard'
 import { Chess } from 'chess.js'
 import { useAudio } from '../../hooks/useAudio'
 import { useAuth } from '../../context/AuthContext'
 import { readCompletedLessonIds, recordPieceLesson } from '../../utils/pieceProgress.js'
+import { awardKomaruCoins } from '../../utils/komaruWallet.js'
+import CoachMode from '../learn/CoachMode.jsx'
+import RulesGuide from '../learn/RulesGuide.jsx'
+import Glossary from '../learn/Glossary.jsx'
+import { isRussianLanguage } from '../learn/learningLogic.js'
 
 // Lesson data structure
 const LESSONS = [
@@ -21,7 +26,7 @@ const LESSONS = [
       {
         id: 'king',
         title: 'The King',
-        fen: '8/8/8/8/8/8/8/4K3 w - - 0 1',
+        fen: '4k3/p7/8/8/8/8/7P/4K3 w - - 0 1',
         instruction: 'The King moves one square in any direction. Click the highlighted squares to see legal moves.',
         highlightSquares: ['e1', 'd1', 'f1', 'd2', 'e2', 'f2'],
         expectedMove: null,
@@ -29,7 +34,7 @@ const LESSONS = [
       {
         id: 'queen',
         title: 'The Queen',
-        fen: '8/8/8/8/3Q4/8/8/8 w - - 0 1',
+        fen: '4k3/8/8/8/3Q4/8/8/4K3 w - - 0 1',
         instruction: 'The Queen combines Rook and Bishop movement - any number of squares horizontally, vertically, or diagonally.',
         highlightSquares: ['d4', 'd5', 'd6', 'd7', 'd8', 'd3', 'd2', 'd1', 'a4', 'b4', 'c4', 'e4', 'f4', 'g4', 'h4', 'a1', 'b2', 'c3', 'e5', 'f6', 'g7', 'h8', 'g1', 'f2', 'e3', 'a7', 'b6', 'c5'],
         expectedMove: null,
@@ -37,7 +42,7 @@ const LESSONS = [
       {
         id: 'rook',
         title: 'The Rook',
-        fen: '8/8/8/8/3R4/8/8/8 w - - 0 1',
+        fen: '4k3/8/8/8/3R4/8/8/4K3 w - - 0 1',
         instruction: 'The Rook moves any number of squares horizontally or vertically.',
         highlightSquares: ['d4', 'd5', 'd6', 'd7', 'd8', 'd3', 'd2', 'd1', 'a4', 'b4', 'c4', 'e4', 'f4', 'g4', 'h4'],
         expectedMove: null,
@@ -45,7 +50,7 @@ const LESSONS = [
       {
         id: 'bishop',
         title: 'The Bishop',
-        fen: '8/8/8/8/3B4/8/8/8 w - - 0 1',
+        fen: '4k3/p7/8/8/3B4/8/7P/4K3 w - - 0 1',
         instruction: 'The Bishop moves any number of squares diagonally. It stays on the same color squares.',
         highlightSquares: ['d4', 'e5', 'f6', 'g7', 'h8', 'c5', 'b6', 'a7', 'e3', 'f2', 'g1', 'c3', 'b2', 'a1'],
         expectedMove: null,
@@ -53,7 +58,7 @@ const LESSONS = [
       {
         id: 'knight',
         title: 'The Knight',
-        fen: '8/8/8/8/3N4/8/8/8 w - - 0 1',
+        fen: '4k3/p7/8/8/3N4/8/7P/4K3 w - - 0 1',
         instruction: 'The Knight moves in an L-shape: two squares in one direction, then one perpendicular. It jumps over pieces.',
         highlightSquares: ['d4', 'e6', 'f5', 'f3', 'e2', 'c2', 'b3', 'b5', 'c6'],
         expectedMove: null,
@@ -61,7 +66,7 @@ const LESSONS = [
       {
         id: 'pawn',
         title: 'The Pawn',
-        fen: '8/8/8/8/3P4/8/8/8 w - - 0 1',
+        fen: '4k3/8/8/8/3P4/8/8/4K3 w - - 0 1',
         instruction: 'Pawns move forward one square (two on first move), capture diagonally. Try moving the pawn forward.',
         highlightSquares: ['d4', 'd5', 'd6'],
         expectedMove: 'd5',
@@ -97,7 +102,7 @@ const LESSONS = [
       {
         id: 'en-passant',
         title: 'En Passant',
-        fen: '8/8/8/3pP3/8/8/8/8 w - d6 0 1',
+        fen: '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1',
         instruction: 'When a pawn moves two squares and lands beside an enemy pawn, that enemy pawn can capture "en passant" as if it moved only one square. Capture on d6.',
         highlightSquares: ['e5', 'd6'],
         expectedMove: 'd6',
@@ -105,7 +110,7 @@ const LESSONS = [
       {
         id: 'promotion',
         title: 'Pawn Promotion',
-        fen: '8/3P4/8/8/8/8/8/8 w - - 0 1',
+        fen: 'k7/3P4/8/8/8/8/8/4K3 w - - 0 1',
         instruction: 'When a pawn reaches the last rank, it promotes to any piece (usually Queen). Advance the pawn to d8.',
         highlightSquares: ['d4', 'd5', 'd6', 'd7', 'd8'],
         expectedMove: 'd8',
@@ -255,13 +260,87 @@ const LESSONS = [
 ]
 
 const CATEGORIES = [
-  { id: 'all', label: 'All', icon: BookOpen },
-  { id: 'Basics', label: 'Basics', icon: Target },
-  { id: 'Tactics', label: 'Tactics', icon: Zap },
-  { id: 'Openings', label: 'Openings', icon: Brain },
-  { id: 'Endgames', label: 'Endgames', icon: Crown },
-  { id: 'Strategy', label: 'Strategy', icon: Star },
+  { id: 'all', label: 'All', labelRu: 'Все темы', icon: BookOpen },
+  { id: 'Basics', label: 'Basics', labelRu: 'Основы', icon: Target },
+  { id: 'Tactics', label: 'Tactics', labelRu: 'Тактика', icon: Zap },
+  { id: 'Openings', label: 'Openings', labelRu: 'Дебюты', icon: Brain },
+  { id: 'Endgames', label: 'Endgames', labelRu: 'Эндшпиль', icon: Crown },
+  { id: 'Strategy', label: 'Strategy', labelRu: 'Стратегия', icon: Star },
 ]
+
+const RU_LESSON_COPY = {
+  'basics-1': {
+    title: 'Как ходят фигуры', description: 'Изучите ходы и взятия всех фигур', difficulty: 'Начальный',
+    steps: {
+      king: ['Король', 'Король ходит на одну клетку в любом направлении. Выберите подсвеченное поле, чтобы увидеть легальные ходы.'],
+      queen: ['Ферзь', 'Ферзь ходит на любое число клеток по горизонтали, вертикали или диагонали.'],
+      rook: ['Ладья', 'Ладья ходит на любое число клеток по горизонтали или вертикали.'],
+      bishop: ['Слон', 'Слон ходит на любое число клеток по диагонали и остаётся на цвете исходного поля.'],
+      knight: ['Конь', 'Конь ходит буквой «Г»: две клетки в одном направлении и одна поперёк. Он перепрыгивает через фигуры.'],
+      pawn: ['Пешка', 'Пешка идёт вперёд на одну клетку, с исходного поля может пройти две, а берёт по диагонали. Попробуйте ход d5.'],
+    },
+  },
+  'basics-2': {
+    title: 'Особые ходы', description: 'Рокировка, взятие на проходе и превращение пешки', difficulty: 'Начальный',
+    steps: {
+      'castling-kingside': ['Короткая рокировка', 'Король перемещается на две клетки к ладье, а ладья становится рядом. Переместите короля с e1 на g1.'],
+      'castling-queenside': ['Длинная рокировка', 'При длинной рокировке король идёт на две клетки к ладье со стороны ферзя. Переместите его с e1 на c1.'],
+      'en-passant': ['Взятие на проходе', 'Если пешка соперника проходит две клетки рядом с вашей пешкой, её можно взять как после хода на одну клетку. Возьмите на d6.'],
+      promotion: ['Превращение пешки', 'Дойдя до последней горизонтали, пешка превращается в выбранную фигуру, чаще всего в ферзя. Продвиньте её до d8.'],
+    },
+  },
+  'tactics-1': {
+    title: 'Основная тактика: вилки', description: 'Двойное нападение на две цели одновременно', difficulty: 'Начальный',
+    steps: {
+      'knight-fork': ['Вилка конём', 'Конь на f3 может напасть на короля и ферзя одновременно. Найдите ход!'],
+      'pawn-fork': ['Вилка пешкой', 'Пешка тоже может атаковать две фигуры. Продвиньте её, чтобы создать вилку.'],
+    },
+  },
+  'tactics-2': {
+    title: 'Связки и сквозные нападения', description: 'Выстраивайте фигуры на одной линии и выигрывайте материал', difficulty: 'Средний',
+    steps: {
+      'absolute-pin': ['Абсолютная связка', 'Слон на b5 связал коня с королём. Уход коня открыл бы короля под шах.'],
+      skewer: ['Сквозное нападение', 'Сквозное нападение вынуждает ценную фигуру уйти и открывает фигуру позади неё. Сыграйте Re4+.'],
+    },
+  },
+  'openings-1': {
+    title: 'Принципы дебюта', description: 'Контролируйте центр, развивайте фигуры и рокируйте', difficulty: 'Начальный',
+    steps: {
+      'center-control': ['Контроль центра', 'Центральные поля e4, d4, e5 и d5 особенно важны. Сыграйте e4.'],
+      'develop-knights': ['Развивайте коней', 'После 1.e4 развивайте коня на f3: он влияет на центр и помогает подготовить рокировку.'],
+      'castling-early': ['Рокируйте вовремя', 'Уведите короля в безопасное место и соедините ладьи. Попробуйте рокировку на королевский фланг.'],
+    },
+  },
+  'endgames-1': {
+    title: 'Основы матования', description: 'Ферзь и король против короля, ладья и король против короля', difficulty: 'Начальный',
+    steps: {
+      'queen-mate': ['Ферзь и король против короля', 'Ограничьте короля соперника ферзём, затем приблизьте своего короля. Попробуйте Qd7.'],
+      'rook-mate': ['Ладья и король против короля', 'Отрежьте короля ладьёй и подведите своего короля. Сыграйте Re7.'],
+    },
+  },
+  'strategy-1': {
+    title: 'Пешечные структуры', description: 'Пешечные цепи, группы и слабые поля', difficulty: 'Средний',
+    steps: {
+      'pawn-chain': ['Пешечная цепь', 'Пешки d4 и e5 образуют цепь. Основание цепи часто становится целью атаки.'],
+    },
+  },
+}
+
+function localizeLesson(lesson, isRussian) {
+  if (!isRussian) return { ...lesson, difficultyLabel: lesson.difficulty }
+  const copy = RU_LESSON_COPY[lesson.id]
+  if (!copy) return { ...lesson, difficultyLabel: lesson.difficulty }
+  return {
+    ...lesson,
+    title: copy.title,
+    description: copy.description,
+    difficultyLabel: copy.difficulty,
+    steps: lesson.steps.map(step => {
+      const stepCopy = copy.steps[step.id]
+      return stepCopy ? { ...step, title: stepCopy[0], instruction: stepCopy[1] } : step
+    }),
+  }
+}
 
 function BookIcon({ category }) {
   const found = CATEGORIES.find(c => [c.id, c.label].includes(category)) || CATEGORIES[0]
@@ -269,7 +348,9 @@ function BookIcon({ category }) {
 }
 
 export default function LearnView({ socket, user, onNavigate }) {
-  const { updateUser } = useAuth()
+  const { updateUser, language } = useAuth()
+  const isRussian = isRussianLanguage(language)
+  const [activeModule, setActiveModule] = useState('lessons')
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [selectedLesson, setSelectedLesson] = useState(null)
   const [currentStep, setCurrentStep] = useState(0)
@@ -280,12 +361,44 @@ export default function LearnView({ socket, user, onNavigate }) {
   const [xp, setXp] = useState(1250)
   const [level, setLevel] = useState(5)
 
-  const { playMove, playCapture, playGameEnd, playNotification, playError, setEnabled: setAudioEnabled } = useAudio()
+  const { playMove, playCapture, playGameEnd, playNotification, playError } = useAudio()
+
+  useEffect(() => {
+    let requestedModule = null
+    try {
+      requestedModule = sessionStorage.getItem('komaru_learn_module')
+      sessionStorage.removeItem('komaru_learn_module')
+    } catch {}
+    const openModule = (value) => {
+      if (['coach', 'rules', 'glossary'].includes(value)) setActiveModule(value)
+    }
+    openModule(requestedModule)
+    const handleModuleRequest = (event) => {
+      try {
+        if (sessionStorage.getItem('komaru_learn_module') === event.detail) sessionStorage.removeItem('komaru_learn_module')
+      } catch {}
+      openModule(event.detail)
+    }
+    window.addEventListener('komaru:learn-module', handleModuleRequest)
+    return () => window.removeEventListener('komaru:learn-module', handleModuleRequest)
+  }, [])
+
+  const awardLearningCoins = useCallback((amount, rewardId) => {
+    const { wallet, awarded } = awardKomaruCoins(user?.id || 'guest', amount, rewardId, user || {})
+    if (awarded) updateUser({ komaruCoins: wallet.balance, shopInventory: wallet.ownedItems })
+    return awarded
+  }, [user, updateUser])
 
   const filteredLessons = useMemo(() => {
     if (selectedCategory === 'all') return LESSONS
     return LESSONS.filter(l => l.category === selectedCategory)
   }, [selectedCategory])
+  const visibleLessons = useMemo(() => filteredLessons.map(lesson => localizeLesson(lesson, isRussian)), [filteredLessons, isRussian])
+  const selectedLessonDisplay = useMemo(() => {
+    if (!selectedLesson) return null
+    const original = LESSONS.find(lesson => lesson.id === selectedLesson.id) || selectedLesson
+    return localizeLesson(original, isRussian)
+  }, [selectedLesson, isRussian])
 
   const selectLesson = useCallback((lesson) => {
     if (lesson.locked) return
@@ -300,9 +413,10 @@ export default function LearnView({ socket, user, onNavigate }) {
     const completion = recordPieceLesson(user, lessonId)
     setLessonCompleted(previous => ({ ...previous, [lessonId]: true }))
     if (!completion.added) return
+    awardLearningCoins(10, `learn:lesson:${lessonId}:v1`)
     const stats = { ...(user?.stats || {}), lessonsCompleted: completion.lessonsCompleted }
     updateUser({ lessonsCompleted: completion.lessonsCompleted, stats })
-  }, [user, updateUser])
+  }, [user, updateUser, awardLearningCoins])
 
   const nextStep = useCallback(() => {
     if (!selectedLesson) return
@@ -336,11 +450,10 @@ export default function LearnView({ socket, user, onNavigate }) {
     setGame(newGame)
 
     if (step.expectedMove) {
-      const playedMove = move.san
-      const fromTo = `${move.from}${move.to}`
-      const expectedFromTo = step.expectedMove.length === 2 ? step.expectedMove : step.expectedMove.slice(0, 2)
+      const expectedMove = String(step.expectedMove).trim()
+      const moveMatches = move.to === expectedMove || `${move.from}${move.to}` === expectedMove || move.san === expectedMove || move.san.startsWith(`${expectedMove}=`)
 
-      if (fromTo === expectedFromTo || playedMove === step.expectedMove) {
+      if (moveMatches) {
         if (move.flags.includes('c') || move.flags.includes('e')) {
           playCapture()
         } else {
@@ -360,6 +473,7 @@ export default function LearnView({ socket, user, onNavigate }) {
       } else {
         playMove()
       }
+      setStepCompleted(prev => ({ ...prev, [selectedLesson.id + '-' + currentStep]: true }))
     }
   }, [selectedLesson, currentStep, playMove, playCapture, playNotification, playError, nextStep])
 
@@ -376,15 +490,15 @@ export default function LearnView({ socket, user, onNavigate }) {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-komaru-text flex items-center gap-3">
             <BookOpen className="w-7 h-7 text-komaru-accent" />
-            Learn
+            {isRussian ? 'Обучение' : 'Learn'}
           </h1>
-          <p className="text-komaru-textMuted mt-1">Interactive lessons to master chess</p>
+          <p className="text-komaru-textMuted mt-1">{isRussian ? 'Интерактивные уроки и практика шахмат' : 'Interactive lessons to master chess'}</p>
         </div>
 
         <div className="flex items-center gap-4">
           <div className="hidden sm:block w-48">
             <div className="flex items-center justify-between text-xs mb-1">
-              <span className="text-komaru-textMuted">Level {level}</span>
+              <span className="text-komaru-textMuted">{isRussian ? 'Уровень' : 'Level'} {level}</span>
               <span className="text-komaru-text font-bold">{xp} XP</span>
             </div>
             <div className="h-2 bg-komaru-bg rounded-full overflow-hidden">
@@ -395,9 +509,42 @@ export default function LearnView({ socket, user, onNavigate }) {
             <Star className="w-4 h-4 text-yellow-400" />
             <span className="text-sm font-medium text-komaru-text">{xp} XP</span>
           </div>
+          <div className="flex items-center gap-2 rounded-lg border border-komaru-border bg-komaru-bg px-3 py-1.5" data-testid="learn-wallet-balance">
+            <Coins className="h-4 w-4 text-komaru-accent" aria-hidden="true" />
+            <span className="text-sm font-medium text-komaru-text">{Number(user?.komaruCoins) || 0} {isRussian ? 'монет' : 'coins'}</span>
+          </div>
         </div>
       </div>
 
+      <div className="rounded-xl border border-komaru-border bg-komaru-card p-2">
+        <div className="flex gap-1 overflow-x-auto scrollbar-thin" role="tablist" aria-label={isRussian ? 'Разделы обучения' : 'Learning modules'} data-testid="learn-module-tabs">
+          {[
+            { id: 'lessons', label: isRussian ? 'Уроки' : 'Lessons', icon: BookOpen },
+            { id: 'coach', label: isRussian ? 'Тренер' : 'Coach', icon: Brain },
+            { id: 'rules', label: isRussian ? 'Правила' : 'Rules', icon: Target },
+            { id: 'glossary', label: isRussian ? 'Словарь' : 'Glossary', icon: BookOpen },
+          ].map(module => (
+            <button
+              key={module.id}
+              aria-selected={activeModule === module.id}
+              className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-colors ${activeModule === module.id ? 'bg-komaru-accent text-komaru-bg shadow-lg' : 'text-komaru-textMuted hover:bg-komaru-bg hover:text-komaru-text'}`}
+              data-testid={`learn-module-${module.id}`}
+              onClick={() => setActiveModule(module.id)}
+              role="tab"
+              type="button"
+            >
+              <module.icon className="h-4 w-4" aria-hidden="true" />
+              {module.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {activeModule === 'coach' && <CoachMode language={language} onReward={awardLearningCoins} />}
+      {activeModule === 'rules' && <RulesGuide language={language} onReward={awardLearningCoins} />}
+      {activeModule === 'glossary' && <Glossary language={language} onReward={awardLearningCoins} />}
+
+      {activeModule === 'lessons' && <>
       {/* Category Tabs */}
       <div className="card p-2">
         <div className="flex gap-1 overflow-x-auto scrollbar-thin" role="tablist">
@@ -414,7 +561,7 @@ export default function LearnView({ socket, user, onNavigate }) {
               }`}
             >
               <cat.icon className="w-4 h-4" />
-              <span className="font-medium">{cat.label}</span>
+              <span className="font-medium">{isRussian ? cat.labelRu : cat.label}</span>
             </button>
           ))}
         </div>
@@ -428,7 +575,7 @@ export default function LearnView({ socket, user, onNavigate }) {
             <div className="p-4 border-b border-komaru-border flex items-center justify-between">
               <h3 className="font-semibold text-komaru-text flex items-center gap-2">
                 <BookOpen className="w-5 h-5 text-komaru-accent" />
-                Lessons
+                {isRussian ? 'Уроки' : 'Lessons'}
               </h3>
               <button
                 onClick={() => setShowLessonPanel(!showLessonPanel)}
@@ -439,7 +586,7 @@ export default function LearnView({ socket, user, onNavigate }) {
             </div>
 
             <div className="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-2">
-              {filteredLessons.map(lesson => (
+              {visibleLessons.map(lesson => (
                 <button
                   key={lesson.id}
                   onClick={() => selectLesson(lesson)}
@@ -473,7 +620,7 @@ export default function LearnView({ socket, user, onNavigate }) {
                     <p className="text-xs text-komaru-textMuted truncate">{lesson.description}</p>
                     <div className="flex items-center gap-2 mt-2">
                       <span className="text-xs px-2 py-0.5 rounded-full bg-komaru-bg border border-komaru-border text-komaru-textDim">
-                        {lesson.difficulty}
+                        {lesson.difficultyLabel}
                       </span>
                       <span className="text-xs text-komaru-accent font-medium flex items-center gap-1">
                         <Star className="w-3 h-3" />
@@ -502,14 +649,14 @@ export default function LearnView({ socket, user, onNavigate }) {
                     </div>
                     <div>
                       <div className="flex items-center gap-2 mb-1">
-                        <h2 className="text-xl font-bold text-komaru-text">{selectedLesson.title}</h2>
+                        <h2 className="text-xl font-bold text-komaru-text">{selectedLessonDisplay.title}</h2>
                         {(selectedLesson.completed || lessonCompleted[selectedLesson.id]) && (
                           <span className="text-xs px-2 py-0.5 bg-green-500/20 text-green-400 rounded-full font-medium">
-                            Completed
+                            {isRussian ? 'Завершён' : 'Completed'}
                           </span>
                         )}
                       </div>
-                      <p className="text-komaru-textMuted">{selectedLesson.description}</p>
+                      <p className="text-komaru-textMuted">{selectedLessonDisplay.description}</p>
                     </div>
                   </div>
 
@@ -519,7 +666,7 @@ export default function LearnView({ socket, user, onNavigate }) {
                       +{selectedLesson.xp} XP
                     </span>
                     <div className="flex items-center gap-1">
-                      {selectedLesson.steps.map((_, i) => (
+                      {selectedLessonDisplay.steps.map((_, i) => (
                         <button
                           key={i}
                           onClick={() => {
@@ -550,11 +697,11 @@ export default function LearnView({ socket, user, onNavigate }) {
                 <div className="mb-4">
                   <div className="flex items-center gap-2 mb-2">
                     <span className="text-xs px-2 py-0.5 rounded-full bg-komaru-accent/20 text-komaru-accent font-medium">
-                      Step {currentStep + 1} of {selectedLesson.steps.length}
+                      {isRussian ? 'Шаг' : 'Step'} {currentStep + 1} {isRussian ? 'из' : 'of'} {selectedLesson.steps.length}
                     </span>
-                    <h3 className="text-lg font-semibold text-komaru-text">{selectedLesson.steps[currentStep].title}</h3>
+                    <h3 className="text-lg font-semibold text-komaru-text">{selectedLessonDisplay.steps[currentStep].title}</h3>
                   </div>
-                  <p className="text-komaru-textMuted">{selectedLesson.steps[currentStep].instruction}</p>
+                  <p className="text-komaru-textMuted">{selectedLessonDisplay.steps[currentStep].instruction}</p>
                 </div>
 
                 <ChessBoard
@@ -577,14 +724,14 @@ export default function LearnView({ socket, user, onNavigate }) {
                     className="btn-outline flex items-center gap-2 disabled:opacity-50"
                   >
                     <ArrowLeft className="w-4 h-4" />
-                    Previous
+                    {isRussian ? 'Назад' : 'Previous'}
                   </button>
 
                   <div className="flex items-center gap-2 text-sm text-komaru-textMuted">
                     {stepCompleted[selectedLesson.id + '-' + currentStep] && (
                       <span className="flex items-center gap-1 text-green-400">
                         <CheckCircle className="w-4 h-4" />
-                        Completed
+                        {isRussian ? 'Завершён' : 'Completed'}
                       </span>
                     )}
                   </div>
@@ -594,7 +741,7 @@ export default function LearnView({ socket, user, onNavigate }) {
                     disabled={!stepCompleted[selectedLesson.id + '-' + currentStep] && currentStep < selectedLesson.steps.length - 1}
                     className="btn-primary flex items-center gap-2 disabled:opacity-50"
                   >
-                    Next
+                    {isRussian ? 'Далее' : 'Next'}
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -605,9 +752,9 @@ export default function LearnView({ socket, user, onNavigate }) {
               <div className="w-24 h-24 rounded-full bg-komaru-bg border border-komaru-border flex items-center justify-center mb-6">
                 <BookOpen className="w-12 h-12 text-komaru-accent" />
               </div>
-              <h3 className="text-2xl font-bold text-komaru-text mb-2">Start Learning</h3>
+              <h3 className="text-2xl font-bold text-komaru-text mb-2">{isRussian ? 'Начните обучение' : 'Start Learning'}</h3>
               <p className="text-komaru-textMuted text-center max-w-md mb-6">
-                Select a lesson from the sidebar to begin. Lessons cover everything from piece movement to advanced strategy.
+                {isRussian ? 'Выберите урок в списке. В уроках есть правила движения фигур, тактика и стратегия.' : 'Select a lesson from the sidebar to begin. Lessons cover everything from piece movement to advanced strategy.'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-4">
                 {CATEGORIES.slice(1, 4).map(cat => (
@@ -617,7 +764,7 @@ export default function LearnView({ socket, user, onNavigate }) {
                     className="btn-outline flex items-center gap-2"
                   >
                     <cat.icon className="w-4 h-4" />
-                    {cat.label}
+                    {isRussian ? cat.labelRu : cat.label}
                   </button>
                 ))}
               </div>
@@ -625,6 +772,7 @@ export default function LearnView({ socket, user, onNavigate }) {
           )}
         </div>
       </div>
+      </>}
     </div>
   )
 }
