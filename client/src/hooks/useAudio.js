@@ -74,6 +74,39 @@ function playWoodKnock(frequency = 185, volume = 0.12, delay = 0) {
   } catch {}
 }
 
+// Game sounds are real recordings from /sounds/. If a file is missing or the browser refuses to play it,
+// the synthesised tone below is used instead, so the board is never silent.
+export const GAME_SOUND_FILES = {
+  move: '/sounds/chesss.mp3',
+  capture: '/sounds/chess-com-capture.mp3',
+  check: '/sounds/chess-com-check.mp3',
+  start: '/sounds/lichess-beep.mp3',
+  lowTime: '/sounds/1650.mp3',
+}
+const brokenSoundFiles = new Set()
+const soundTemplates = new Map()
+
+function playSoundFile(name, fallback, volume = 0.85) {
+  const source = GAME_SOUND_FILES[name]
+  if (!source || brokenSoundFiles.has(source) || typeof Audio === 'undefined') { fallback(); return }
+  try {
+    let template = soundTemplates.get(source)
+    if (!template) {
+      template = new Audio(source)
+      template.preload = 'auto'
+      template.addEventListener('error', () => brokenSoundFiles.add(source), { once: true })
+      soundTemplates.set(source, template)
+    }
+    // A fresh element per play lets fast consecutive moves overlap instead of cutting each other off.
+    const instance = template.cloneNode(true)
+    instance.volume = volume
+    const attempt = instance.play()
+    if (attempt && typeof attempt.catch === 'function') attempt.catch(() => { if (brokenSoundFiles.has(source)) fallback() })
+  } catch {
+    fallback()
+  }
+}
+
 export function useAudio() {
   const [enabled, setEnabledState] = useState(getSavedAudioEnabled)
   const enabledRef = useRef(enabled)
@@ -98,19 +131,17 @@ export function useAudio() {
   }, [])
 
   const playMove = useCallback(() => {
-    if (enabledRef.current) playWoodKnock(190, 0.11)
+    if (enabledRef.current) playSoundFile('move', () => playWoodKnock(190, 0.11))
   }, [])
 
   const playCapture = useCallback(() => {
     if (!enabledRef.current) return
-    playWoodKnock(142, 0.17)
-    playWoodKnock(238, 0.075, 0.035)
+    playSoundFile('capture', () => { playWoodKnock(142, 0.17); playWoodKnock(238, 0.075, 0.035) })
   }, [])
 
   const playCastle = useCallback(() => {
     if (!enabledRef.current) return
-    playWoodKnock(205, 0.11)
-    playWoodKnock(178, 0.105, 0.09)
+    playSoundFile('move', () => { playWoodKnock(205, 0.11); playWoodKnock(178, 0.105, 0.09) })
   }, [])
 
   const playPremove = useCallback(() => {
@@ -119,21 +150,23 @@ export function useAudio() {
 
   const playGameStart = useCallback(() => {
     if (!enabledRef.current) return
-    playTone(659.25, 0.1, 'sine', 0.05)
-    playTone(783.99, 0.12, 'sine', 0.05, 0.09)
+    playSoundFile('start', () => { playTone(659.25, 0.1, 'sine', 0.05); playTone(783.99, 0.12, 'sine', 0.05, 0.09) })
   }, [])
 
   const playCheck = useCallback(() => {
     if (!enabledRef.current) return
-    playTone(783.99, 0.15, 'triangle', 0.095)
-    playTone(987.77, 0.15, 'triangle', 0.075, 0.08)
+    playSoundFile('check', () => { playTone(783.99, 0.15, 'triangle', 0.095); playTone(987.77, 0.15, 'triangle', 0.075, 0.08) })
   }, [])
 
   const playPromotion = useCallback(() => {
     if (!enabledRef.current) return
-    playWoodKnock(280, 0.12)
-    playTone(659.25, 0.12, 'sine', 0.055, 0.045)
-    playTone(880, 0.16, 'sine', 0.055, 0.11)
+    playSoundFile('move', () => { playWoodKnock(280, 0.12); playTone(659.25, 0.12, 'sine', 0.055, 0.045); playTone(880, 0.16, 'sine', 0.055, 0.11) })
+  }, [])
+
+  // Ticking warning when the player has fewer than 10 seconds left.
+  const playLowTime = useCallback(() => {
+    if (!enabledRef.current) return
+    playSoundFile('lowTime', () => playTone(1650, 0.06, 'square', 0.04), 0.7)
   }, [])
 
   const playGameEnd = useCallback((won) => {
@@ -172,6 +205,7 @@ export function useAudio() {
     playCheck,
     playPromotion,
     playGameEnd,
+    playLowTime,
     playDraw,
     playNotification,
     playError,

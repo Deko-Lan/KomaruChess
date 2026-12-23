@@ -214,7 +214,7 @@ export const translations = {
     quickStart: 'Быстрый старт',
     lobby: 'Зал ожидания',
     waitingRoom: 'Зал ожидания',
-    correspondence: 'Игра по переписке',
+    correspondence: 'Заочные',
     correspondence1Day: '1 день',
     correspondence3Days: '3 дня',
     correspondence7Days: '7 дней',

@@ -8,6 +8,7 @@ import {
   squareToCoords, coordsToSquare
 } from '../utils/chess'
 import { useAudio } from '../hooks/useAudio'
+import { readBoardPrefs } from '../utils/boardPrefs'
 import { applyChessMoveWithHistory, replayChessHistory } from '../utils/chessHistory'
 import { getAnnotationColor, getSavedAnnotationColor } from '../utils/annotationColors'
 import {
@@ -20,6 +21,7 @@ import {
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 const MOVE_QUALITY_BADGES = {
+  book: { symbol: 'B', labelRu: 'Теоретический ход', labelEn: 'Book move', color: '#A78BFA', text: '#1E1B4B' },
   brilliant: { symbol: '!!', labelRu: 'Блестящий ход', labelEn: 'Brilliant', color: '#14B8A6', text: '#042F2E' },
   excellent: { symbol: '!', labelRu: 'Отличный ход', labelEn: 'Excellent', color: '#38BDF8', text: '#082F49' },
   good: { symbol: '!', labelRu: 'Отличный ход', labelEn: 'Excellent', color: '#38BDF8', text: '#082F49' },
@@ -128,7 +130,7 @@ const AnnotationMark = memo(function AnnotationMark({ mark, flipped, color }) {
   const head = SQUARE_SIZE * 0.32
   const endX = x2 - Math.cos(angle) * (SQUARE_SIZE * 0.24)
   const endY = y2 - Math.sin(angle) * (SQUARE_SIZE * 0.24)
-  return <g data-annotation-type="arrow" data-annotation-from={mark.from} data-annotation-to={mark.to} data-arrow-width={SQUARE_SIZE * 0.15} style={{ pointerEvents: 'none', opacity: faded ? 0 : mark.preview ? 0.58 : 0.82, transition: 'opacity 140ms ease-out', animation: faded ? 'none' : 'annotation-mark-in 120ms ease-out', filter: 'drop-shadow(0 0 4px var(--komaru-highlight-glow-color, transparent))' }}>
+  return <g data-annotation-type="arrow" data-annotation-from={mark.from} data-annotation-to={mark.to} data-arrow-width={SQUARE_SIZE * 0.15} style={{ pointerEvents: 'none', opacity: faded ? 0 : mark.preview ? 0.58 : 0.82, transition: 'opacity 140ms ease-out', animation: faded ? 'none' : 'annotation-mark-in 120ms ease-out' }}>
     <line x1={x1} y1={y1} x2={endX} y2={endY} stroke={mark.color || color} strokeWidth={SQUARE_SIZE * 0.15} strokeLinecap="round" style={{ transition: 'all 60ms linear' }} />
     <polygon points={`${x2},${y2} ${x2 - head * Math.cos(angle - Math.PI / 6)},${y2 - head * Math.sin(angle - Math.PI / 6)} ${x2 - head * Math.cos(angle + Math.PI / 6)},${y2 - head * Math.sin(angle + Math.PI / 6)}`} fill={mark.color || color} style={{ transition: 'all 60ms linear' }} />
   </g>
@@ -161,7 +163,7 @@ const BoardArrow = memo(function BoardArrow({ arrow, flipped, kind, fallbackColo
   const lineEnd = headLength * 0.78
 
   return (
-    <g data-board-arrow data-arrow-kind={kind} data-arrow-from={arrow.from} data-arrow-to={arrow.to} data-arrow-width={SQUARE_SIZE * 0.15} data-arrow-head-length={headLength} className="board-arrow-enter" style={{ pointerEvents: 'none', filter: 'url(#glow) drop-shadow(0 0 4px var(--komaru-highlight-glow-color, transparent))' }}>
+    <g data-board-arrow data-arrow-kind={kind} data-arrow-from={arrow.from} data-arrow-to={arrow.to} data-arrow-width={SQUARE_SIZE * 0.15} data-arrow-head-length={headLength} className="board-arrow-enter" style={{ pointerEvents: 'none' }}>
       <line x1={x1} y1={y1} x2={x2 - Math.cos(angle) * lineEnd} y2={y2 - Math.sin(angle) * lineEnd} stroke={color} strokeWidth={SQUARE_SIZE * 0.15} strokeLinecap="round" opacity=".9" />
       <polygon points={`${x2},${y2} ${x2 - headLength * Math.cos(angle - Math.PI / 6)},${y2 - headLength * Math.sin(angle - Math.PI / 6)} ${x2 - headLength * Math.cos(angle + Math.PI / 6)},${y2 - headLength * Math.sin(angle + Math.PI / 6)}`} fill={color} opacity=".96" />
     </g>
@@ -212,6 +214,13 @@ function ChessBoard({
   onRightClick = null,
 } = {}) {
   const { playMove, playCapture, playCastle, playPremove, playCheck, playPromotion, playGameEnd, playDraw } = useAudio()
+  const lastSoundedPlyRef = useRef(0)
+  const [boardPrefs, setBoardPrefs] = useState(readBoardPrefs)
+  useEffect(() => {
+    const sync = () => setBoardPrefs(readBoardPrefs())
+    window.addEventListener('komaru:board-prefs-change', sync)
+    return () => window.removeEventListener('komaru:board-prefs-change', sync)
+  }, [])
   const [game, setGame] = useState(() => externalGame || createChessGame(undefined, { chess960 }))
   const [selectedSquare, setSelectedSquare] = useState(null)
   const [legalMoves, setLegalMoves] = useState([])
@@ -323,6 +332,7 @@ function ChessBoard({
     if (!externalGame) return
     const fen = externalGame.fen()
     if (fen === externalFenRef.current && variantRef.current === chess960) return
+    const previousPlyCount = moveHistoryRef.current?.length || 0
     externalFenRef.current = fen
     variantRef.current = chess960
     const history = externalGame.history({ verbose: true })
@@ -338,6 +348,17 @@ function ChessBoard({
     setGame(externalGame)
     setMoveHistory(history.map(m => m.san))
     const latestMove = history.at(-1) || null
+    if (enableSounds && !analysisMode && latestMove && history.length > previousPlyCount && history.length > lastSoundedPlyRef.current) {
+      // Opponent / bot move arrived from the parent: same sound rules as for the player's own moves.
+      if (externalGame.isCheckmate()) playGameEnd(latestMove.color === playerColor)
+      else if (externalGame.isDraw() || externalGame.isStalemate()) playDraw()
+      else if (externalGame.inCheck()) playCheck()
+      else if (latestMove.flags.includes('p')) playPromotion()
+      else if (latestMove.flags.includes('k') || latestMove.flags.includes('q')) playCastle()
+      else if (latestMove.flags.includes('c') || latestMove.flags.includes('e')) playCapture()
+      else playMove()
+    }
+    lastSoundedPlyRef.current = history.length
     const boardMove = getBoardMove(latestMove, chess960)
     lastMoveRef.current = boardMove
     setLastAnimationMove(boardMove)
@@ -487,6 +508,7 @@ function ChessBoard({
     if (!analysisMode && externalClockRunning === undefined && !clockRunning) setClockRunning(true)
 
     moveHistoryRef.current = newGame.history({ verbose: true })
+    lastSoundedPlyRef.current = moveHistoryRef.current.length
     externalFenRef.current = newGame.fen()
     setGame(newGame)
     setMoveHistory(moveHistoryRef.current.map(item => item.san))
@@ -495,7 +517,7 @@ function ChessBoard({
 
     if (!analysisMode && currentTimeControl.increment > 0) playerTimerRef.current?.addIncrement(appliedMove.color, currentTimeControl.increment)
 
-    if (enableSounds && !analysisMode) {
+    if (enableSounds && !analysisMode && !newGame.inCheck()) {
       if (appliedMove.flags.includes('p')) playPromotion()
       else if (appliedMove.flags.includes('k') || appliedMove.flags.includes('q')) playCastle()
       else if (appliedMove.flags.includes('c') || appliedMove.flags.includes('e')) playCapture()
@@ -905,6 +927,7 @@ function ChessBoard({
     <div className="flex flex-col items-center gap-6 w-full max-w-4xl px-4">
       <PlayerTimer
         ref={playerTimerRef}
+        lowTimeColor={enableSounds && !analysisMode && !gameOver ? playerColor : null}
         whiteTime={whiteTime}
         blackTime={blackTime}
         activeColor={game.turn()}
@@ -928,7 +951,7 @@ function ChessBoard({
         boardLayout={showTimerSidebar}
         flipped={isFlipped}
       >
-        <div className="relative w-full min-w-0" style={{ width: 'min(80vh, 740px, 100%)', aspectRatio: '1 / 1' }}>
+        <div className="relative w-full min-w-0" style={{ width: 'min(80vh, 740px, 100%)', aspectRatio: '1 / 1', marginBottom: showCoords && boardPrefs.coordsOutside ? 20 : 0, marginLeft: showCoords && boardPrefs.coordsOutside ? 'auto' : undefined }}>
           {showEvalBar && <EvaluationBar evaluation={evaluation} />}
           <div data-testid="board-square-grid" className={`komaru-board-grid relative w-full min-w-0 border-4 rounded-xl shadow-2xl transition-all duration-300 ${
             game.turn() === 'w' && clockRunning ? 'border-komaru-accent shadow-komaru-accent/20' : 'border-komaru-border'
@@ -993,7 +1016,7 @@ function ChessBoard({
                 const filter = isSelected || isPremoveFrom || isPremoveTo || isHighlighted || isCheckSquare || isDragTarget ? 'url(#glow) drop-shadow(0 0 4px var(--komaru-highlight-glow-color, transparent))' : null
                 const activeColor = analysisMode ? game.turn() : playerColor
                 const cursor = piece && piece.color === activeColor && !gameOver && !gameDisabled ? 'grab' : 'default'
-                return <BoardSquare key={square} square={square} row={row} col={col} fillColor={fillColor} filter={filter} pieceType={piece?.type} pieceKey={pieceKey} pieceSvg={pieceKey ? loadedPieces[pieceKey] : null} pieceFilter={pieceSetStyle.filter} pieceAnimation={pieceAnimations[square]} isSelected={isSelected} isLegal={isLegal} isLast={isLast} isCheckSquare={isCheckSquare} isPremoveFrom={isPremoveFrom} isPremoveTo={isPremoveTo} isPremoveLegalSquare={isPremoveLegalSquare} isDraggedSource={isDraggedSource} isDragTarget={isDragTarget} qualityBadge={squareQualityBadge} annotationColor={annotationColor} cursor={cursor} onSquareClick={handleSquareClick} onSquareContextMenu={handleSquareContextMenu} />
+                return <BoardSquare key={square} square={square} row={row} col={col} fillColor={fillColor} filter={filter} pieceType={piece?.type} pieceKey={pieceKey} pieceSvg={pieceKey ? loadedPieces[pieceKey] : null} pieceFilter={pieceSetStyle.filter} pieceAnimation={pieceAnimations[square]} isSelected={isSelected} isLegal={isLegal} isLast={isLast && boardPrefs.highlightLast} isCheckSquare={isCheckSquare} isPremoveFrom={isPremoveFrom} isPremoveTo={isPremoveTo} isPremoveLegalSquare={isPremoveLegalSquare} isDraggedSource={isDraggedSource} isDragTarget={isDragTarget} qualityBadge={squareQualityBadge} annotationColor={annotationColor} cursor={cursor} onSquareClick={handleSquareClick} onSquareContextMenu={handleSquareContextMenu} />
               })}
 
               {/* Analysis, hint, and threat arrows use distinct colors and data tags. */}
@@ -1012,7 +1035,7 @@ function ChessBoard({
                 const color = arrow.color || annotationColor
 
                 return (
-                  <g key={i} style={{ pointerEvents: 'none', filter: 'url(#glow) drop-shadow(0 0 4px var(--komaru-highlight-glow-color, transparent))' }}>
+                  <g key={i} style={{ pointerEvents: 'none' }}>
                     <circle
                       cx={x}
                       cy={y}
@@ -1033,7 +1056,7 @@ function ChessBoard({
               {draftAnnotation && <AnnotationMark key="draft-annotation" mark={draftAnnotation} flipped={isFlipped} color={annotationColor} />}
 
               {/* Coordinates */}
-              {showCoords && [...Array(8)].map((_, i) => {
+              {showCoords && !boardPrefs.coordsOutside && [...Array(8)].map((_, i) => {
                 // When NOT flipped: ranks 8 at top (i=0) to 1 at bottom (i=7), files a at left to h at right
                 // When flipped: ranks 1 at top (i=0) to 8 at bottom (i=7), files h at left to a at right
                 const displayRank = isFlipped ? i + 1 : 8 - i
@@ -1072,6 +1095,16 @@ function ChessBoard({
                 )
               })}
             </svg>
+            {showCoords && boardPrefs.coordsOutside && (
+              <>
+                <div aria-hidden="true" data-testid="coords-outside-ranks" className="pointer-events-none absolute -left-5 top-0 flex h-full w-4 flex-col text-[11px] font-semibold text-komaru-textMuted">
+                  {(isFlipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1]).map(rank => <span key={rank} className="flex flex-1 items-center justify-center">{rank}</span>)}
+                </div>
+                <div aria-hidden="true" data-testid="coords-outside-files" className="pointer-events-none absolute -bottom-5 left-0 flex h-4 w-full text-[11px] font-semibold text-komaru-textMuted">
+                  {(isFlipped ? ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a'] : ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']).map(file => <span key={file} className="flex flex-1 items-center justify-center">{file}</span>)}
+                </div>
+              </>
+            )}
             {draggedPiece && <img
               data-testid="piece-drag-overlay"
               data-drag-from={draggedPiece.from}

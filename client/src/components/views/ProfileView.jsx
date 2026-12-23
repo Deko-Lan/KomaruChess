@@ -356,7 +356,7 @@ function ProfileView({ user, onNavigate }) {
   return (
     <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6">
       {toast && (
-        <div className={`fixed top-4 right-4 z-50 p-4 rounded-xl shadow-xl animate-in slide-in-from-right ${
+        <div className={`pointer-events-none fixed top-4 right-4 z-50 p-4 rounded-xl shadow-xl animate-in slide-in-from-right ${
           toast.type === 'success' ? 'bg-green-500/20 text-green-400 border border-green-500/30' :
           toast.type === 'error' ? 'bg-red-500/20 text-red-400 border border-red-500/30' :
           'bg-komaru-accent/20 text-komaru-accent border border-komaru-accent/30'

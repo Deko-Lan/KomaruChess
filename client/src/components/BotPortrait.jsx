@@ -1,4 +1,5 @@
-import { memo, useId } from 'react'
+import { memo, useId, useState } from 'react'
+import { PORTRAIT_PHOTOS } from '../utils/botPhotos'
 
 // Flat vector portraits for bots. Every bot gets its own character: skin, hair, outfit, accessory and backdrop
 // are either set explicitly (named bots) or derived from the bot id, so a bot always looks the same.
@@ -191,7 +192,7 @@ function RobotPortrait({ hue, gradientId, label, className }) {
   )
 }
 
-function BotPortrait({ bot, className = '' }) {
+function VectorPortrait({ bot, className = '' }) {
   const gradientId = `bp${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const spec = getPortraitSpec(bot || {})
   const label = bot?.name ? `Портрет: ${bot.name}` : 'Портрет бота'
@@ -218,6 +219,29 @@ function BotPortrait({ bot, className = '' }) {
       {spec.accessory && spec.accessory !== 'hood' && <Accessory kind={spec.accessory} spec={spec} />}
     </svg>
   )
+}
+
+
+
+// Offline / photo-less fallback for people: a tidy gradient badge with initials.
+function InitialsPortrait({ bot, className = '' }) {
+  const hue = hashString(bot?.id || bot?.name || '?') % 360
+  const initials = String(bot?.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()
+  return (
+    <div role="img" aria-label={`Портрет: ${bot?.name || 'бот'}`} data-portrait="initials" className={`flex h-full w-full items-center justify-center text-[clamp(14px,38%,40px)] font-bold text-white ${className}`} style={{ background: `linear-gradient(135deg, hsl(${hue} 65% 42%), hsl(${(hue + 40) % 360} 70% 28%))` }}>
+      {initials}
+    </div>
+  )
+}
+
+function BotPortrait({ bot, className = '' }) {
+  const photo = PORTRAIT_PHOTOS[bot?.id]
+  const [photoFailed, setPhotoFailed] = useState(false)
+  if (photo && !photoFailed) {
+    return <img src={`/portraits/${photo}`} alt={`Портрет: ${bot.name}`} data-portrait="photo" loading="lazy" decoding="async" draggable={false} onError={() => setPhotoFailed(true)} className={`h-full w-full object-cover ${className}`} style={{ objectPosition: '50% 18%' }} />
+  }
+  if (bot?.isCelebrity && !bot?.isStockfish) return <InitialsPortrait bot={bot} className={className} />
+  return <VectorPortrait bot={bot} className={className} />
 }
 
 export default memo(BotPortrait)

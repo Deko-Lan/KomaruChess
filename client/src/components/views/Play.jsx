@@ -1,5 +1,11 @@
 ﻿import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
-import { Zap, Users, Clock, Search, X, RefreshCw, Bell, Shield, Star, UserPlus, MessageSquare, Link } from 'lucide-react'
+import { Zap, Users, Clock, Search, X, RefreshCw, Bell, Shield, Star, UserPlus, MessageSquare, Link, Bot, GraduationCap, Trophy, Shuffle, Flame, Infinity as InfinityIcon, CalendarDays, FileText, Home, Puzzle } from 'lucide-react'
+import CountryFlag from '../CountryFlag'
+import GameResultStats from '../GameResultStats'
+import { useGameStats } from '../../hooks/useGameStats.js'
+import { useMoveEvaluator } from '../../hooks/useMoveEvaluator.js'
+import { buildPgn } from '../../utils/gameStats.js'
+import { touchDayStreak, getGameArchive, saveArchiveEntry, updateArchiveEntry, openGameInAnalysis } from '../../utils/playerHistory.js'
 import ChessBoard from '../ChessBoard'
 import BulletIcon from '../BulletIcon'
 import { TIME_CONTROLS } from '../GameClock'
@@ -75,43 +81,102 @@ function getProfileRating(profile, mode) {
   return Number.isFinite(rating) ? rating : null
 }
 
-// Lichess-style time controls for 3x4 grid (12 controls)
-const LICHESS_TIME_CONTROLS = [
-  { id: 'bullet-1', label: '1+0', initial: 60, increment: 0, category: 'bullet' },
-  { id: 'bullet-2-1', label: '2+1', initial: 120, increment: 1, category: 'bullet' },
-  { id: 'blitz-3', label: '3+0', initial: 180, increment: 0, category: 'blitz' },
-  { id: 'blitz-3-2', label: '3+2', initial: 180, increment: 2, category: 'blitz' },
-  { id: 'blitz-5', label: '5+0', initial: 300, increment: 0, category: 'blitz' },
-  { id: 'blitz-5-3', label: '5+3', initial: 300, increment: 3, category: 'blitz' },
-  { id: 'rapid-10', label: '10+0', initial: 600, increment: 0, category: 'rapid' },
-  { id: 'rapid-10-5', label: '10+5', initial: 600, increment: 5, category: 'rapid' },
-  { id: 'rapid-15-10', label: '15+10', initial: 900, increment: 10, category: 'rapid' },
-  { id: 'rapid-30', label: '30+0', initial: 1800, increment: 0, category: 'rapid' },
-  { id: 'rapid-30-20', label: '30+20', initial: 1800, increment: 20, category: 'rapid' },
-  { id: 'custom', label: 'customGame', initial: 600, increment: 0, category: 'custom' },
-]
-
-// Quick Start time controls (subset for quick start tab)
-const QUICK_START_CONTROLS = [
-  { id: 'bullet-1', label: '1+0', initial: 60, increment: 0, category: 'bullet' },
-  { id: 'bullet-2-1', label: '2+1', initial: 120, increment: 1, category: 'bullet' },
-  { id: 'blitz-3', label: '3+0', initial: 180, increment: 0, category: 'blitz' },
-  { id: 'blitz-3-2', label: '3+2', initial: 180, increment: 2, category: 'blitz' },
-  { id: 'blitz-5', label: '5+0', initial: 300, increment: 0, category: 'blitz' },
-  { id: 'blitz-5-3', label: '5+3', initial: 300, increment: 3, category: 'blitz' },
-  { id: 'rapid-10', label: '10+0', initial: 600, increment: 0, category: 'rapid' },
-  { id: 'rapid-10-5', label: '10+5', initial: 600, increment: 5, category: 'rapid' },
-  { id: 'rapid-15-10', label: '15+10', initial: 900, increment: 10, category: 'rapid' },
-  { id: 'rapid-30', label: '30+0', initial: 1800, increment: 0, category: 'classical' },
-  { id: 'rapid-30-20', label: '30+20', initial: 1800, increment: 20, category: 'classical' },
-  { id: 'custom', label: 'customGame', initial: 600, increment: 0, category: 'customGame' },
-]
-
 const CORRESPONDENCE_CONTROLS = [
   { id: 'correspondence-1d', labelKey: 'correspondence1Day', initial: 86400, increment: 0, category: 'correspondence' },
   { id: 'correspondence-3d', labelKey: 'correspondence3Days', initial: 259200, increment: 0, category: 'correspondence' },
   { id: 'correspondence-7d', labelKey: 'correspondence7Days', initial: 604800, increment: 0, category: 'correspondence' },
 ]
+
+const makeControl = (id, category, minutes, increment) => ({ id, category, minutes, initial: minutes * 60, increment, label: increment ? `${minutes}+${increment}` : `${minutes} мин.` })
+
+// Chess.com-style grouping of time controls.
+const TIME_CONTROL_GROUPS = [
+  { id: 'untimed', ru: 'Без таймера', en: 'No timer', color: 'text-komaru-textMuted', controls: [{ id: 'untimed', untimed: true, label: '∞', initial: 999999, increment: 0, category: 'classical' }] },
+  { id: 'bullet', labelKey: 'bullet', color: 'text-red-500', controls: [makeControl('bullet-1', 'bullet', 1, 0), makeControl('bullet-1-1', 'bullet', 1, 1), makeControl('bullet-2-1', 'bullet', 2, 1)] },
+  { id: 'blitz', labelKey: 'blitz', color: 'text-orange-500', controls: [makeControl('blitz-3', 'blitz', 3, 0), makeControl('blitz-3-2', 'blitz', 3, 2), makeControl('blitz-5', 'blitz', 5, 0), makeControl('blitz-5-5', 'blitz', 5, 5)] },
+  { id: 'rapid', labelKey: 'rapid', color: 'text-green-600', controls: [makeControl('rapid-10', 'rapid', 10, 0), makeControl('rapid-10-5', 'rapid', 10, 5), makeControl('rapid-15-10', 'rapid', 15, 10), makeControl('rapid-20', 'rapid', 20, 0), makeControl('rapid-30', 'classical', 30, 0), makeControl('rapid-60', 'classical', 60, 0)] },
+  { id: 'daily', ru: 'Заочные', en: 'Daily', color: 'text-sky-500', controls: CORRESPONDENCE_CONTROLS },
+]
+const OPEN_GROUPS = TIME_CONTROL_GROUPS.filter(group => group.id !== 'daily')
+const DAILY_GROUPS = TIME_CONTROL_GROUPS.filter(group => group.id === 'daily')
+const QUICK_START_CONTROLS = OPEN_GROUPS.flatMap(group => group.controls)
+const DEFAULT_CONTROL = QUICK_START_CONTROLS.find(control => control.id === 'blitz-5')
+
+const DATE_FORMAT = { day: 'numeric', month: 'short' }
+
+function PlayHome({ user, lang, streak, archive, cards, onReport, onDailyPuzzle }) {
+  const isRu = lang === 'ru'
+  const hot = streak >= 3
+  const outcomeChip = {
+    win: { label: isRu ? 'Победа' : 'Win', cls: 'bg-green-500/15 text-green-400' },
+    loss: { label: isRu ? 'Поражение' : 'Loss', cls: 'bg-red-500/15 text-red-400' },
+    draw: { label: isRu ? 'Ничья' : 'Draw', cls: 'bg-yellow-500/15 text-yellow-400' },
+  }
+  return (
+    <div data-testid="play-home" className="space-y-6">
+      <div className="card flex flex-wrap items-center justify-between gap-4 p-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-komaru-border bg-komaru-accent/15 text-lg font-bold text-komaru-accent">
+            {String(user?.username || '?').slice(0, 1).toUpperCase()}
+            {typeof user?.avatar === 'string' && user.avatar && <img src={user.avatar} alt="" className="absolute inset-0 h-full w-full object-cover" onError={event => { event.currentTarget.remove() }} />}
+          </span>
+          <div className="flex min-w-0 items-center gap-2 whitespace-nowrap text-lg font-bold text-komaru-text">
+            <span className="truncate">{user?.username || (isRu ? 'Гость' : 'Guest')}</span>
+            {user?.country && <CountryFlag code={user.country} className="h-4 w-6" />}
+          </div>
+        </div>
+        <div data-testid="day-streak" data-streak={streak} data-hot={hot} title={isRu ? 'Серия дней подряд' : 'Daily streak'} className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold ${hot ? 'border-orange-400/60 bg-orange-500/15 text-orange-400 shadow-[0_0_18px_rgba(251,146,60,0.35)]' : 'border-komaru-border bg-komaru-bg text-komaru-textMuted'}`}>
+          <Flame className={`h-5 w-5 ${hot ? 'animate-pulse text-orange-400' : ''}`} fill={hot ? 'currentColor' : 'none'} />
+          {streak} {isRu ? (streak % 10 === 1 && streak % 100 !== 11 ? 'день' : streak % 10 >= 2 && streak % 10 <= 4 && (streak % 100 < 12 || streak % 100 > 14) ? 'дня' : 'дней') : (streak === 1 ? 'day' : 'days')}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {cards.map(card => {
+          const CardIcon = card.icon
+          return (
+            <button key={card.id} type="button" data-testid={`play-mode-${card.id}`} onClick={card.onClick} className="card group relative flex items-center gap-4 p-5 text-left transition-colors hover:border-komaru-accent/60 hover:bg-komaru-accent/5">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-komaru-accent/15 text-komaru-accent"><CardIcon className="h-7 w-7" /></span>
+              <span className="min-w-0">
+                <span className="flex items-center gap-2 text-lg font-bold text-komaru-text">{card.title}{card.soon && <span className="rounded-full bg-komaru-accent/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-komaru-accent">{isRu ? 'скоро' : 'soon'}</span>}</span>
+                <span className="mt-0.5 block text-sm text-komaru-textMuted">{card.description}</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <section data-testid="game-archive" className="card overflow-hidden">
+          <div className="border-b border-komaru-border p-4"><h2 className="font-semibold text-komaru-text">{isRu ? 'Архив партий' : 'Game archive'}</h2></div>
+          {archive.length ? (
+            <ul className="divide-y divide-komaru-border/60">
+              {archive.slice(0, 8).map(item => {
+                const chip = outcomeChip[item.outcome] || outcomeChip.draw
+                return (
+                  <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${chip.cls}`}>{chip.label}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium text-komaru-text">{item.opponent || (isRu ? 'Соперник' : 'Opponent')}{item.opponentRating ? ` (${item.opponentRating})` : ''}</span>
+                    <span className="text-komaru-textMuted">{isRu ? 'Точность' : 'Accuracy'}: {item.accuracy != null ? `${Number(item.accuracy).toFixed(1)}%` : '—'}</span>
+                    <span className="text-komaru-textMuted">{new Date(item.date).toLocaleDateString(lang, DATE_FORMAT)}</span>
+                    <button type="button" disabled={!item.pgn} onClick={() => onReport(item)} className="btn-outline px-3 py-1.5 text-xs"><FileText className="mr-1 inline h-3.5 w-3.5" />{isRu ? 'Отчёт' : 'Report'}</button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : <p className="p-6 text-center text-sm text-komaru-textMuted">{isRu ? 'Здесь появятся ваши сыгранные партии с точностью и отчётом.' : 'Your finished games will appear here.'}</p>}
+        </section>
+        <section data-testid="daily-puzzle-card" className="card flex flex-col justify-between gap-4 p-5">
+          <div>
+            <h2 className="flex items-center gap-2 font-semibold text-komaru-text"><CalendarDays className="h-5 w-5 text-komaru-accent" />{isRu ? 'Задача дня' : 'Daily puzzle'}</h2>
+            <p className="mt-2 text-sm text-komaru-textMuted">{isRu ? 'Новая тактическая задача каждый день. Решите её, чтобы продлить серию.' : 'A new tactic every day.'}</p>
+          </div>
+          <button type="button" onClick={onDailyPuzzle} className="btn-primary flex items-center justify-center gap-2"><Puzzle className="h-4 w-4" />{isRu ? 'Решить' : 'Solve'}</button>
+        </section>
+      </div>
+    </div>
+  )
+}
 
 export default function PlayView({ socket, user, onNavigate, addNotification }) {
   const { language, updateUser, syncRating } = useAuth()
@@ -127,12 +192,12 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     try {
       const requestedTab = sessionStorage.getItem('komaru_play_tab')
       sessionStorage.removeItem('komaru_play_tab')
-      return requestedTab === 'friend' ? 'friend' : 'quick'
+      return requestedTab === 'friend' ? 'friend' : 'home'
     } catch {
-      return 'quick'
+      return 'home'
     }
   })
-  const [selectedTimeControl, setSelectedTimeControl] = useState(QUICK_START_CONTROLS[3])
+  const [selectedTimeControl, setSelectedTimeControl] = useState(DEFAULT_CONTROL)
   const [searching, setSearching] = useState(false)
   const [gameId, setGameId] = useState(null)
   const [opponent, setOpponent] = useState(null)
@@ -158,6 +223,12 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   const [inviteUrl, setInviteUrl] = useState('')
   const [openChallenges, setOpenChallenges] = useState([])
   const [pendingInviteId, setPendingInviteId] = useState(() => getPendingInviteId())
+  const [streak] = useState(() => touchDayStreak(user?.id || 'guest'))
+  const [archive, setArchive] = useState(() => getGameArchive(user?.id || 'guest'))
+  const [showResult, setShowResult] = useState(false)
+  const [rematchSent, setRematchSent] = useState(false)
+  const archiveInfoRef = useRef({ gameId: null, id: null })
+  const evaluateMove = useMoveEvaluator()
   const inviteJoinStateRef = useRef({ inviteId: '', inFlight: false, resolved: false, retryTimer: null, attempts: 0, requestVersion: 0 })
 
   const awardOnlineWin = useCallback((outcome, resultGameId = gameId) => {
@@ -176,34 +247,19 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   playErrorRef.current = playError
 
   // Sync time control with selected tab
-  const getTimeControlsForTab = (tab) => {
-    switch (tab) {
-      case 'quick':
-        return QUICK_START_CONTROLS
-      case 'lobby':
-        return LICHESS_TIME_CONTROLS
-      case 'friend':
-        return QUICK_START_CONTROLS
-      case 'custom':
-        return [{ id: 'custom', label: 'customGame', initial: 600, increment: 0 }]
-      case 'correspondence':
-        return CORRESPONDENCE_CONTROLS
-      default:
-        return QUICK_START_CONTROLS
-    }
-  }
+  const getTimeControlsForTab = (tab) => (tab === 'correspondence' ? CORRESPONDENCE_CONTROLS : QUICK_START_CONTROLS)
+  const getDefaultControl = (tab) => (tab === 'correspondence' ? CORRESPONDENCE_CONTROLS[0] : DEFAULT_CONTROL)
 
   const getTimeControlLabel = (control) => {
-    if (control.id === 'custom') return t('customGame', lang)
+    if (control.untimed) return lang === 'ru' ? 'Без таймера' : 'No timer'
     if (control.labelKey) return t(control.labelKey, lang)
-    if (control.id === 'correspondence') return t('correspondence', lang)
+    if (control.minutes && !control.increment) return `${control.minutes} ${lang === 'ru' ? 'мин.' : 'min'}`
     return control.label
   }
 
   // When tab changes, reset to first time control of that tab
   useEffect(() => {
-    const controls = getTimeControlsForTab(selectedTab)
-    if (controls.length > 0) setSelectedTimeControl(controls[0])
+    setSelectedTimeControl(getDefaultControl(selectedTab))
   }, [selectedTab])
 
   useEffect(() => {
@@ -552,9 +608,77 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   const userRatingForControl = getProfileRating(user, selectedRatingMode)
   const opponentRatingForControl = opponent?.rating != null && Number.isFinite(Number(opponent.rating)) ? Number(opponent.rating) : null
 
+  const showHome = selectedTab === 'home' && !gameId && !searching
+  const isRu = lang === 'ru'
+  const handleDailyPuzzle = () => {
+    try { sessionStorage.setItem('komaru_puzzles_mode', 'daily') } catch {}
+    onNavigate?.('puzzles')
+  }
+  const handleArchiveReport = (item) => {
+    openGameInAnalysis({ pgn: item.pgn, startFen: item.startFen, chess960: item.chess960 })
+    onNavigate?.('analysis')
+  }
+  const homeCards = [
+    { id: 'online', icon: Zap, title: isRu ? 'Играть по сети' : 'Play online', description: isRu ? 'Быстрый подбор соперника по рейтингу' : 'Quick match by rating', onClick: () => setSelectedTab('quick') },
+    { id: 'bots', icon: Bot, title: isRu ? 'Боты' : 'Bots', description: isRu ? 'Боты от новичка до гроссмейстера и Stockfish' : 'From beginner to grandmaster and Stockfish', onClick: () => onNavigate?.('bots') },
+    { id: 'coach', icon: GraduationCap, title: isRu ? 'Играть с тренером' : 'Play with a coach', description: isRu ? 'Партия с подсказками и разбором ходов' : 'A game with hints and move reviews', onClick: () => {
+      try { sessionStorage.setItem('komaru_learn_module', 'coach') } catch {}
+      onNavigate?.('learn')
+      window.dispatchEvent(new CustomEvent('komaru:learn-module', { detail: 'coach' }))
+    } },
+    { id: 'friend', icon: UserPlus, title: isRu ? 'Играть с другом' : 'Play a friend', description: isRu ? 'Создайте ссылку-приглашение' : 'Create an invite link', onClick: () => setSelectedTab('friend') },
+    { id: 'tournaments', icon: Trophy, title: isRu ? 'Турниры' : 'Tournaments', soon: true, description: isRu ? 'Открытые вызовы в зале ожидания, турниры скоро' : 'Open challenges now, tournaments soon', onClick: () => {
+      setSelectedTab('lobby')
+      addNotification?.({ type: 'info', message: isRu ? 'Турниры скоро появятся. Пока можно принять открытый вызов.' : 'Tournaments are coming soon.' })
+    } },
+    { id: 'variants', icon: Shuffle, title: isRu ? 'Варианты шахмат' : 'Chess variants', description: isRu ? 'Шахматы Фишера (Chess960) и своя позиция' : 'Chess960 and custom positions', onClick: () => {
+      try { sessionStorage.setItem('komaru_bot_mode', 'chess960') } catch {}
+      onNavigate?.('bots')
+    } },
+  ]
+
+  // Result dialog, move statistics and archive for finished online games.
+  const finishedMoves = useMemo(() => (showResult && gameOver ? gameMoves : []), [showResult, gameOver, gameMoves])
+  const gameStats = useGameStats({ active: showResult && gameOver && !!finishedMoves.length, startFen: null, sanMoves: finishedMoves, evaluate: evaluateMove, resetKey: `${gameId}:${finishedMoves.length}` })
+  useEffect(() => {
+    if (!gameOver || !gameId) return
+    setShowResult(true)
+    setRematchSent(false)
+    if (archiveInfoRef.current.gameId === gameId || !gameMoves.length) return
+    let pgn = ''
+    try { pgn = buildPgn({ startFen: null, sanMoves: gameMoves, white: myColor === 'w' ? (user?.username || 'Вы') : (opponent?.name || 'Соперник'), black: myColor === 'b' ? (user?.username || 'Вы') : (opponent?.name || 'Соперник') }) } catch { pgn = '' }
+    const id = `online-${gameId}`
+    archiveInfoRef.current = { gameId, id }
+    setArchive(saveArchiveEntry(user?.id || 'guest', { id, date: Date.now(), kind: 'online', opponent: opponent?.name, opponentRating: opponentRatingForControl, outcome: result === 'draw' ? 'draw' : result === myColor ? 'win' : 'loss', accuracy: null, timeControl: selectedTimeControl.label, startFen: null, chess960: false, pgn }))
+  }, [gameOver, gameId])
+  useEffect(() => {
+    if (!gameStats.stats || !archiveInfoRef.current.id) return
+    updateArchiveEntry(user?.id || 'guest', archiveInfoRef.current.id, { accuracy: gameStats.stats[myColor]?.accuracy ?? null })
+    setArchive(getGameArchive(user?.id || 'guest'))
+  }, [gameStats.stats])
+  useEffect(() => { if (!gameId) setShowResult(false) }, [gameId])
+  const pendingRematch = notifications.find(item => item.type === 'rematch')
+  const handleResultRematch = () => {
+    if (pendingRematch) { handleAcceptRematch(pendingRematch); return }
+    setRematchSent(true)
+    handleRematch()
+  }
+  const handleResultReport = () => {
+    let pgn = ''
+    try { pgn = buildPgn({ startFen: null, sanMoves: gameMoves }) } catch { pgn = '' }
+    if (!pgn) return
+    openGameInAnalysis({ pgn })
+    setShowResult(false)
+    onNavigate?.('analysis')
+  }
+  const handleResultNewGame = () => { setShowResult(false); setGameId(null); setOpponent(null); setSelectedTab('quick') }
+
   return (
     <div data-testid="play-view" className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6 min-h-[calc(100vh-64px)]">
+      {showHome && <PlayHome user={user} lang={lang} streak={streak} archive={archive} cards={homeCards} onReport={handleArchiveReport} onDailyPuzzle={handleDailyPuzzle} />}
+
       {/* Header */}
+      {!showHome && (
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-komaru-text flex items-center gap-3">
@@ -570,13 +694,15 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           </div>
         </div>
       </div>
+      )}
 
-      {/* Time Control Section with Tabs and 3x4 Lichess-style Grid */}
-      {!gameId && (
+      {/* Time Control Section with Tabs and grouped time controls */}
+      {!gameId && !showHome && (
       <div className="card">
         {/* Tabs: Quick Start, Lobby, Play with Friend */}
         <div className="flex gap-1 mb-4 border-b border-komaru-border">
           {[
+            { id: 'home', label: lang === 'ru' ? 'Главная' : 'Home', icon: Home },
             { id: 'quick', label: t('quickStart', lang), icon: Zap },
             { id: 'lobby', label: t('waitingRoom', lang), icon: Users },
             { id: 'correspondence', label: t('correspondence', lang), icon: Clock },
@@ -589,8 +715,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
               onClick={() => {
                 setSelectedTab(tab.id)
                 if (!searching && !gameId) {
-                  const controls = getTimeControlsForTab(tab.id)
-                  if (controls.length > 0) setSelectedTimeControl(controls[0])
+                  setSelectedTimeControl(getDefaultControl(tab.id))
                 }
               }}
               className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-t-lg transition-all duration-200 border-b-2 -mb-px ${
@@ -606,68 +731,32 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           })}
         </div>
 
-        {/* Time Control Grid - 3 rows x 4 cols (Lichess style) for Lobby, compact for others */}
-        <div className="space-y-3">
-          {selectedTab === 'lobby' ? (
-            // Full 3x4 Lichess-style grid
-            <div>
-              {timeCategories.map(category => (
-                <div key={category.id} className="space-y-2">
-                  <div className="mb-1 flex items-center gap-2">
-                    {category.id === 'bullet' ? <BulletIcon className={`h-4 w-4 ${category.color}`} /> : <Clock className={`h-4 w-4 ${category.color}`} />}
-                    <span className={`text-xs font-semibold uppercase tracking-wider ${category.color}`}>{category.label}</span>
-                    <div className="flex-1 h-px bg-komaru-border" />
-                  </div>
-                  <div className="grid grid-cols-4 gap-3">
-                    {LICHESS_TIME_CONTROLS
-                      .filter(tc => tc.category === category.id)
-                      .map(tc => (
-                        <button
-                          key={tc.id}
-                          data-testid={`play-time-control-${tc.id}`}
-                          onClick={() => !searching && !gameId && setSelectedTimeControl(tc)}
-                          disabled={searching || gameId}
-                          className={`p-4 py-3 rounded-xl border transition-all duration-200 text-center relative ${
-                            selectedTimeControl.id === tc.id
-                              ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-accent'
-                              : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/50'
-                          } ${(searching || gameId) ? 'opacity-50 cursor-not-allowed' : ''}`}
-                        >
-                          <span className="font-bold text-base">{getTimeControlLabel(tc)}</span>
-                          {selectedTimeControl.id === tc.id && (
-                            <div className="absolute inset-0 border border-komaru-accent/30 pointer-events-none rounded-xl" />
-                          )}
-                        </button>
-                      ))}
-                  </div>
+        {selectedTab !== 'lobby' && (
+          <div className="space-y-4" data-testid="play-time-groups">
+            {(selectedTab === 'correspondence' ? DAILY_GROUPS : OPEN_GROUPS).map(group => (
+              <div key={group.id}>
+                <div className="mb-2 flex items-center gap-2">
+                  {group.id === 'bullet' ? <BulletIcon className={`h-4 w-4 ${group.color}`} /> : group.id === 'untimed' ? <InfinityIcon className={`h-4 w-4 ${group.color}`} /> : group.id === 'daily' ? <CalendarDays className={`h-4 w-4 ${group.color}`} /> : group.id === 'blitz' ? <Zap className={`h-4 w-4 ${group.color}`} /> : <Clock className={`h-4 w-4 ${group.color}`} />}
+                  <span className={`text-xs font-semibold uppercase tracking-wider ${group.color}`}>{group.labelKey ? t(group.labelKey, lang) : (lang === 'ru' ? group.ru : group.en)}</span>
+                  <div className="h-px flex-1 bg-komaru-border" />
                 </div>
-              ))}
-            </div>
-          ) : (
-            // Compact 2x4 grid for Quick Start and Play with Friend
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-              {getTimeControlsForTab(selectedTab).map(tc => (
-                <button
-                  key={tc.id}
-                  data-testid={`play-time-control-${tc.id}`}
-                  onClick={() => !searching && !gameId && setSelectedTimeControl(tc)}
-                  disabled={searching || gameId}
-                  className={`min-h-20 p-4 rounded-lg border transition-all duration-200 text-center relative ${
-                    selectedTimeControl.id === tc.id
-                      ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-accent'
-                      : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/50'
-                  } ${(searching || gameId) ? 'opacity-50 cursor-not-allowed' : ''}`}
-                >
-                  <span className="block font-bold text-base">{getTimeControlLabel(tc)}</span>
-                  {tc.category && <span className="mt-1 flex items-center justify-center gap-1 text-xs text-komaru-textMuted">{tc.category === 'bullet' && <BulletIcon className="h-3 w-3" />}{t(tc.category, lang)}</span>}
-                  {selectedTimeControl.id === tc.id && (
-                    <div className="absolute inset-0 border border-komaru-accent/30 pointer-events-none rounded-lg" />
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  {group.controls.map(tc => (
+                    <button
+                      key={tc.id}
+                      data-testid={`play-time-control-${tc.id}`}
+                      onClick={() => !searching && !gameId && setSelectedTimeControl(tc)}
+                      disabled={searching || gameId}
+                      className={`rounded-lg border px-3 py-3 text-center text-base font-bold transition-all duration-200 ${selectedTimeControl.id === tc.id ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-accent' : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/50'} ${(searching || gameId) ? 'cursor-not-allowed opacity-50' : ''}`}
+                    >
+                      {getTimeControlLabel(tc)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       )}
 
@@ -675,11 +764,17 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
         <section className="card overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-komaru-border p-4">
             <div><h2 className="font-semibold text-komaru-text">{t('openChallenges', lang)}</h2><p className="text-xs text-komaru-textMuted">{t('acceptToStartGame', lang)}</p></div>
-            <button className="btn-outline px-3 py-2 text-sm" disabled={!socket?.connected} onClick={() => socket?.emit('challenge:list')}>{t('refreshList', lang)}</button>
+            <div className="flex flex-wrap items-center gap-2">
+              <select data-testid="lobby-control" value={selectedTimeControl.id} onChange={event => setSelectedTimeControl(QUICK_START_CONTROLS.find(control => control.id === event.target.value) || DEFAULT_CONTROL)} className="input-field w-auto py-2 text-sm">
+                {QUICK_START_CONTROLS.map(control => <option key={control.id} value={control.id}>{getTimeControlLabel(control)}</option>)}
+              </select>
+              <button data-testid="lobby-create" className="btn-primary px-3 py-2 text-sm" disabled={!socket?.connected} onClick={handleCreateFriendInvite}>{lang === 'ru' ? 'Создать вызов' : 'Create challenge'}</button>
+              <button className="btn-outline px-3 py-2 text-sm" disabled={!socket?.connected} onClick={() => socket?.emit('challenge:list')}>{t('refreshList', lang)}</button>
+            </div>
           </div>
           {openChallenges.length ? (
             <div className="overflow-x-auto"><table className="w-full min-w-[34rem] text-left"><thead><tr className="border-b border-komaru-border text-xs uppercase text-komaru-textMuted"><th className="p-3">{t('playerLabel', lang)}</th><th className="p-3">{t('timeControlLabel', lang)}</th><th className="p-3">{t('createdLabel', lang)}</th><th className="p-3 text-right">{t('actionLabel', lang)}</th></tr></thead><tbody>{openChallenges.map(challenge => <tr key={challenge.inviteId} className="border-b border-komaru-border/60"><td className="p-3 text-komaru-text">{challenge.username}</td><td className="p-3 font-mono text-komaru-textMuted">{challenge.timeControl?.label || '—'}</td><td className="p-3 text-sm text-komaru-textMuted">{new Date(challenge.createdAt).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}</td><td className="p-3 text-right"><button className="btn-primary px-3 py-2 text-sm" disabled={!socket?.connected} onClick={() => socket?.emit('challenge:join', { inviteId: challenge.inviteId })}>{t('accept', lang)}</button></td></tr>)}</tbody></table></div>
-          ) : <p className="p-6 text-center text-sm text-komaru-textMuted">{t('noOpenChallenges', lang)}</p>}
+          ) : <p data-testid="lobby-empty" className="p-6 text-center text-sm text-komaru-textMuted">{t('noOpenChallenges', lang)}</p>}
         </section>
       )}
 
@@ -830,7 +925,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
             </div>
           </aside>
         </div>
-      ) : (
+      ) : (selectedTab === 'home' || selectedTab === 'lobby') ? null : (
         <div className="card flex flex-col items-center justify-center py-16">
           <div className="w-20 h-20 rounded-full bg-komaru-bg border border-komaru-border flex items-center justify-center mb-6">
             <Zap className="w-10 h-10 text-komaru-accent" />
@@ -849,16 +944,36 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
               <Zap className="w-5 h-5" />
               {t('findGameLabel', lang, { label: getTimeControlLabel(selectedTimeControl) })}
             </button>
-            {['friend', 'correspondence', 'lobby'].includes(selectedTab) && (
+            {['friend', 'correspondence'].includes(selectedTab) && (
               <button onClick={handleCreateFriendInvite} disabled={!socket?.connected} className="btn-outline flex-1 flex items-center justify-center gap-2 py-4 font-semibold">
                 <Link className="w-5 h-5" /> {t('createInvite', lang)}
               </button>
             )}
           </div>
-          {inviteUrl && ['friend', 'correspondence', 'lobby'].includes(selectedTab) && <input readOnly value={inviteUrl} onClick={(event) => event.currentTarget.select()} className="input-field max-w-lg mt-3" aria-label={t('createInvite', lang)} />}
+          {inviteUrl && ['friend', 'correspondence'].includes(selectedTab) && <input readOnly value={inviteUrl} onClick={(event) => event.currentTarget.select()} className="input-field max-w-lg mt-3" aria-label={t('createInvite', lang)} />}
           <p className="text-xs text-komaru-textDim mt-4 text-center">
             {socket ? t('connectedToServer', lang) : t('connecting', lang)}
           </p>
+        </div>
+      )}
+
+      {showResult && gameOver && gameId && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="online-endgame-title" data-testid="endgame-modal">
+          <div className="card w-full max-w-lg space-y-5 border border-komaru-border p-6 shadow-2xl animate-modal-in">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="online-endgame-title" className="text-2xl font-bold text-komaru-text">{result === 'draw' ? 'Ничья' : result === myColor ? 'Победа!' : 'Поражение'}</h2>
+                <p className="mt-1 text-sm text-komaru-textMuted">{opponent?.name || 'Соперник'} · {getTimeControlLabel(selectedTimeControl)}</p>
+              </div>
+              <button type="button" onClick={() => setShowResult(false)} className="btn-ghost p-2" aria-label="Закрыть итог партии"><X className="h-5 w-5" /></button>
+            </div>
+            <GameResultStats stats={gameStats.stats} progress={gameStats.progress} total={gameStats.total} playerColor={myColor} playerName={user?.username || 'Вы'} opponentName={opponent?.name || 'Соперник'} />
+            <div className="grid gap-2 sm:grid-cols-3">
+              <button type="button" data-testid="endgame-rematch" onClick={handleResultRematch} disabled={rematchSent && !pendingRematch} className="btn-primary flex items-center justify-center gap-2 text-sm"><RefreshCw className="h-4 w-4" />{pendingRematch ? 'Принять реванш' : rematchSent ? 'Запрос отправлен' : 'Реванш'}</button>
+              <button type="button" data-testid="endgame-new-game" onClick={handleResultNewGame} className="btn-outline flex items-center justify-center gap-2 text-sm"><Search className="h-4 w-4" />Новая игра</button>
+              <button type="button" data-testid="endgame-report" onClick={handleResultReport} disabled={!gameMoves.length} className="btn-outline flex items-center justify-center gap-2 text-sm"><FileText className="h-4 w-4" />Отчёт о партии</button>
+            </div>
+          </div>
         </div>
       )}
 

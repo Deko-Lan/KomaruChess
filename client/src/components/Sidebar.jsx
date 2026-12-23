@@ -83,14 +83,10 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
       onMouseLeave={handleMouseLeave}
     >
       {/* Menu toggle + logo (top-left corner) */}
-      <div className={`flex border-b border-komaru-border ${collapsed ? 'flex-col items-center gap-1 p-2' : 'items-center gap-1 p-2'}`}>
+      <div className={`flex border-b border-komaru-border ${collapsed ? 'flex-col items-center gap-1 px-2 py-1' : 'items-center gap-1 px-2 py-1'}`}>
         <button type="button" data-testid="sidebar-menu-toggle" onClick={() => onToggleSidebar?.()} className="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-sm font-semibold text-komaru-text transition-colors hover:bg-komaru-accent/10 hover:text-komaru-accent" aria-label={t('menu', lang)} title={t('menu', lang)}>
           <Menu className="h-5 w-5 shrink-0" />
           {!collapsed && <span data-sidebar-label className="whitespace-nowrap">{t('menu', lang)}</span>}
-        </button>
-        <button onClick={() => onNavigate('play')} className={`flex min-w-0 items-center ${collapsed ? 'justify-center' : 'gap-1.5'} rounded-lg px-2 py-2 text-komaru-accent transition-colors hover:bg-komaru-accent/10`} aria-label="KomaruChess" title={collapsed ? 'KomaruChess' : undefined}>
-          <Crown className="h-5 w-5 shrink-0 text-komaru-accent" aria-hidden="true" />
-          {!collapsed && <span data-sidebar-label className="truncate text-sm font-bold">KomaruChess</span>}
         </button>
       </div>
 
@@ -104,14 +100,6 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
           onClick={() => handleTabChange('play')}
           badge={onlineCount}
           secondaryBadge={openChallengeCount}
-        />
-        <TabItem
-          label={t('bots', lang)}
-          icon={Bot}
-          isActive={isActive('bots')}
-          collapsed={collapsed}
-          onClick={() => handleTabChange('bots')}
-          badge={availableBots}
         />
         <TabItem
           label={t('puzzles', lang)}

@@ -1,8 +1,15 @@
 import { forwardRef, isValidElement, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Clock, Zap } from 'lucide-react'
 import CountryFlag from './CountryFlag'
+import { useAudio } from '../hooks/useAudio'
 
 function formatTime(seconds) {
+  if (seconds >= 999000) return '∞'
+  if (seconds >= 86400) return `${Math.floor(seconds / 86400)} д. ${Math.floor((seconds % 86400) / 3600)} ч.`
+  if (seconds >= 3600) {
+    const hours = Math.floor(seconds / 3600)
+    return `${hours}:${Math.floor((seconds % 3600) / 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`
+  }
   const safeSeconds = Math.max(0, seconds)
   const minutes = Math.floor(safeSeconds / 60)
   const wholeSeconds = Math.floor(safeSeconds % 60)
@@ -66,13 +73,15 @@ function PlayerTimerCard({ label, time, isActive, increment, initialTime, classN
   )
 }
 
-function PlayerClock({ color, time, label, isActive, increment, initialTime, onTimeUp, onTimeChange, onRegister, className = '', boardStrip = false, avatar = null, flag = '', rating = null, material = 0, capturedPieces = [] }) {
+function PlayerClock({ warnLowTime = false, color, time, label, isActive, increment, initialTime, onTimeUp, onTimeChange, onRegister, className = '', boardStrip = false, avatar = null, flag = '', rating = null, material = 0, capturedPieces = [] }) {
   const [displayTime, setDisplayTime] = useState(time)
   const timeRef = useRef(time)
   const isActiveRef = useRef(isActive)
   const timeUpRef = useRef(false)
   const lastReportedRef = useRef(0)
   const addSecondsRef = useRef(null)
+  const { playLowTime } = useAudio()
+  const lastLowSecondRef = useRef(null)
   const controller = useMemo(() => ({
     getTime: () => timeRef.current,
     addTime: (seconds) => addSecondsRef.current?.(seconds),
@@ -123,6 +132,15 @@ function PlayerClock({ color, time, label, isActive, increment, initialTime, onT
     }
   }, [color, isActive, time, onTimeChange, onTimeUp])
 
+  // Tick once per second while the player's own clock runs below 10 seconds.
+  useEffect(() => {
+    if (!warnLowTime || !isActive || displayTime <= 0 || displayTime >= 10) { lastLowSecondRef.current = null; return }
+    const wholeSecond = Math.ceil(displayTime)
+    if (lastLowSecondRef.current === wholeSecond) return
+    lastLowSecondRef.current = wholeSecond
+    playLowTime()
+  }, [displayTime, warnLowTime, isActive, playLowTime])
+
   return <PlayerTimerCard label={label} time={displayTime} isActive={isActive} increment={increment} initialTime={initialTime} className={className} boardStrip={boardStrip} avatar={avatar} flag={flag} rating={rating} material={material} capturedPieces={capturedPieces} />
 }
 
@@ -151,6 +169,7 @@ export const PlayerTimer = forwardRef(function PlayerTimer({
   compact = false,
   boardLayout = false,
   flipped = false,
+  lowTimeColor = null,
   children,
 }, forwardedRef) {
   const timesRef = useRef({ whiteTime, blackTime })
@@ -186,6 +205,7 @@ export const PlayerTimer = forwardRef(function PlayerTimer({
     return (
       <PlayerClock
         key={color}
+        warnLowTime={lowTimeColor === color}
         color={color}
         time={isWhite ? whiteTime : blackTime}
         label={isWhite ? whiteName : blackName}

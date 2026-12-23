@@ -12,6 +12,11 @@ import { awardKomaruCoins } from '../../utils/komaruWallet.js'
 import { useLocalBotEngine } from '../../hooks/useLocalBotEngine'
 import CountryFlag from '../CountryFlag'
 import BotPortrait from '../BotPortrait'
+import GameResultStats from '../GameResultStats'
+import { useGameStats } from '../../hooks/useGameStats.js'
+import { matchOpening } from '../../utils/openingBook.js'
+import { buildPgn } from '../../utils/gameStats.js'
+import { saveArchiveEntry, updateArchiveEntry, openGameInAnalysis } from '../../utils/playerHistory.js'
 
 const normalizeFen = (fen) => (fen && fen !== 'start' ? fen : new Chess().fen())
 const getBadgeDestination = (move, chess960) => {
@@ -99,6 +104,7 @@ function getThreatArrows(game, chess960) {
 }
 
 const MOVE_QUALITY_LABELS = {
+  book: 'Теоретический ход',
   brilliant: 'Блестящий ход',
   excellent: 'Отличный ход',
   best: 'Лучший ход',
@@ -212,6 +218,8 @@ export default function BotsView({ socket, user, onNavigate }) {
   const [moveQuality, setMoveQuality] = useState(null)
   const [moveComments, setMoveComments] = useState([])
   const evaluateMoveRef = useRef(null)
+  const sanLogRef = useRef([])
+  const archiveInfoRef = useRef({ generation: -1, id: null })
   const [endgameReason, setEndgameReason] = useState(null)
   const [showEndgameModal, setShowEndgameModal] = useState(false)
   const gameGenerationRef = useRef(0)
@@ -251,6 +259,14 @@ export default function BotsView({ socket, user, onNavigate }) {
     const stored = Number(localStorage.getItem(`komaru_puzzles_solved:${user?.id || 'guest'}`)) || 0
     setPuzzlesSolved(Math.max(Number(user?.puzzlesSolved) || 0, stored))
   }, [user?.id, user?.puzzlesSolved])
+
+  useEffect(() => {
+    try {
+      const requestedMode = sessionStorage.getItem('komaru_bot_mode')
+      sessionStorage.removeItem('komaru_bot_mode')
+      if (requestedMode === 'chess960') setGameMode('chess960')
+    } catch {}
+  }, [])
 
   useEffect(() => {
     const requestedId = sessionStorage.getItem('komaru_unlock_bot')
@@ -303,10 +319,22 @@ export default function BotsView({ socket, user, onNavigate }) {
     const generation = gameGenerationRef.current
     const square = getBadgeDestination(move, chess960)
     const moveNumber = Number(String(beforeFen).split(' ')[5]) || 1
+    if (String(beforeFen).split(' ')[0] === new Chess().fen().split(' ')[0] && moveNumber === 1 && move.color === 'w') sanLogRef.current = []
+    sanLogRef.current = [...sanLogRef.current, move.san]
+    const plyCount = sanLogRef.current.length
+    const book = gameMode === 'classic' ? matchOpening(sanLogRef.current) : null
     evaluateMoveRef.current?.({ beforeFen, san: move.san, from: move.from, to: move.to, promotion: move.promotion })?.then(report => {
       if (!report || generation !== gameGenerationRef.current) return
-      setMoveQuality({ san: report.san, square, quality: report.quality, loss: report.loss, comment: report.comment, bestSan: report.bestSan })
-      setMoveComments(list => [{ id: `${generation}-${moveNumber}-${move.color}`, san: report.san, moveNumber, color: move.color, byBot, quality: report.quality, loss: report.loss, comment: report.comment }, ...list.filter(item => item.id !== `${generation}-${moveNumber}-${move.color}`)].slice(0, 60))
+      let quality = report.quality
+      let comment = report.comment
+      if (book) {
+        quality = 'book'
+        comment = `Теоретический ход (Книга): ${book.name}.`
+      } else if (quality === 'brilliant' && plyCount <= 12) {
+        quality = 'best' // quiet opening moves are never "brilliant"
+      }
+      setMoveQuality({ san: report.san, square, quality, loss: report.loss, comment, bestSan: report.bestSan })
+      setMoveComments(list => [{ id: `${generation}-${moveNumber}-${move.color}`, san: report.san, moveNumber, color: move.color, byBot, quality, loss: report.loss, comment }, ...list.filter(item => item.id !== `${generation}-${moveNumber}-${move.color}`)].slice(0, 60))
     })
   }, [gameMode])
 
@@ -832,8 +860,8 @@ export default function BotsView({ socket, user, onNavigate }) {
                   <p className="text-sm font-medium text-komaru-text">{option.title}</p>
                   <p className="text-[11px] leading-snug text-komaru-textMuted">{option.description}</p>
                 </div>
-                <button type="button" data-testid={`bot-assist-${option.key}`} role="switch" aria-checked={enabled} aria-label={option.title} onClick={() => setAssistSettings(current => ({ ...current, [option.key]: !current[option.key] }))} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${enabled ? 'bg-komaru-accent' : 'bg-komaru-border'}`}>
-                  <span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${enabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                <button type="button" data-testid={`bot-assist-${option.key}`} role="switch" aria-checked={enabled} aria-label={option.title} onClick={() => setAssistSettings(current => ({ ...current, [option.key]: !current[option.key] }))} className={`relative h-6 w-11 shrink-0 overflow-hidden rounded-full transition-colors ${enabled ? 'bg-green-500' : 'bg-komaru-border'}`}>
+                  <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${enabled ? 'translate-x-5' : 'translate-x-0'}`} />
                 </button>
               </div>
             )
@@ -1101,6 +1129,37 @@ export default function BotsView({ socket, user, onNavigate }) {
     return game.fen() === gameState ? game : createChessGame(gameState, { chess960: gameMode === 'chess960' })
   }, [gameState, selectedStartFen, gameMode, localBotEngine.game])
 
+  const finishedSanMoves = useMemo(() => (showEndgameModal && gameOver ? localBotEngine.game.history() : []), [showEndgameModal, gameOver, localBotEngine.game])
+  const isDefaultStart = selectedStartFen === new Chess().fen()
+  const gameStats = useGameStats({
+    active: showEndgameModal && gameOver && gameMode !== 'chess960',
+    startFen: isDefaultStart ? null : selectedStartFen,
+    sanMoves: finishedSanMoves,
+    evaluate: (payload) => (evaluateMoveRef.current ? evaluateMoveRef.current(payload) : Promise.resolve(null)),
+    resetKey: `${gameGenerationRef.current}:${finishedSanMoves.length}`,
+  })
+
+  // Archive the finished game, then add the accuracy once the move statistics are ready.
+  useEffect(() => {
+    if (!(showEndgameModal && gameOver) || archiveInfoRef.current.generation === gameGenerationRef.current) return
+    const sanMoves = localBotEngine.game.history()
+    if (!sanMoves.length) return
+    let pgn = ''
+    try { pgn = buildPgn({ startFen: isDefaultStart ? null : selectedStartFen, sanMoves, white: myColor === 'w' ? (user?.username || 'Вы') : selectedBot?.name, black: myColor === 'b' ? (user?.username || 'Вы') : selectedBot?.name }) } catch { pgn = '' }
+    const id = `bot-${Date.now()}`
+    archiveInfoRef.current = { generation: gameGenerationRef.current, id }
+    saveArchiveEntry(user?.id || 'guest', {
+      id, date: Date.now(), kind: 'bot', opponent: selectedBot?.name, opponentRating: selectedBot?.rating,
+      outcome: result === 'draw' ? 'draw' : result === (myColor === 'w' ? 'white' : 'black') ? 'win' : 'loss',
+      accuracy: null, timeControl: selectedTimeControl.label, startFen: isDefaultStart ? null : selectedStartFen, chess960: gameMode === 'chess960', pgn,
+    })
+  }, [showEndgameModal, gameOver])
+
+  useEffect(() => {
+    if (!gameStats.stats || !archiveInfoRef.current.id) return
+    updateArchiveEntry(user?.id || 'guest', archiveInfoRef.current.id, { accuracy: gameStats.stats[myColor]?.accuracy ?? null })
+  }, [gameStats.stats])
+
   useEffect(() => {
     if (!gameState || gameOver || !selectedBot || !activeGame) {
       setHintArrows([])
@@ -1331,8 +1390,9 @@ export default function BotsView({ socket, user, onNavigate }) {
               <button type="button" onClick={() => setShowEndgameModal(false)} className="btn-ghost p-2" aria-label="Закрыть итог партии"><X className="h-5 w-5" /></button>
             </div>
             {assistSettings.chat && quote && <p className="rounded-xl bg-komaru-bg px-4 py-3 text-sm italic text-komaru-text">«{quote}»</p>}
+            {gameMode !== 'chess960' && <GameResultStats stats={gameStats.stats} progress={gameStats.progress} total={gameStats.total} playerColor={myColor} playerName={user?.username || 'Вы'} opponentName={selectedBot?.name || 'Бот'} />}
             <div className="grid gap-2 sm:grid-cols-3">
-              <button type="button" data-testid="endgame-report" onClick={handleOpenAnalysis} className="btn-outline flex items-center justify-center gap-2 text-sm"><FileText className="h-4 w-4" />Анализ</button>
+              <button type="button" data-testid="endgame-report" onClick={handleOpenAnalysis} className="btn-outline flex items-center justify-center gap-2 text-sm"><FileText className="h-4 w-4" />Отчёт о партии</button>
               <button type="button" data-testid="endgame-rematch" onClick={handleNewGame} className="btn-primary flex items-center justify-center gap-2 text-sm"><RefreshCw className="h-4 w-4" />Реванш</button>
               <button type="button" data-testid="endgame-new-bot" onClick={handleChooseNewBot} className="btn-outline flex items-center justify-center gap-2 text-sm"><Bot className="h-4 w-4" />Новый бот</button>
             </div>

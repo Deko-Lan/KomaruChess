@@ -10,9 +10,10 @@ import { useAuth } from '../../context/AuthContext'
 import { awardKomaruCoins } from '../../utils/komaruWallet'
 import { getDailyPuzzleForDate, getLocalDateKey, getRushDurationSeconds, readRushHighScores, survivalRunIsOver, writeRushHighScores } from '../../utils/puzzleModes'
 import { EXCLUSIVE_BOTS } from '../../utils/chess'
+import { EASY_PUZZLES } from '../../utils/easyPuzzles'
 
-// Mock puzzle data
-const PUZZLES = [
+// Harder puzzles; the easy ones come first in PUZZLES.
+const HARD_PUZZLES = [
   {
     id: 1,
     fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
@@ -63,6 +64,8 @@ const PUZZLES = [
   },
 ]
 
+const PUZZLES = [...EASY_PUZZLES, ...HARD_PUZZLES]
+
 const PUZZLE_RUSH_PUZZLES = [
   { id: 101, fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', solution: ['Qxf7#'], rating: 600 },
   { id: 102, fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', solution: ['Nf3'], rating: 400 },
@@ -98,7 +101,15 @@ export default function PuzzlesView({ user, onNavigate }) {
   const t = (key, paramsOrLang) => typeof paramsOrLang === 'string'
     ? translate(key, paramsOrLang)
     : translate(key, lang, paramsOrLang || {})
-  const [mode, setMode] = useState('practice')
+  const [mode, setMode] = useState(() => {
+    try {
+      const requested = sessionStorage.getItem('komaru_puzzles_mode')
+      sessionStorage.removeItem('komaru_puzzles_mode')
+      return ['practice', 'daily', 'rush', 'solo'].includes(requested) ? requested : 'practice'
+    } catch {
+      return 'practice'
+    }
+  })
   const [currentPuzzleIndex, setCurrentPuzzleIndex] = useState(0)
   const [game, setGame] = useState(() => new Chess(PUZZLES[0].fen))
   const [puzzle, setPuzzle] = useState(PUZZLES[0])
@@ -106,6 +117,7 @@ export default function PuzzlesView({ user, onNavigate }) {
   const [solved, setSolved] = useState(false)
   const [failed, setFailed] = useState(false)
   const [showSolution, setShowSolution] = useState(false)
+  const [solutionRevealed, setSolutionRevealed] = useState(false)
   const [streak, setStreak] = useState(0)
   const [totalSolved, setTotalSolved] = useState(() => readPuzzleCount(user?.id, user?.puzzlesSolved))
   const [unlockNotice, setUnlockNotice] = useState(null)
@@ -216,6 +228,7 @@ export default function PuzzlesView({ user, onNavigate }) {
     setSolved(false)
     setFailed(false)
     setShowSolution(false)
+    setSolutionRevealed(false)
   }, [])
 
   const loadRushPuzzle = useCallback((index) => {
@@ -227,7 +240,7 @@ export default function PuzzlesView({ user, onNavigate }) {
   }, [])
 
   const handlePracticeMove = useCallback((move) => {
-    if (!move || solved || failed) return
+    if (!move || solved || failed || solutionRevealed) return
 
     const newGame = new Chess(game.fen())
     newGame.move({ from: move.from, to: move.to, promotion: move.promotion })
@@ -265,7 +278,7 @@ export default function PuzzlesView({ user, onNavigate }) {
       playGameEnd(true)
       playNotification()
     }
-  }, [game, puzzle, moveIndex, solved, failed, playMove, playCapture, playCheck, playGameEnd, playError, playNotification, recordPuzzleSolve, userId])
+  }, [game, puzzle, moveIndex, solved, failed, solutionRevealed, playMove, playCapture, playCheck, playGameEnd, playError, playNotification, recordPuzzleSolve, userId])
 
   const handleRushMove = useCallback((move) => {
     if (!move || rushSolved || !rushActive || !rushGame) return
@@ -310,12 +323,20 @@ export default function PuzzlesView({ user, onNavigate }) {
     }
   }, [rushGame, currentRushPuzzle, rushMoveIndex, rushSolved, rushActive, rushMistakes, rushMode, rushPuzzleIndex, rushScore, userId, endRush, playMove, playCapture, playCheck, playNotification, playError, loadRushPuzzle, recordPuzzleSolve])
 
+  // The next puzzle opens only after solving this one, or after revealing its solution (no reward then).
   const handleNextPuzzle = useCallback(() => {
+    if (!(solved || solutionRevealed)) return
     if (currentPuzzleIndex + 1 < PUZZLES.length) {
       setCurrentPuzzleIndex(prev => prev + 1)
       loadPracticePuzzle(currentPuzzleIndex + 1)
     }
-  }, [currentPuzzleIndex, loadPracticePuzzle])
+  }, [currentPuzzleIndex, loadPracticePuzzle, solved, solutionRevealed])
+
+  const handleRevealSolution = useCallback(() => {
+    if (solved) return
+    setSolutionRevealed(true)
+    setStreak(0)
+  }, [solved])
 
   const handleRetryPuzzle = useCallback(() => {
     loadPracticePuzzle(currentPuzzleIndex)
@@ -487,14 +508,18 @@ export default function PuzzlesView({ user, onNavigate }) {
               </div>
 
               <div className="mt-6 space-y-2">
+                <button data-testid="puzzle-show-solution" onClick={handleRevealSolution} disabled={solved || solutionRevealed} className="w-full btn-outline">
+                  {isRussian ? 'Показать решение' : 'Show solution'}
+                </button>
                 <button onClick={handleRetryPuzzle} disabled={!failed} className="w-full btn-outline">
                   <RotateCw className="w-4 h-4 mr-1" />
                   {t('retry')}
                 </button>
-                <button onClick={handleNextPuzzle} disabled={currentPuzzleIndex >= PUZZLES.length - 1} className="w-full btn-primary">
+                <button data-testid="puzzle-next" onClick={handleNextPuzzle} disabled={!(solved || solutionRevealed) || currentPuzzleIndex >= PUZZLES.length - 1} className="w-full btn-primary">
                   <SkipForward className="w-4 h-4 mr-1" />
                   {isRussian ? 'Следующая задача' : 'Next puzzle'}
                 </button>
+                {!(solved || solutionRevealed) && <p className="text-xs text-komaru-textMuted">{isRussian ? 'Решите задачу или нажмите «Показать решение» (без награды), чтобы перейти дальше.' : 'Solve the puzzle, or reveal the solution (no reward), to move on.'}</p>}
               </div>
             </div>
           </div>
@@ -503,7 +528,7 @@ export default function PuzzlesView({ user, onNavigate }) {
           <div data-testid="practice-puzzle-board-panel" className="komaru-game-layout__board komaru-puzzle-layout__board flex min-w-0 flex-col gap-4">
             <div className="card p-4">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold text-komaru-text">{currentPracticePuzzle.title}</h3>
+                <h3 className="text-lg font-semibold text-komaru-text">{isRussian && currentPracticePuzzle.titleRu ? currentPracticePuzzle.titleRu : currentPracticePuzzle.title}</h3>
                 <div className="flex items-center gap-2">
                   {solved && (
                     <span className="flex items-center gap-1 text-green-400 font-medium animate-in zoom-in">
@@ -537,6 +562,12 @@ export default function PuzzlesView({ user, onNavigate }) {
                 <div className="mt-4 p-4 bg-red-500/10 border border-red-500/30 rounded-lg">
                   <p className="text-red-400 font-medium">{isRussian ? 'Неверный ход. Решение:' : 'Incorrect move. The solution was:'} <span className="font-mono">{puzzle.solution.join(' ')}</span></p>
                   <button onClick={handleRetryPuzzle} className="mt-2 btn-primary text-sm">{isRussian ? 'Попробовать снова' : 'Try again'}</button>
+                </div>
+              )}
+
+              {solutionRevealed && !solved && (
+                <div data-testid="puzzle-revealed" className="mt-4 rounded-lg border border-komaru-border bg-komaru-bg p-4">
+                  <p className="font-medium text-komaru-text">{isRussian ? 'Решение (награда не начисляется):' : 'Solution (no reward):'} <span className="font-mono">{puzzle.solution.join(' ')}</span></p>
                 </div>
               )}
 

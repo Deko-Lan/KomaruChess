@@ -493,6 +493,7 @@ export function getClockColor(time) {
 
 export function getMoveQualityClass(quality) {
   switch (quality) {
+    case 'book': return 'text-violet-400'
     case 'brilliant': return 'text-teal-400'
     case 'great': return 'text-sky-400'
     case 'best': return 'text-green-400'
