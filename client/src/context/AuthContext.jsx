@@ -16,7 +16,7 @@ export function sanitizeUser(userObj) {
   }
 
   // Ensure stats object
-  const defaultStats = { games: 0, wins: 0, losses: 0, draws: 0 }
+  const defaultStats = { games: 0, wins: 0, losses: 0, draws: 0, botWins: 0, botWins1000Plus: 0, lessonsCompleted: 0 }
   const stats = { ...defaultStats, ...(userObj.stats || {}) }
 
   // Ensure arrays
@@ -26,6 +26,7 @@ export function sanitizeUser(userObj) {
   const anonymityEnabled = !!userObj.anonymityEnabled
 
   return {
+    __sanitized: true,
     id: userObj.id || 'user_' + Date.now(),
     username: userObj.username || 'Игрок',
     email: userObj.email || null,
@@ -41,6 +42,7 @@ export function sanitizeUser(userObj) {
     friends,
     openedPacks,
     puzzlesSolved: Math.max(0, Math.floor(Number(userObj.puzzlesSolved) || 0)),
+    lessonsCompleted: Math.max(0, Math.floor(Number(userObj.lessonsCompleted ?? stats.lessonsCompleted) || 0)),
     isCrownAdmin: !!userObj.isCrownAdmin,
     isCreator: !!userObj.isCreator,
   }
@@ -173,24 +175,7 @@ export function AuthProvider({ children }) {
     })
   }, [language])
 
-  const updateUser = useCallback((fields) => {
-    if (!fields || typeof fields !== 'object') return null
-    setUser(prev => {
-      if (!prev) return prev
-      const updated = sanitizeUser({ ...prev, ...fields })
-      saveLocalUser(updated)
-      return updated
-    })
-    const profileFields = {}
-    if ('anonymityEnabled' in fields) profileFields.anonymityEnabled = fields.anonymityEnabled
-    if ('puzzlesSolved' in fields) profileFields.puzzlesSolved = Math.max(0, Math.floor(Number(fields.puzzlesSolved) || 0))
-    if (Object.keys(profileFields).length) {
-      api.updateProfile(profileFields).catch(err => console.warn('Profile sync failed', err))
-    }
-    return true
-  }, [])
-
-  const saveLocalUser = (userObj) => {
+  function saveLocalUser(userObj) {
     const cleanUser = sanitizeUser(userObj)
     if (!cleanUser) return
     localStorage.setItem('komaru_local_user', JSON.stringify(cleanUser))
@@ -208,6 +193,29 @@ export function AuthProvider({ children }) {
     }
     localStorage.setItem('komaru_users', JSON.stringify(sanitizedUsers))
   }
+
+  const updateUser = useCallback((fields) => {
+    if (!fields || typeof fields !== 'object') return null
+    setUser(prev => {
+      if (!prev) return prev
+      const updated = sanitizeUser({ ...prev, ...fields })
+      saveLocalUser(updated)
+      return updated
+    })
+    const profileFields = {}
+    if ('anonymityEnabled' in fields) profileFields.anonymityEnabled = fields.anonymityEnabled
+    if ('puzzlesSolved' in fields) profileFields.puzzlesSolved = Math.max(0, Math.floor(Number(fields.puzzlesSolved) || 0))
+    if ('lessonsCompleted' in fields) profileFields.lessonsCompleted = Math.max(0, Math.floor(Number(fields.lessonsCompleted) || 0))
+    if (fields.stats && typeof fields.stats === 'object') {
+      if ('botWins' in fields.stats) profileFields.botWins = Math.max(0, Math.floor(Number(fields.stats.botWins) || 0))
+      if ('botWins1000Plus' in fields.stats) profileFields.botWins1000Plus = Math.max(0, Math.floor(Number(fields.stats.botWins1000Plus) || 0))
+    }
+    const profileToken = localStorage.getItem('komaru_token')
+    if (Object.keys(profileFields).length && profileToken && !profileToken.startsWith('local_token_')) {
+      api.updateProfile(profileFields).catch(err => console.warn('Profile sync failed', err))
+    }
+    return true
+  }, [])
 
   const login = useCallback(async (email, password) => {
     try {

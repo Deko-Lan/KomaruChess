@@ -20,6 +20,43 @@ const hueStops = Array.from({ length: GRADIENT_STEPS + 1 }, (_, i) => {
   return `hsl(${hue}, 80%, 55%)`
 })
 
+function hexToHSL(hex) {
+  if (!hex.startsWith('#')) return null
+  const cleanHex = hex.replace('#', '')
+  if (cleanHex.length !== 6) return null
+  const r = parseInt(cleanHex.substring(0, 2), 16) / 255
+  const g = parseInt(cleanHex.substring(2, 4), 16) / 255
+  const b = parseInt(cleanHex.substring(4, 6), 16) / 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  let h, s, l = (max + min) / 2
+  if (max === min) {
+    h = 0
+    s = 0
+  } else {
+    const d = max - min
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    switch (max) {
+      case r: h = (g - b) / d + (g < b ? 6 : 0); break
+      case g: h = (b - r) / d + 2; break
+      case b: h = (r - g) / d + 4; break
+    }
+    h /= 6
+  }
+  return { hue: Math.round(h * 360), saturation: s || 0, brightness: l }
+}
+
+function hexToRGB(hex) {
+  if (!hex.startsWith('#')) return { r: 0, g: 0, b: 0 }
+  const cleanHex = hex.replace('#', '')
+  if (cleanHex.length !== 6) return { r: 0, g: 0, b: 0 }
+  return {
+    r: parseInt(cleanHex.substring(0, 2), 16),
+    g: parseInt(cleanHex.substring(2, 4), 16),
+    b: parseInt(cleanHex.substring(4, 6), 16),
+  }
+}
+
 export function ColorPicker({ color, onChange, onSave, lang }) {
   const [selectedHue, setSelectedHue] = useState(220)
   const [selectedSaturation, setSelectedSaturation] = useState(0.8)
@@ -74,41 +111,6 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
         return h.length === 1 ? '0' + h : h
       })
       .join('')
-  }, [])
-
-  // Convert hex to HSL
-  const hexToHSL = useCallback((hex) => {
-    if (!hex.startsWith('#')) return null
-    const cleanHex = hex.replace('#', '')
-    if (cleanHex.length !== 6) return null
-
-    const r = parseInt(cleanHex.substring(0, 2), 16) / 255
-    const g = parseInt(cleanHex.substring(2, 4), 16) / 255
-    const b = parseInt(cleanHex.substring(4, 6), 16) / 255
-
-    const max = Math.max(r, g, b)
-    const min = Math.min(r, g, b)
-    let h, s, l = (max + min) / 2
-
-    if (max === min) {
-      h = 0
-      s = 0
-    } else {
-      const d = max - min
-      s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
-      switch (max) {
-        case r: h = (g - b) / d + (g < b ? 6 : 0); break
-        case g: h = (b - r) / d + 2; break
-        case b: h = (r - g) / d + 4; break
-      }
-      h /= 6
-    }
-
-    return {
-      hue: Math.round(h * 360),
-      saturation: s || 0,
-      brightness: l,
-    }
   }, [])
 
   // Parse color string to HSL components
@@ -249,7 +251,7 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
         onChange(hex.toUpperCase())
       }
     }
-  }, [hexToHSL, onChange])
+  }, [onChange])
 
   const handleRGBChange = useCallback((channel, value) => {
     const rgb = hexToRGB(currentHex)
@@ -262,7 +264,7 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
       setSelectedBrightness(hsl.brightness)
       onChange(hex)
     }
-  }, [currentHex, hexToHSL, onChange])
+  }, [currentHex, onChange])
 
   // Handle hue input change
   const handleHueInputChange = useCallback((e) => {
@@ -453,13 +455,3 @@ export function ColorPicker({ color, onChange, onSave, lang }) {
 }
 
 // Helper to convert hex to RGB
-function hexToRGB(hex) {
-  if (!hex.startsWith('#')) return { r: 0, g: 0, b: 0 }
-  const cleanHex = hex.replace('#', '')
-  if (cleanHex.length !== 6) return { r: 0, g: 0, b: 0 }
-  return {
-    r: parseInt(cleanHex.substring(0, 2), 16),
-    g: parseInt(cleanHex.substring(2, 4), 16),
-    b: parseInt(cleanHex.substring(4, 6), 16),
-  }
-}

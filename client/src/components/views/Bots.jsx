@@ -6,6 +6,8 @@ import { TIME_CONTROLS } from '../GameClock'
 import { BOTS, EXCLUSIVE_BOTS } from '../../utils/chess'
 import { useAudio } from '../../hooks/useAudio'
 import { useTheme } from '../../context/ThemeContext'
+import { useAuth } from '../../context/AuthContext'
+import { getPieceProgress, recordPieceBotWin } from '../../utils/pieceProgress.js'
 import { useLocalBotEngine } from '../../hooks/useLocalBotEngine'
 
 const normalizeFen = (fen) => (fen && fen !== 'start' ? fen : new Chess().fen())
@@ -106,6 +108,7 @@ const GrandmasterBadge = memo(function GrandmasterBadge({ bot, isSelected, onSel
 
 export default function BotsView({ socket, user, onNavigate }) {
   const { theme, toggleTheme } = useTheme()
+  const { updateUser } = useAuth()
   const [selectedBot, setSelectedBot] = useState(null)
   const [selectedTimeControl, setSelectedTimeControl] = useState(TIME_CONTROLS[1]) // Blitz
   const [selectedColor, setSelectedColor] = useState('white') // white, black, random
@@ -124,6 +127,7 @@ export default function BotsView({ socket, user, onNavigate }) {
   const [clockRunning, setClockRunning] = useState(false)
   const [myColor, setMyColor] = useState('w')
   const myColorRef = useRef(myColor)
+  const botOutcomeRecordedRef = useRef(false)
   myColorRef.current = myColor
   const [gameOver, setGameOver] = useState(false)
   const [result, setResult] = useState(null)
@@ -132,6 +136,30 @@ export default function BotsView({ socket, user, onNavigate }) {
   const [quote, setQuote] = useState('')
   const [expandedCategories, setExpandedCategories] = useState(['beginner', 'novice', 'intermediate'])
   const [notifications, setNotifications] = useState([])
+
+  const recordBotOutcome = useCallback((outcome) => {
+    const rawResult = typeof outcome === 'string' ? outcome : outcome?.result
+    if (!selectedBot || !rawResult || botOutcomeRecordedRef.current) return
+    const isDraw = rawResult === 'draw' || rawResult === '1/2-1/2'
+    const winner = rawResult === 'white' || rawResult === 'w' ? 'w' : rawResult === 'black' || rawResult === 'b' ? 'b' : null
+    if (!isDraw && !winner) return
+    botOutcomeRecordedRef.current = true
+    const won = !isDraw && winner === myColorRef.current
+    const progress = won ? recordPieceBotWin(user, selectedBot.rating) : getPieceProgress(user)
+    const stats = user?.stats || {}
+    updateUser({
+      stats: {
+        ...stats,
+        games: (Number(stats.games) || 0) + 1,
+        wins: (Number(stats.wins) || 0) + (won ? 1 : 0),
+        losses: (Number(stats.losses) || 0) + (!won && !isDraw ? 1 : 0),
+        draws: (Number(stats.draws) || 0) + (isDraw ? 1 : 0),
+        botWins: progress.botWins,
+        botWins1000Plus: progress.botWins1000Plus,
+        lessonsCompleted: Math.max(Number(stats.lessonsCompleted) || 0, Number(user?.lessonsCompleted) || 0),
+      },
+    })
+  }, [selectedBot, updateUser, user])
 
   const { playNotification, playError, setEnabled: setAudioEnabled } = useAudio()
 
@@ -205,6 +233,7 @@ export default function BotsView({ socket, user, onNavigate }) {
     },
     // onGameEnd callback - result is 'white' | 'black' | 'draw' (same as ChessBoard)
     (data) => {
+      recordBotOutcome(data.result)
       setGameOver(true)
       const resultValue = data.result === 'w' ? 'white' : data.result === 'b' ? 'black' : data.result === '1/2-1/2' ? 'draw' : data.result
       setResult(resultValue)
@@ -217,9 +246,11 @@ export default function BotsView({ socket, user, onNavigate }) {
       }
     }
   )
+  const cancelPendingBotMove = localBotEngine.cancelBotMove
 
   // Start a new game against selected bot (local engine)
   const handleChallengeBot = useCallback((bot) => {
+    botOutcomeRecordedRef.current = false
     // Resolve the player's color locally first - setMyColor is async, and the
     // first-move scheduling below must use this computed value, not stale state.
     const resolvedColor = selectedColor === 'random'
@@ -273,7 +304,12 @@ export default function BotsView({ socket, user, onNavigate }) {
         setBlackTime(clockTimes.blackTime)
       }
       setBotMove({ from: move.from, to: move.to })
-      if (new Chess(newFen).isGameOver()) {
+      const updatedGame = new Chess(newFen)
+      if (updatedGame.isGameOver()) {
+        const finalResult = updatedGame.isCheckmate() ? (updatedGame.turn() === 'w' ? 'b' : 'w') : '1/2-1/2'
+        recordBotOutcome(finalResult)
+        setGameOver(true)
+        setResult(finalResult === 'w' ? 'white' : finalResult === 'b' ? 'black' : 'draw')
         setThinking(false)
         setClockRunning(false)
         return
@@ -282,7 +318,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       setClockRunning(false)
       localBotEngine.makeBotMoveLocal(selectedBot)
     }
-  }, [gameState, gameOver, thinking, selectedBot, localBotEngine])
+  }, [gameState, gameOver, thinking, selectedBot, localBotEngine, recordBotOutcome])
 
   const handleTimeChange = useCallback((times) => {
     setWhiteTime(times.whiteTime)
@@ -296,10 +332,11 @@ export default function BotsView({ socket, user, onNavigate }) {
   const handleGameEnd = useCallback((data) => {
     setGameOver(true)
     const rawResult = typeof data === 'string' ? data : data.result
+    recordBotOutcome(rawResult)
     const normalized = rawResult === 'w' ? 'white' : rawResult === 'b' ? 'black' : rawResult === '1/2-1/2' ? 'draw' : rawResult
     setResult(normalized)
     setClockRunning(false)
-  }, [])
+  }, [recordBotOutcome])
 
   const handleNewGame = useCallback(() => {
     if (selectedBot) {
@@ -309,6 +346,7 @@ export default function BotsView({ socket, user, onNavigate }) {
 
   const handleSwitchColor = useCallback(() => {
     if (selectedBot) {
+      botOutcomeRecordedRef.current = false
       // selectedColor uses 'white'/'black'/'random' - pass the full word, not 'w'/'b'
       const newColor = myColor === 'w' ? 'black' : 'white'
       setSelectedColor(newColor)
@@ -335,10 +373,12 @@ export default function BotsView({ socket, user, onNavigate }) {
 
   const handleResign = useCallback(() => {
     if (!selectedBot || gameOver) return
+    cancelPendingBotMove()
+    recordBotOutcome(myColor === 'w' ? 'b' : 'w')
     setGameOver(true)
     setResult(myColor === 'w' ? 'black' : 'white')
     setClockRunning(false)
-  }, [selectedBot, gameOver, myColor])
+  }, [selectedBot, gameOver, myColor, recordBotOutcome, cancelPendingBotMove])
 
   const handleDismissNotification = useCallback((id) => {
     setNotifications(prev => prev.filter(n => n.id !== id))
@@ -536,7 +576,7 @@ export default function BotsView({ socket, user, onNavigate }) {
     const isGrandmaster = GRANDMASTER_BOTS.some(gm => gm.id === selectedBot.id)
 
     return (
-      <aside className="relative w-full space-y-4 lg:sticky lg:top-20">
+      <aside className="relative w-full space-y-4 lg:sticky lg:overflow-y-auto lg:overscroll-contain" style={{ top: '80px', maxHeight: 'calc(100vh - 96px)' }}>
           {/* Selected Bot Profile Card */}
           <div className="card relative overflow-hidden border-2 border-komaru-accent/50 bg-gradient-to-r from-komaru-bg to-komaru-sbg">
             <div className="absolute left-0 top-0 bottom-0 w-1 bg-komaru-accent" />
@@ -886,7 +926,7 @@ export default function BotsView({ socket, user, onNavigate }) {
           <div className={`min-w-0 transition-all duration-300 ${selectedBot ? 'w-full lg:w-2/3' : 'w-full'}`} style={{ transition: 'width .35s cubic-bezier(.22,1,.36,1)' }}>
             {BotSelectionView}
           </div>
-          <div className={`min-w-0 overflow-hidden transition-all duration-300 ${selectedBot ? 'w-full opacity-100 lg:w-1/3' : 'pointer-events-none hidden opacity-0 lg:block lg:w-0'}`} style={{ transition: 'width .35s cubic-bezier(.22,1,.36,1), opacity .2s ease' }}>
+          <div className={`min-w-0 transition-all duration-300 ${selectedBot ? 'w-full opacity-100 lg:w-1/3' : 'pointer-events-none hidden opacity-0 lg:block lg:w-0'}`} style={{ transition: 'width .35s cubic-bezier(.22,1,.36,1), opacity .2s ease' }}>
             {RightSidebar}
           </div>
         </div>

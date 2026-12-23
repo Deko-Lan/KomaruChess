@@ -131,7 +131,7 @@ export const PlayerTimer = forwardRef(function PlayerTimer({
     timesRef.current = { whiteTime, blackTime }
   }, [whiteTime, blackTime])
 
-  const reportTime = (color, time, force = false) => {
+  const reportTime = useCallback((color, time, force = false) => {
     timesRef.current = color === 'w'
       ? { ...timesRef.current, whiteTime: time }
       : { ...timesRef.current, blackTime: time }
@@ -140,7 +140,7 @@ export const PlayerTimer = forwardRef(function PlayerTimer({
       lastCallbackRef.current = now
       onTimeChange({ ...timesRef.current })
     }
-  }
+  }, [onTimeChange])
 
   const renderClock = (color, className = '') => {
     const isWhite = color === 'w'

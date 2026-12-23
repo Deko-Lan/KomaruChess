@@ -3,6 +3,8 @@ import { BookOpen, Play, CheckCircle, ArrowRight, ArrowLeft, Star, Brain, Target
 import ChessBoard from '../ChessBoard'
 import { Chess } from 'chess.js'
 import { useAudio } from '../../hooks/useAudio'
+import { useAuth } from '../../context/AuthContext'
+import { readCompletedLessonIds, recordPieceLesson } from '../../utils/pieceProgress.js'
 
 // Lesson data structure
 const LESSONS = [
@@ -267,12 +269,13 @@ function BookIcon({ category }) {
 }
 
 export default function LearnView({ socket, user, onNavigate }) {
+  const { updateUser } = useAuth()
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [selectedLesson, setSelectedLesson] = useState(null)
   const [currentStep, setCurrentStep] = useState(0)
   const [game, setGame] = useState(() => new Chess())
   const [stepCompleted, setStepCompleted] = useState({})
-  const [lessonCompleted, setLessonCompleted] = useState({})
+  const [lessonCompleted, setLessonCompleted] = useState(() => Object.fromEntries(readCompletedLessonIds(user?.id).map(id => [id, true])))
   const [showLessonPanel, setShowLessonPanel] = useState(true)
   const [xp, setXp] = useState(1250)
   const [level, setLevel] = useState(5)
@@ -293,6 +296,14 @@ export default function LearnView({ socket, user, onNavigate }) {
     setShowLessonPanel(true)
   }, [])
 
+  const recordLessonCompletion = useCallback((lessonId) => {
+    const completion = recordPieceLesson(user, lessonId)
+    setLessonCompleted(previous => ({ ...previous, [lessonId]: true }))
+    if (!completion.added) return
+    const stats = { ...(user?.stats || {}), lessonsCompleted: completion.lessonsCompleted }
+    updateUser({ lessonsCompleted: completion.lessonsCompleted, stats })
+  }, [user, updateUser])
+
   const nextStep = useCallback(() => {
     if (!selectedLesson) return
     const next = currentStep + 1
@@ -301,12 +312,12 @@ export default function LearnView({ socket, user, onNavigate }) {
       const step = selectedLesson.steps[next]
       setGame(new Chess(step.fen))
     } else {
-      setLessonCompleted(prev => ({ ...prev, [selectedLesson.id]: true }))
+      recordLessonCompletion(selectedLesson.id)
       setXp(prev => prev + selectedLesson.xp)
       playGameEnd(true)
       playNotification()
     }
-  }, [selectedLesson, currentStep, playGameEnd, playNotification])
+  }, [selectedLesson, currentStep, playGameEnd, playNotification, recordLessonCompletion])
 
   const prevStep = useCallback(() => {
     if (currentStep > 0) {
@@ -442,11 +453,11 @@ export default function LearnView({ socket, user, onNavigate }) {
                   }`}
                 >
                   <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                    lesson.completed ? 'bg-green-500/20 text-green-400' :
+                    (lesson.completed || lessonCompleted[lesson.id]) ? 'bg-green-500/20 text-green-400' :
                     lesson.locked ? 'bg-komaru-bg border border-komaru-border text-komaru-textDim' :
                     'bg-komaru-accent/20 text-komaru-accent'
                   }`}>
-                    {lesson.completed ? (
+                    {(lesson.completed || lessonCompleted[lesson.id]) ? (
                       <CheckCircle className="w-5 h-5" />
                     ) : lesson.locked ? (
                       <Lock className="w-5 h-5" />
@@ -457,7 +468,7 @@ export default function LearnView({ socket, user, onNavigate }) {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <h4 className="font-medium text-komaru-text truncate">{lesson.title}</h4>
-                      {lesson.completed && <CheckCircle className="w-4 h-4 text-green-400 flex-shrink-0" />}
+                      {(lesson.completed || lessonCompleted[lesson.id]) && <CheckCircle className="w-4 h-4 text-green-400 flex-shrink-0" />}
                     </div>
                     <p className="text-xs text-komaru-textMuted truncate">{lesson.description}</p>
                     <div className="flex items-center gap-2 mt-2">
@@ -485,14 +496,14 @@ export default function LearnView({ socket, user, onNavigate }) {
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                   <div className="flex items-center gap-4">
                     <div className={`w-14 h-14 rounded-xl flex items-center justify-center text-2xl ${
-                      selectedLesson.completed ? 'bg-green-500/20 text-green-400' : 'bg-komaru-accent/20 text-komaru-accent'
+                      (selectedLesson.completed || lessonCompleted[selectedLesson.id]) ? 'bg-green-500/20 text-green-400' : 'bg-komaru-accent/20 text-komaru-accent'
                     }`}>
-                      {selectedLesson.completed ? <CheckCircle className="w-7 h-7" /> : <BookOpen className="w-7 h-7" />}
+                      {(selectedLesson.completed || lessonCompleted[selectedLesson.id]) ? <CheckCircle className="w-7 h-7" /> : <BookOpen className="w-7 h-7" />}
                     </div>
                     <div>
                       <div className="flex items-center gap-2 mb-1">
                         <h2 className="text-xl font-bold text-komaru-text">{selectedLesson.title}</h2>
-                        {selectedLesson.completed && (
+                        {(selectedLesson.completed || lessonCompleted[selectedLesson.id]) && (
                           <span className="text-xs px-2 py-0.5 bg-green-500/20 text-green-400 rounded-full font-medium">
                             Completed
                           </span>

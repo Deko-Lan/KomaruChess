@@ -19,7 +19,7 @@ export const COLORS = {
   // selectedSquare removed - no solid fill on selected square (Lichess style uses only outline/glow)
   legalEmpty: '#00B4D8',
   legalOccupied: '#00B4D8',
-  lastMove: '#FEF08A',
+  lastMove: 'rgba(56, 189, 248, 0.24)',
   check: '#FCA5A5',
   evalBarWhite: '#FFFFFF',
   evalBarBlack: '#0B0D10',

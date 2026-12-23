@@ -163,7 +163,7 @@ app.post('/api/auth/register', async (req, res) => {
       password: hashedPassword,
       rating: { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzles: 400 },
       puzzlesSolved: 0,
-      stats: { wins: 0, losses: 0, draws: 0 },
+      stats: { wins: 0, losses: 0, draws: 0, botWins: 0, botWins1000Plus: 0, lessonsCompleted: 0 },
       openedPacks: [],
       isCreator: creator,
       isCrownAdmin: creator,
@@ -221,6 +221,7 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
       avatar: user.avatar || null,
       anonymityEnabled: !!user.anonymityEnabled,
       puzzlesSolved: Math.max(0, Number(user.puzzlesSolved) || 0),
+      lessonsCompleted: Math.max(0, Number(user.lessonsCompleted) || 0),
       openedPacks: user.openedPacks || [],
       isCreator: user.isCreator || false,
       isCrownAdmin: user.isCrownAdmin || false,
@@ -236,7 +237,7 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
   const user = data.users.find(u => u.id === req.user.id)
   if (!user) return res.status(404).json({ error: 'User not found' })
 
-  const { username, bio, country, avatar, openedPacks, anonymityEnabled, puzzlesSolved } = req.body || {}
+  const { username, bio, country, avatar, openedPacks, anonymityEnabled, puzzlesSolved, lessonsCompleted, botWins, botWins1000Plus } = req.body || {}
 
   if (username !== undefined) {
     if (typeof username !== 'string' || username.length < 3 || username.length > 20) {
@@ -266,6 +267,20 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
     }
     user.puzzlesSolved = Math.max(Number(user.puzzlesSolved) || 0, solvedCount)
   }
+  for (const [field, value] of Object.entries({ lessonsCompleted, botWins, botWins1000Plus })) {
+    if (value !== undefined && (!Number.isSafeInteger(Number(value)) || Number(value) < 0)) {
+      return res.status(400).json({ error: `Invalid ${field} progress` })
+    }
+  }
+  if (botWins !== undefined || botWins1000Plus !== undefined) {
+    user.stats = { wins: 0, losses: 0, draws: 0, botWins: 0, botWins1000Plus: 0, lessonsCompleted: 0, ...(user.stats || {}) }
+    if (botWins !== undefined) user.stats.botWins = Math.max(Number(user.stats.botWins) || 0, Number(botWins))
+    if (botWins1000Plus !== undefined) user.stats.botWins1000Plus = Math.max(Number(user.stats.botWins1000Plus) || 0, Number(botWins1000Plus))
+  }
+  if (lessonsCompleted !== undefined) {
+    user.lessonsCompleted = Math.max(Number(user.lessonsCompleted) || 0, Number(lessonsCompleted))
+    user.stats = { wins: 0, losses: 0, draws: 0, botWins: 0, botWins1000Plus: 0, lessonsCompleted: 0, ...(user.stats || {}), lessonsCompleted: user.lessonsCompleted }
+  }
   if (openedPacks !== undefined) {
     user.openedPacks = Array.isArray(openedPacks) ? openedPacks.slice(0, 110) : (user.openedPacks || [])
   }
@@ -292,6 +307,7 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
       avatar: user.avatar || null,
       anonymityEnabled: !!user.anonymityEnabled,
       puzzlesSolved: Math.max(0, Number(user.puzzlesSolved) || 0),
+      lessonsCompleted: Math.max(0, Number(user.lessonsCompleted) || 0),
       openedPacks: user.openedPacks || [],
       isCreator: user.isCreator || false,
       isCrownAdmin: user.isCrownAdmin || false
@@ -364,7 +380,7 @@ app.post('/api/auth/google', async (req, res) => {
         avatar: picture || null,
         rating: { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzles: 400 },
         puzzlesSolved: 0,
-        stats: { wins: 0, losses: 0, draws: 0 },
+        stats: { wins: 0, losses: 0, draws: 0, botWins: 0, botWins1000Plus: 0, lessonsCompleted: 0 },
         openedPacks: [],
         isCreator: creator,
         isCrownAdmin: creator,

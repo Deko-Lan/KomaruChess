@@ -1,116 +1,166 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { getSavedAudioEnabled, saveAudioEnabled as saveAudioPreference } from '../utils/audioSettings.js'
 
-// Web Audio API context for generating sounds
 let audioContext = null
+let impactNoiseBuffer = null
 
 function getAudioContext() {
-  if (!audioContext) {
-    audioContext = new (window.AudioContext || window.webkitAudioContext)()
-  }
+  if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)()
   return audioContext
 }
 
-function playTone(frequency, duration, type = 'sine', volume = 0.1) {
+function getImpactNoiseBuffer(ctx) {
+  if (impactNoiseBuffer && impactNoiseBuffer.sampleRate === ctx.sampleRate) return impactNoiseBuffer
+  const frameCount = Math.ceil(ctx.sampleRate * 0.07)
+  const buffer = ctx.createBuffer(1, frameCount, ctx.sampleRate)
+  const samples = buffer.getChannelData(0)
+  for (let index = 0; index < frameCount; index += 1) {
+    const decay = 1 - index / frameCount
+    samples[index] = (Math.random() * 2 - 1) * decay * decay
+  }
+  impactNoiseBuffer = buffer
+  return buffer
+}
+
+function playTone(frequency, duration, type = 'sine', volume = 0.1, delay = 0) {
   try {
     const ctx = getAudioContext()
-    if (ctx.state === 'suspended') {
-      ctx.resume()
-    }
-
+    if (ctx.state === 'suspended') ctx.resume()
+    const startAt = ctx.currentTime + delay
     const oscillator = ctx.createOscillator()
-    const gainNode = ctx.createGain()
-
+    const gain = ctx.createGain()
     oscillator.type = type
-    oscillator.frequency.value = frequency
+    oscillator.frequency.setValueAtTime(frequency, startAt)
+    gain.gain.setValueAtTime(volume, startAt)
+    gain.gain.exponentialRampToValueAtTime(0.001, startAt + duration)
+    oscillator.connect(gain)
+    gain.connect(ctx.destination)
+    oscillator.start(startAt)
+    oscillator.stop(startAt + duration)
+  } catch {}
+}
 
-    gainNode.gain.setValueAtTime(volume, ctx.currentTime)
-    gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration)
+function playWoodKnock(frequency = 185, volume = 0.12, delay = 0) {
+  try {
+    const ctx = getAudioContext()
+    if (ctx.state === 'suspended') ctx.resume()
+    const startAt = ctx.currentTime + delay
+    const noise = ctx.createBufferSource()
+    const lowPass = ctx.createBiquadFilter()
+    const noiseGain = ctx.createGain()
+    noise.buffer = getImpactNoiseBuffer(ctx)
+    lowPass.type = 'lowpass'
+    lowPass.frequency.setValueAtTime(2400, startAt)
+    lowPass.frequency.exponentialRampToValueAtTime(520, startAt + 0.055)
+    noiseGain.gain.setValueAtTime(volume * 0.62, startAt)
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.07)
+    noise.connect(lowPass)
+    lowPass.connect(noiseGain)
+    noiseGain.connect(ctx.destination)
+    noise.start(startAt)
+    noise.stop(startAt + 0.07)
 
-    oscillator.connect(gainNode)
-    gainNode.connect(ctx.destination)
-
-    oscillator.start(ctx.currentTime)
-    oscillator.stop(ctx.currentTime + duration)
-  } catch (e) {
-    // Silently fail if audio not available
-  }
+    const body = ctx.createOscillator()
+    const bodyGain = ctx.createGain()
+    body.type = 'triangle'
+    body.frequency.setValueAtTime(frequency, startAt)
+    body.frequency.exponentialRampToValueAtTime(frequency * 0.68, startAt + 0.09)
+    bodyGain.gain.setValueAtTime(volume * 0.38, startAt)
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.095)
+    body.connect(bodyGain)
+    bodyGain.connect(ctx.destination)
+    body.start(startAt)
+    body.stop(startAt + 0.1)
+  } catch {}
 }
 
 export function useAudio() {
-  const enabledRef = useRef(true)
+  const [enabled, setEnabledState] = useState(getSavedAudioEnabled)
+  const enabledRef = useRef(enabled)
 
-  const setEnabled = useCallback((enabled) => {
-    enabledRef.current = enabled
+  useEffect(() => { enabledRef.current = enabled }, [enabled])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const syncEnabled = (event) => {
+      const nextValue = typeof event.detail === 'boolean' ? event.detail : getSavedAudioEnabled()
+      enabledRef.current = nextValue
+      setEnabledState(nextValue)
+    }
+    window.addEventListener('komaru:sound-change', syncEnabled)
+    return () => window.removeEventListener('komaru:sound-change', syncEnabled)
+  }, [])
+
+  const setEnabled = useCallback((value) => {
+    const nextValue = saveAudioPreference(value)
+    enabledRef.current = nextValue
+    setEnabledState(nextValue)
   }, [])
 
   const playMove = useCallback(() => {
-    if (!enabledRef.current) return
-    // Pleasant move sound - two quick notes
-    playTone(523.25, 0.08, 'sine', 0.08) // C5
-    setTimeout(() => playTone(659.25, 0.1, 'sine', 0.06), 50) // E5
+    if (enabledRef.current) playWoodKnock(190, 0.11)
   }, [])
 
   const playCapture = useCallback(() => {
     if (!enabledRef.current) return
-    playTone(392.00, 0.12, 'square', 0.1)
-    setTimeout(() => playTone(261.63, 0.15, 'square', 0.08), 40)
+    playWoodKnock(142, 0.17)
+    playWoodKnock(238, 0.075, 0.035)
   }, [])
 
   const playCastle = useCallback(() => {
     if (!enabledRef.current) return
-    playTone(440, 0.08, 'triangle', 0.07)
-    setTimeout(() => playTone(554.37, 0.1, 'triangle', 0.06), 70)
+    playWoodKnock(205, 0.11)
+    playWoodKnock(178, 0.105, 0.09)
   }, [])
 
   const playPremove = useCallback(() => {
-    if (!enabledRef.current) return
-    playTone(740, 0.045, 'sine', 0.025)
+    if (enabledRef.current) playTone(740, 0.045, 'sine', 0.025)
   }, [])
 
   const playGameStart = useCallback(() => {
     if (!enabledRef.current) return
     playTone(659.25, 0.1, 'sine', 0.05)
-    setTimeout(() => playTone(783.99, 0.12, 'sine', 0.05), 90)
+    playTone(783.99, 0.12, 'sine', 0.05, 0.09)
   }, [])
 
   const playCheck = useCallback(() => {
     if (!enabledRef.current) return
-    // Alert sound for check
-    playTone(783.99, 0.15, 'triangle', 0.1) // G5
-    setTimeout(() => playTone(987.77, 0.15, 'triangle', 0.08), 80) // B5
+    playTone(783.99, 0.15, 'triangle', 0.095)
+    playTone(987.77, 0.15, 'triangle', 0.075, 0.08)
+  }, [])
+
+  const playPromotion = useCallback(() => {
+    if (!enabledRef.current) return
+    playWoodKnock(280, 0.12)
+    playTone(659.25, 0.12, 'sine', 0.055, 0.045)
+    playTone(880, 0.16, 'sine', 0.055, 0.11)
   }, [])
 
   const playGameEnd = useCallback((won) => {
     if (!enabledRef.current) return
     if (won) {
-      // Victory fanfare
-      const notes = [523.25, 659.25, 783.99, 1046.50] // C5, E5, G5, C6
-      notes.forEach((freq, i) => {
-        setTimeout(() => playTone(freq, 0.2, 'sine', 0.08), i * 100)
-      })
+      [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => playTone(frequency, 0.2, 'sine', 0.075, index * 0.1))
+      playWoodKnock(210, 0.09, 0.32)
     } else {
-      // Defeat sound - descending
-      playTone(392.00, 0.3, 'sawtooth', 0.08)
-      setTimeout(() => playTone(261.63, 0.4, 'sawtooth', 0.06), 150)
+      playTone(392, 0.3, 'sawtooth', 0.075)
+      playTone(261.63, 0.4, 'sawtooth', 0.055, 0.15)
     }
   }, [])
 
   const playDraw = useCallback(() => {
     if (!enabledRef.current) return
-    // Neutral draw sound
-    playTone(440.00, 0.2, 'sine', 0.08) // A4
-    setTimeout(() => playTone(440.00, 0.2, 'sine', 0.06), 150)
+    playTone(440, 0.2, 'sine', 0.07)
+    playTone(440, 0.2, 'sine', 0.055, 0.15)
   }, [])
 
   const playNotification = useCallback(() => {
     if (!enabledRef.current) return
-    playTone(880.00, 0.1, 'sine', 0.06) // A5
-    setTimeout(() => playTone(1108.73, 0.1, 'sine', 0.05), 60) // C#6
+    playTone(880, 0.1, 'sine', 0.055)
+    playTone(1108.73, 0.1, 'sine', 0.045, 0.06)
   }, [])
 
   const playError = useCallback(() => {
-    if (!enabledRef.current) return
-    playTone(220.00, 0.2, 'square', 0.1) // A3
+    if (enabledRef.current) playTone(220, 0.2, 'square', 0.09)
   }, [])
 
   return {
@@ -120,11 +170,12 @@ export function useAudio() {
     playPremove,
     playGameStart,
     playCheck,
+    playPromotion,
     playGameEnd,
     playDraw,
     playNotification,
     playError,
     setEnabled,
-    enabled: enabledRef.current,
+    enabled,
   }
 }

@@ -19,7 +19,7 @@ let checked = 0
 for (const position of positions) {
   for (const bot of bots) {
     const game = new Chess(position.fen)
-    const move = chooseLegalBotMove(game, bot)
+    const move = chooseLegalBotMove(game, bot, { maxDepth: 2, maxNodes: 600, maxTimeMs: 15, noiseCp: 0 })
     if (!move || !new Chess(position.fen).move({ from: move.from, to: move.to, ...(move.promotion ? { promotion: move.promotion } : {}) })) {
       throw new Error(`Illegal/missing move for puzzle ${position.id}, bot level ${bot.level || bot.rating}`)
     }

@@ -9,6 +9,7 @@ import { t, getCountryName } from '../../locales/translations'
 import { getFlagEmoji } from '../../services/geoip'
 import AvatarUploadModal from '../AvatarUploadModal'
 import api from '../../services/api'
+import { getPieceProgress } from '../../utils/pieceProgress.js'
 
 // Country codes (names resolved via translations based on current language)
 const COUNTRY_CODES = [
@@ -300,6 +301,7 @@ function ProfileView({ user, onNavigate }) {
 
   const safeRating = typeof user?.rating === 'object' ? user.rating : { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzle: 400 }
   const safeStats = user?.stats || { games: 0, wins: 0, losses: 0, draws: 0 }
+  const pieceProgress = getPieceProgress(user)
   const safeHistory = Array.isArray(user?.history) ? user.history : []
   const getRating = (mode) => safeRating[mode] || 400
   const getStats = () => safeStats
@@ -645,6 +647,15 @@ function ProfileView({ user, onNavigate }) {
           <div className="text-sm text-komaru-textMuted mt-1">П-П-Н</div>
         </div>
       </div>
+
+      <section className="card p-5" data-testid="piece-progress-summary">
+        <h3 className="mb-3 font-semibold text-komaru-text">{lang === 'ru' ? 'Прогресс разблокировки фигур' : lang === 'vi' ? 'Tiến trình mở khóa quân cờ' : 'Piece unlock progress'}</h3>
+        <div className="grid grid-cols-3 gap-3 text-center">
+          <div><div className="text-2xl font-bold text-komaru-accent">{pieceProgress.puzzles}</div><div className="text-xs text-komaru-textMuted">{lang === 'ru' ? 'Задачи' : lang === 'vi' ? 'Câu đố' : 'Puzzles'}</div></div>
+          <div><div className="text-2xl font-bold text-komaru-accent">{pieceProgress.botWins1000Plus}</div><div className="text-xs text-komaru-textMuted">{lang === 'ru' ? 'Победы 1000+' : lang === 'vi' ? 'Thắng bot 1000+' : '1000+ wins'}</div></div>
+          <div><div className="text-2xl font-bold text-komaru-accent">{pieceProgress.lessons}</div><div className="text-xs text-komaru-textMuted">{lang === 'ru' ? 'Уроки' : lang === 'vi' ? 'Bài học' : 'Lessons'}</div></div>
+        </div>
+      </section>
 
       {/* Recent Games */}
       <div className="card">

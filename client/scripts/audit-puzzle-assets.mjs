@@ -3,10 +3,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Chess } from 'chess.js'
+import { PIECE_KEYS, PIECE_SETS } from '../src/utils/pieceSets.js'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const puzzleSource = fs.readFileSync(path.join(projectRoot, 'src/components/views/Puzzles.jsx'), 'utf8')
-const pieceSetSource = fs.readFileSync(path.join(projectRoot, 'src/utils/pieceSets.js'), 'utf8')
 const blocks = [
   ['practice', puzzleSource.match(/const PUZZLES = \[([\s\S]*?)\n\]/)?.[1]],
   ['rush', puzzleSource.match(/const PUZZLE_RUSH_PUZZLES = \[([\s\S]*?)\n\]/)?.[1]],
@@ -39,10 +39,9 @@ for (const [mode, block] of blocks) {
   }
 }
 
-const pieceSetIds = [...pieceSetSource.matchAll(/\{ id: '([^']+)', label:/g)].map((match) => match[1])
-const pieceKeys = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP']
-for (const setId of pieceSetIds) {
-  for (const pieceKey of pieceKeys) {
+const assetSetIds = [...new Set(PIECE_SETS.map(pieceSet => pieceSet.assetSet))]
+for (const setId of assetSetIds) {
+  for (const pieceKey of PIECE_KEYS) {
     const assetPath = path.join(projectRoot, 'public/pieces/lichess', setId, `${pieceKey}.svg`)
     if (!fs.existsSync(assetPath)) {
       failures += 1
@@ -50,5 +49,5 @@ for (const setId of pieceSetIds) {
     }
   }
 }
-console.log(`Checked ${pieceSetIds.length} piece sets and ${pieceSetIds.length * pieceKeys.length} SVG paths.`)
+console.log(`Checked ${assetSetIds.length} mapped base folders, ${assetSetIds.length * PIECE_KEYS.length} SVG paths, and ${PIECE_SETS.length} catalog entries.`)
 if (failures) process.exitCode = 1
