@@ -1,4 +1,5 @@
-import { Menu, Crown, ChevronDown, Bell, Globe, Sun, Moon, X } from 'lucide-react'
+import { Menu, Crown, ChevronDown, Bell, Sun, Moon, X } from 'lucide-react'
+import CountryFlag, { LANGUAGE_FLAG_CODES } from './CountryFlag'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../context/AuthContext'
@@ -37,11 +38,6 @@ function Header({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  const getCountryFlag = (countryCode) => {
-    if (!countryCode || countryCode === 'UN') return null
-    return `https://flagcdn.com/w40/${countryCode.toLowerCase()}.png`
-  }
-
   const unreadCount = notifications.filter(n => !n.read).length
 
   return (
@@ -50,12 +46,11 @@ function Header({
         <div className="flex items-center gap-4">
           <button
             onClick={onToggleSidebar}
-            className="p-2 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors text-[var(--komaru-text)]"
+            className="p-2 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors text-[var(--komaru-text)] lg:hidden"
             aria-label={t('menu', lang)}
             title={!sidebarOpen ? t('menu', lang) : undefined}
           >
             <Menu className="h-6 w-6" />
-            <span className="hidden text-sm font-semibold sm:inline">{t('menu', lang)}</span>
           </button>
           <button
             onClick={() => {
@@ -82,8 +77,7 @@ function Header({
               aria-expanded={langMenuOpen}
               title={LANGUAGES.find(l => l.code === lang)?.label || 'Language'}
             >
-              <Globe className="w-5 h-5" />
-              <span className="text-xs font-bold uppercase">{lang}</span>
+              <CountryFlag code={LANGUAGE_FLAG_CODES[lang]} className="h-4 w-6" />
               <ChevronDown className="w-3.5 h-3.5 text-[var(--komaru-text-muted)]" />
             </button>
             {langMenuOpen && (
@@ -98,8 +92,7 @@ function Header({
                         : 'text-[var(--komaru-text-muted)] hover:text-[var(--komaru-text)] hover:bg-[var(--komaru-hover-bg)]'
                     }`}
                   >
-                    <span>{l.label}</span>
-                    <span className="text-xs font-bold uppercase opacity-70">{l.short}</span>
+                    <span className="flex min-w-0 items-center gap-3"><CountryFlag code={LANGUAGE_FLAG_CODES[l.code]} className="h-4 w-6" /><span className="truncate">{l.label}</span></span>
                   </button>
                 ))}
               </div>
@@ -125,6 +118,7 @@ function Header({
             <div className="flex items-center gap-2 px-3 py-1 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors">
               {user.avatar ? <img src={user.avatar} alt={user.username || 'Профиль'} className="w-8 h-8 rounded-full object-cover" /> : <span className="w-8 h-8 rounded-full bg-[var(--komaru-accent)]/15 text-[var(--komaru-accent)] flex items-center justify-center font-bold">{user.username?.[0]?.toUpperCase() || '?'}</span>}
               <span className="text-sm font-medium text-[var(--komaru-text)]">{user.username}</span>
+              {user.country && user.country !== 'ANON' && <CountryFlag code={user.country} className="h-3.5 w-5" />}
               {(user.isCrownAdmin || user.isCreator || (user.role && user.role !== 'user')) && <Crown className="w-4 h-4 text-[var(--komaru-accent)]" aria-label="Роль администратора" />}
             </div>
           )}

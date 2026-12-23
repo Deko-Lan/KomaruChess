@@ -7,6 +7,7 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import { t, getCountryName } from '../../locales/translations'
 import { getFlagEmoji } from '../../services/geoip'
+import CountryFlag from '../CountryFlag'
 import AvatarUploadModal from '../AvatarUploadModal'
 import api from '../../services/api'
 import { getPieceProgress } from '../../utils/pieceProgress.js'
@@ -17,7 +18,7 @@ import { getShopItemName, SHOP_ITEM_BY_ID } from '../shop/catalog.js'
 const COUNTRY_CODES = [
   'RU', 'KZ', 'KG', 'BY', 'US', 'CN', 'IN', 'DE', 'FR', 'GB',
   'JP', 'BR', 'CA', 'AU', 'ES', 'IT', 'KR', 'PL', 'NL', 'TR',
-  'UA', 'VN', 'OTHER',
+  'UA', 'VN', 'NO', 'UZ', 'AM', 'AZ', 'OTHER',
 ]
 
 const normalizeCountry = (code) => COUNTRY_CODES.includes(code) ? code : 'OTHER'
@@ -451,7 +452,7 @@ function ProfileView({ user, onNavigate }) {
                         onClick={() => setShowCountryDropdown(!showCountryDropdown)}
                         className="flex items-center gap-2 px-3 py-1.5 bg-komaru-bg border border-komaru-border rounded-lg text-komaru-text hover:border-komaru-accent transition-colors"
                       >
-                        <span className="text-lg">{getCountry(editData.country).flag}</span>
+                        <CountryFlag code={editData.country} className="h-4 w-6" />
                         <span>{getCountry(editData.country).name}</span>
                         <ChevronDown className="w-4 h-4" />
                       </button>
@@ -470,7 +471,7 @@ function ProfileView({ user, onNavigate }) {
                                   : 'text-komaru-textMuted hover:bg-komaru-border hover:text-komaru-text'
                               }`}
                             >
-                              <span className="text-lg">{country.flag}</span>
+                              <CountryFlag code={country.code} className="h-4 w-6" />
                               <span>{country.name}</span>
                             </button>
                           ))}
@@ -479,7 +480,7 @@ function ProfileView({ user, onNavigate }) {
                     </div>
                   ) : (
                     <>
-                      <span className="text-lg">{getCountry(user.country || 'RU').flag}</span>
+                      <CountryFlag code={user.country || 'RU'} className="h-4 w-6" />
                       <span>{getCountry(user.country || 'RU').name}</span>
                     </>
                   )}

@@ -84,7 +84,8 @@ const BoardSquare = memo(function BoardSquare({ square, row, col, fillColor, fil
   const pieceFilterValue = [pieceFilter !== 'none' ? pieceFilter : '', isSelected || isPremoveFrom ? 'url(#pieceGlow)' : ''].filter(Boolean).join(' ') || 'none'
   const qualityBadgeStyle = qualityBadge ? MOVE_QUALITY_BADGES[qualityBadge.quality] : null
   const badgeLanguage = typeof localStorage === 'undefined' ? 'ru' : (localStorage.getItem('komaru_lang') || 'ru')
-  const qualityLabel = qualityBadgeStyle && (qualityBadge.label || (badgeLanguage === 'ru' ? qualityBadgeStyle.labelRu : qualityBadgeStyle.labelEn))
+  const qualityTitle = qualityBadgeStyle && (qualityBadge.label || (badgeLanguage === 'ru' ? qualityBadgeStyle.labelRu : qualityBadgeStyle.labelEn))
+  const qualityLabel = qualityTitle && (qualityBadge.comment ? `${qualityTitle}. ${qualityBadge.comment}` : qualityTitle)
   return (
     <g filter={filter}>
       <rect data-square={square} data-drag-target={isDragTarget ? 'true' : undefined} x={col * SQUARE_SIZE} y={row * SQUARE_SIZE} width={SQUARE_SIZE} height={SQUARE_SIZE} fill={fillColor} fillOpacity={isCheckSquare ? 0.2 : isSelected || isPremoveFrom || isPremoveTo ? 0.35 : fillColor === 'transparent' ? 0 : 0.3} stroke={isDragTarget ? annotationColor : undefined} strokeOpacity={isDragTarget ? 0.38 : undefined} strokeWidth={isDragTarget ? 3 : undefined} title={qualityLabel || undefined} onClick={() => onSquareClick(square)} onContextMenu={(event) => onSquareContextMenu(event, square)} style={{ cursor, transition: 'fill .1s ease, filter .1s ease' }} />
@@ -927,7 +928,7 @@ function ChessBoard({
         boardLayout={showTimerSidebar}
         flipped={isFlipped}
       >
-        <div className="relative w-full min-w-0" style={{ maxWidth: 'min(76vh, 720px, 100%)' }}>
+        <div className="relative w-full min-w-0" style={{ width: 'min(80vh, 740px, 100%)', aspectRatio: '1 / 1' }}>
           {showEvalBar && <EvaluationBar evaluation={evaluation} />}
           <div data-testid="board-square-grid" className={`komaru-board-grid relative w-full min-w-0 border-4 rounded-xl shadow-2xl transition-all duration-300 ${
             game.turn() === 'w' && clockRunning ? 'border-komaru-accent shadow-komaru-accent/20' : 'border-komaru-border'

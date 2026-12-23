@@ -48,7 +48,7 @@ assert.ok(getTacticalMoveBonus(pinGame, 'w') > 0, 'the search should recognize a
 const standard = createChessGame()
 const bookMove = searchBotMove(standard, { rating: 2_400 }, { noiseCp: 0 })
 assert.equal(bookMove.opening, true)
-assert.ok(['e4', 'd4', 'Nf3'].includes(bookMove.move.san))
+assert.ok(['e4', 'd4', 'Nf3', 'c4'].includes(bookMove.move.san))
 
 const variantFen = Chess960.generateStartPosition(604)
 const variant = createChessGame(variantFen, { chess960: true })

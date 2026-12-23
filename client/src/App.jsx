@@ -271,7 +271,7 @@ function App() {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-komaru-bg flex flex-col">
+      <div className="min-h-screen bg-komaru-bg flex flex-col" style={{ overflowX: 'clip' }}>
         {/* Header - now only has logo, search, language/theme, notifications; profile moved to Sidebar */}
         <Header
           currentView={currentView}
@@ -288,7 +288,8 @@ function App() {
         />
 
         {/* Main Layout */}
-        <div className="flex flex-1 overflow-hidden">
+        {/* overflow-x: clip (not hidden/auto) keeps the window as the scroll container so position: sticky panels work */}
+        <div className="flex flex-1" style={{ overflowX: 'clip' }}>
           {/* Sidebar - now has profile block and quick actions at bottom */}
           <Sidebar
             currentView={currentView}
@@ -299,11 +300,12 @@ function App() {
             onlineCount={onlineCount}
             openChallengeCount={openChallengeCount}
             onCollapsedChange={setSidebarCollapsed}
+            onToggleSidebar={toggleSidebar}
             onClose={() => setSidebarOpen(false)}
           />
 
           {/* Content Area */}
-          <main className={`min-w-0 flex-1 overflow-y-auto scrollbar-thin transition-[margin] duration-300 ${sidebarOpen ? (sidebarCollapsed ? 'lg:ml-[68px]' : 'lg:ml-[240px]') : 'lg:ml-0'}`}>
+          <main style={{ overflowX: 'clip' }} className={`min-w-0 flex-1 transition-[margin] duration-300 ${sidebarOpen ? (sidebarCollapsed ? 'lg:ml-[68px]' : 'lg:ml-[240px]') : 'lg:ml-0'}`}>
             <ViewContent
               currentView={currentView}
               socket={socket}

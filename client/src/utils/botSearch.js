@@ -1,90 +1,77 @@
 import { createChessGame } from './chessVariant.js'
+import { FastBoard, Searcher, INF, MATE_BOUND, MATE_SCORE, moveKey } from './fastChess.js'
 
 const PIECE_VALUES = Object.freeze({ p: 100, n: 320, b: 330, r: 500, q: 900, k: 20_000 })
-const MATE_SCORE = 100_000
-const INF = 1_000_000
 const STANDARD_START_FEN = createChessGame().fen()
-const OPENING_BOOK = Object.freeze({
-  '': ['e4', 'd4', 'Nf3'],
-  'e4': ['e5', 'c5', 'e6'],
-  'd4': ['d5', 'Nf6', 'e6'],
-  'Nf3': ['d5', 'Nf6'],
-  'c4': ['e5', 'Nf6'],
-  'e4 e5': ['Nf3', 'Nc3'],
-  'e4 c5': ['Nf3', 'd4'],
-  'e4 e6': ['d4', 'Nf3'],
-  'd4 d5': ['c4', 'Nf3'],
-  'd4 Nf6': ['c4', 'Nf3'],
-  'Nf3 d5': ['d4', 'c4'],
-})
 
-// Tables are indexed from each piece's home rank and mirrored for black.
-const PIECE_SQUARE_TABLES = Object.freeze({
-  p: [
-    0, 0, 0, 0, 0, 0, 0, 0,
-    5, 10, 10, -20, -20, 10, 10, 5,
-    5, -5, -10, 0, 0, -10, -5, 5,
-    0, 0, 0, 20, 20, 0, 0, 0,
-    5, 5, 10, 25, 25, 10, 5, 5,
-    10, 10, 20, 30, 30, 20, 10, 10,
-    50, 50, 50, 50, 50, 50, 50, 50,
-    0, 0, 0, 0, 0, 0, 0, 0,
-  ],
-  n: [
-    -50, -40, -30, -30, -30, -30, -40, -50,
-    -40, -20, 0, 5, 5, 0, -20, -40,
-    -30, 5, 10, 15, 15, 10, 5, -30,
-    -30, 0, 15, 20, 20, 15, 0, -30,
-    -30, 5, 15, 20, 20, 15, 5, -30,
-    -30, 0, 10, 15, 15, 10, 0, -30,
-    -40, -20, 0, 0, 0, 0, -20, -40,
-    -50, -40, -30, -30, -30, -30, -40, -50,
-  ],
-  b: [
-    -20, -10, -10, -10, -10, -10, -10, -20,
-    -10, 5, 0, 0, 0, 0, 5, -10,
-    -10, 10, 10, 10, 10, 10, 10, -10,
-    -10, 0, 10, 10, 10, 10, 0, -10,
-    -10, 5, 5, 10, 10, 5, 5, -10,
-    -10, 0, 5, 10, 10, 5, 0, -10,
-    -10, 0, 0, 0, 0, 0, 0, -10,
-    -20, -10, -10, -10, -10, -10, -10, -20,
-  ],
-  r: [
-    0, 0, 0, 5, 5, 0, 0, 0,
-    5, 10, 10, 10, 10, 10, 10, 5,
-    -5, 0, 0, 0, 0, 0, 0, -5,
-    -5, 0, 0, 0, 0, 0, 0, -5,
-    -5, 0, 0, 0, 0, 0, 0, -5,
-    -5, 0, 0, 0, 0, 0, 0, -5,
-    -5, 0, 0, 0, 0, 0, 0, -5,
-    0, 0, 0, 0, 0, 0, 0, 0,
-  ],
-  q: [
-    -20, -10, -10, -5, -5, -10, -10, -20,
-    -10, 0, 5, 0, 0, 0, 0, -10,
-    -10, 5, 5, 5, 5, 5, 0, -10,
-    -5, 0, 5, 5, 5, 5, 0, -5,
-    0, 0, 5, 5, 5, 5, 0, -5,
-    -10, 0, 5, 5, 5, 5, 0, -10,
-    -10, 0, 0, 0, 0, 0, 0, -10,
-    -20, -10, -10, -5, -5, -10, -10, -20,
-  ],
-  k: [
-    20, 30, 10, 0, 0, 10, 30, 20,
-    20, 20, 0, 0, 0, 0, 20, 20,
-    -10, -20, -20, -20, -20, -20, -20, -10,
-    -20, -30, -30, -40, -40, -30, -30, -20,
-    -30, -40, -40, -50, -50, -40, -40, -30,
-    -30, -40, -40, -50, -50, -40, -40, -30,
-    -30, -40, -40, -50, -50, -40, -40, -30,
-    -30, -40, -40, -50, -50, -40, -40, -30,
-  ],
-})
+// ---------------------------------------------------------------------------
+// Opening book: full lines in SAN, folded into "moves so far" -> candidate replies.
+// A reply that appears in several lines is chosen more often.
+// ---------------------------------------------------------------------------
+const BOOK_LINES = [
+  'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Nb8 d4 Nbd7',
+  'e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8 Kxd8',
+  'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 a6 Bb3 Ba7',
+  'e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O O-O Re1 d6 c3 a6',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4 Ba6',
+  'e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Be7 O-O Nc6 Re1 Bg4',
+  'e4 e5 Nf3 d6 d4 Nf6 Nc3 Nbd7 Bc4 Be7 O-O O-O',
+  'e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7 d4 O-O Bd3 f5',
+  'e4 e5 f4 exf4 Nf3 g5 h4 g4 Ng5 h6 Nxf7 Kxf7 d4 d6 Nc3 Ne7',
+  'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7 Qd2 O-O O-O-O Nbd7',
+  'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6 Bc4 Bd7 O-O-O Rc8',
+  'e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nf6 Nc3 d6 Be2 Be7 O-O O-O f4 Nc6 Be3 a6 Kh1 Qc7',
+  'e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7 Be3 a6 Qd2 Nf6 O-O-O Be7',
+  'e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Nd5 Be7',
+  'e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6 Bc4 Nb6 Bb5 dxe5 Nxe5 Bd7',
+  'e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3 bxc3 Ne7 Qg4 Qc7 Qxg7 Rg8 Qxh7 cxd4',
+  'e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7 f4 O-O Nf3 c5',
+  'e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 Nh6 b4 cxd4 cxd4 Nf5',
+  'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7 Bd3 Bxd3 Qxd3 e6',
+  'e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 Qb6 Nc3 Nc6',
+  'e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Nf3 Be7 cxd5 Nxd5 Bd3 Nc6',
+  'e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4 Bf5',
+  'e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 Be2 O-O O-O c6',
+  'e4 Nf6 e5 Nd5 d4 d6 Nf3 Bg4 Be2 e6 O-O Be7 c4 Nb6',
+  'e4 g6 d4 Bg7 Nc3 d6 Be3 a6 Qd2 b5 f3 Nd7',
+  'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6 Bd3 Bb7 O-O Nbd7',
+  'd4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6 Qe2 b5 Bb3 Nc6 Rd1 Qc7',
+  'd4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O O-O Qe2 Bg4',
+  'd4 d5 c4 c6 Nf3 Nf6 Nc3 e6 e3 Nbd7 Bd3 dxc4 Bxc4 b5 Bd3 a6 e4 c5',
+  'd4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6 a3 Bxc3 bxc3 dxc4 Bxc4 Qc7',
+  'd4 Nf6 c4 e6 Nf3 b6 g3 Bb7 Bg2 Be7 O-O O-O Nc3 Ne4 Qc2 Nxc3 Qxc3 c5',
+  'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7 Ne1 Nd7 Nd3 f5',
+  'd4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Rb1 O-O Be2 cxd4 cxd4 Qa5',
+  'd4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 Ngf3 Bd6 Bg3 O-O Bd3 b6',
+  'd4 Nf6 Bf4 g6 e3 Bg7 Nf3 O-O Be2 d6 h3 Nbd7 O-O b6',
+  'd4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O dxc4 Qc2 a6 Qxc4 b5 Qc2 Bb7 Bd2 Be4',
+  'c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6 O-O Be7 d3 O-O',
+  'c4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 Nf3 e6 O-O Nge7 d3 O-O',
+  'c4 e6 Nc3 d5 d4 Nf6 Nf3 Be7 Bg5 O-O e3 h6 Bh4 b6',
+  'Nf3 d5 g3 Nf6 Bg2 c6 O-O Bg4 d3 Nbd7 Nbd2 e6 e4 Be7',
+  'Nf3 d5 c4 e6 g3 Nf6 Bg2 Be7 O-O O-O d4 dxc4 Qc2 a6',
+  'Nf3 Nf6 c4 g6 Nc3 Bg7 e4 d6 d4 O-O Be2 e5 O-O',
+  'd4 f5 g3 Nf6 Bg2 e6 Nf3 Be7 O-O O-O c4 d6 Nc3 Qe8',
+  'd4 Nf6 c4 c5 d5 e6 Nc3 exd5 cxd5 d6 e4 g6 Nf3 Bg7 Be2 O-O O-O Re8',
+]
+
+const normalizeSan = san => String(san).replace(/[+#?!]/g, '')
+const OPENING_BOOK = (() => {
+  const book = new Map()
+  for (const line of BOOK_LINES) {
+    const moves = line.split(' ')
+    for (let index = 0; index < moves.length; index += 1) {
+      const key = moves.slice(0, index).join(' ')
+      if (!book.has(key)) book.set(key, [])
+      book.get(key).push(moves[index])
+    }
+  }
+  return book
+})()
 
 const clamp = (value, minimum, maximum) => Math.max(minimum, Math.min(maximum, value))
 const sameMove = (left, right) => left && right && left.from === right.from && left.to === right.to && (left.promotion || '') === (right.promotion || '')
-const isCapture = move => !!move.captured || move.flags?.includes('e')
+const sanKey = move => `${move.from}${move.to}${move.promotion || ''}`
 
 export function getBotSearchProfile(bot = {}) {
   const stockfishLevel = Number(bot.level)
@@ -95,112 +82,22 @@ export function getBotSearchProfile(bot = {}) {
   const strength = (rating - 200) / 3800
   return {
     rating,
-    maxDepth: 2 + Math.round(strength * 8),
-    maxNodes: Math.round(1_600 + (strength ** 1.7) * 320_000),
-    maxTimeMs: Math.round(30 + strength * 620),
-    maxQuiescenceDepth: 4 + Math.round(strength * 8),
+    // Zak (100 Elo) and other sub-200 bots really do play random legal moves.
+    randomMoves: !bot.isStockfish && requestedRating < 200,
+    maxDepth: 1 + Math.round(strength ** 0.9 * 11),
+    maxNodes: Math.round(4_000 + (strength ** 1.6) * 900_000),
+    maxTimeMs: Math.round(40 + strength * 760),
+    maxQuiescenceDepth: 2 + Math.round(strength ** 0.7 * 8),
     noiseCp: Math.round(350 * (1 - strength) ** 2),
+    // A bot above ~450 Elo never picks a move that is clearly worse than its best by more than this.
+    blunderGuardCp: rating < 450 ? Infinity : Math.round(clamp(900 * Math.exp(-(rating - 500) / 650), 20, 900)),
+    bookPlies: rating < 500 ? 0 : rating < 900 ? 4 : rating < 1400 ? 8 : rating < 2000 ? 12 : 24,
   }
 }
 
-function moveOptions(move) {
-  const options = { from: move.from, to: move.to }
-  if (move.promotion) options.promotion = move.promotion
-  return options
-}
-
-function evaluatePosition(game) {
-  let whiteScore = 0
-  const board = game.board()
-  for (let row = 0; row < 8; row += 1) {
-    for (let col = 0; col < 8; col += 1) {
-      const piece = board[row][col]
-      if (!piece) continue
-      const sign = piece.color === 'w' ? 1 : -1
-      const orientedRow = piece.color === 'w' ? 7 - row : row
-      const squareIndex = orientedRow * 8 + col
-      whiteScore += sign * (PIECE_VALUES[piece.type] + PIECE_SQUARE_TABLES[piece.type][squareIndex])
-    }
-  }
-  return game.turn() === 'w' ? whiteScore : -whiteScore
-}
-
-function mvvLvaScore(move) {
-  if (!isCapture(move)) return 0
-  const victim = PIECE_VALUES[move.captured] || PIECE_VALUES.p
-  const attacker = PIECE_VALUES[move.piece] || PIECE_VALUES.p
-  return victim * 10 - attacker
-}
-
-function orderMoves(moves, preferredMove = null) {
-  return [...moves].sort((left, right) => {
-    if (sameMove(left, preferredMove)) return -1
-    if (sameMove(right, preferredMove)) return 1
-    const leftScore = mvvLvaScore(left) + (left.promotion ? PIECE_VALUES[left.promotion] + 8_000 : 0)
-    const rightScore = mvvLvaScore(right) + (right.promotion ? PIECE_VALUES[right.promotion] + 8_000 : 0)
-    return rightScore - leftScore
-  })
-}
-
-function visitNode(context) {
-  context.nodes += 1
-  if (context.nodes >= context.maxNodes || ((context.nodes & 127) === 0 && Date.now() >= context.deadline)) {
-    context.stopped = true
-    return false
-  }
-  return true
-}
-
-function quiescence(game, alpha, beta, ply, qply, context) {
-  if (!visitNode(context)) return evaluatePosition(game)
-  const moves = game.moves({ verbose: true })
-  const inCheck = game.inCheck()
-  if (!moves.length) return inCheck ? -MATE_SCORE + ply : 0
-  if (game.isDraw()) return 0
-
-  const standPat = evaluatePosition(game)
-  if (!inCheck) {
-    if (standPat >= beta) return standPat
-    alpha = Math.max(alpha, standPat)
-    if (qply >= context.maxQuiescenceDepth) return alpha
-  } else if (qply >= context.maxQuiescenceDepth) {
-    return standPat
-  }
-
-  const forcingMoves = orderMoves(inCheck ? moves : moves.filter(move => isCapture(move) || move.promotion))
-  if (!forcingMoves.length) return alpha
-  for (const move of forcingMoves) {
-    game.move(moveOptions(move))
-    const score = -quiescence(game, -beta, -alpha, ply + 1, qply + 1, context)
-    game.undo()
-    if (context.stopped) return alpha
-    if (score >= beta) return score
-    alpha = Math.max(alpha, score)
-  }
-  return alpha
-}
-
-function negamax(game, depth, alpha, beta, ply, context) {
-  if (depth <= 0) return quiescence(game, alpha, beta, ply, 0, context)
-  if (!visitNode(context)) return evaluatePosition(game)
-  const moves = game.moves({ verbose: true })
-  const inCheck = game.inCheck()
-  if (!moves.length) return inCheck ? -MATE_SCORE + ply : 0
-  if (game.isDraw()) return 0
-
-  let bestScore = -INF
-  for (const move of orderMoves(moves)) {
-    game.move(moveOptions(move))
-    const score = -negamax(game, depth - 1, -beta, -alpha, ply + 1, context)
-    game.undo()
-    if (context.stopped) return bestScore === -INF ? evaluatePosition(game) : bestScore
-    bestScore = Math.max(bestScore, score)
-    alpha = Math.max(alpha, score)
-    if (alpha >= beta) break
-  }
-  return bestScore
-}
-
+// ---------------------------------------------------------------------------
+// Tactical heuristics on chess.js positions (used by move labelling and commentary)
+// ---------------------------------------------------------------------------
 function findPinnedPieces(board, kingColor, attackerColor) {
   const king = board.flat().find(piece => piece?.color === kingColor && piece.type === 'k')
   if (!king) return []
@@ -266,34 +163,42 @@ export function getTacticalMoveBonus(game, moverColor) {
   return forkBonus + Math.min(120, hangingValue * 0.12) + pinBonus - Math.min(100, exposedValue * 0.12)
 }
 
-function staticRootScores(game, moves) {
-  return moves.map(move => {
-    game.move(moveOptions(move))
-    const score = -evaluatePosition(game) + mvvLvaScore(move) * 0.1 + (move.promotion ? PIECE_VALUES[move.promotion] : 0) + getTacticalMoveBonus(game, move.color)
-    game.undo()
-    return { move, score }
-  }).sort((left, right) => right.score - left.score)
-}
-
-function getOpeningBookMove(game, legalMoves) {
+// ---------------------------------------------------------------------------
+// Bot move selection
+// ---------------------------------------------------------------------------
+function getOpeningBookMove(game, legalMoves, profile) {
   if (typeof game.chess960 === 'function' && game.chess960()) return null
   const history = game.history()
+  if (history.length >= (profile.bookPlies || 0)) return null
   const startFen = game.__komaruStartFen
   if (startFen ? startFen !== STANDARD_START_FEN : history.length > 0 || game.fen() !== STANDARD_START_FEN) return null
-  const choices = OPENING_BOOK[history.slice(0, 6).join(' ')]
-  if (!choices) return null
-  for (const san of choices) {
-    const move = legalMoves.find(candidate => candidate.san === san)
-    if (move) return move
-  }
-  return null
+  const choices = OPENING_BOOK.get(history.map(normalizeSan).join(' '))
+  if (!choices?.length) return null
+  const legal = choices
+    .map(san => legalMoves.find(candidate => normalizeSan(candidate.san) === san))
+    .filter(Boolean)
+  return legal.length ? legal[Math.floor(Math.random() * legal.length)] : null
+}
+
+function orderRootMoves(board, moves) {
+  const values = [0, 100, 320, 330, 500, 900, 20_000]
+  const scored = moves.map(move => {
+    const victim = Math.abs(board.board[(move >> 7) & 127])
+    const attacker = Math.abs(board.board[move & 127])
+    return { move, score: (victim ? values[victim] * 10 - attacker : 0) + (((move >> 14) & 7) ? 5_000 : 0) }
+  })
+  return scored.sort((left, right) => right.score - left.score).map(item => item.move)
+}
+
+function sortByScore(results) {
+  return results.slice().sort((left, right) => (Number(right.exact) - Number(left.exact)) || right.score - left.score).map(item => item.move)
 }
 
 function noisyBestMove(results, noiseCp) {
   let best = null
   let bestAdjustedScore = -INF
   for (const result of results) {
-    const isForcedMate = Math.abs(result.score) >= MATE_SCORE - 1_000
+    const isForcedMate = Math.abs(result.score) >= MATE_BOUND
     const noise = noiseCp > 0 && !isForcedMate ? (Math.random() - 0.5) * noiseCp : 0
     const adjustedScore = result.score + noise
     if (adjustedScore > bestAdjustedScore) {
@@ -305,110 +210,183 @@ function noisyBestMove(results, noiseCp) {
 }
 
 export function searchBotMove(gameOrFen, bot = {}, overrides = {}) {
+  const chess960 = !!overrides.chess960
   const game = typeof gameOrFen === 'string'
-    ? createChessGame(gameOrFen, { chess960: !!overrides.chess960 })
+    ? createChessGame(gameOrFen, { chess960 })
     : gameOrFen
   const profile = { ...getBotSearchProfile(bot), ...overrides }
   const legalMoves = game?.moves({ verbose: true }) || []
   if (!legalMoves.length || game.isGameOver()) return { move: null, score: 0, nodes: 0, depth: 0, profile }
 
-  const openingMove = overrides.disableOpeningBook ? null : getOpeningBookMove(game, legalMoves)
+  if (profile.randomMoves) {
+    const mating = legalMoves.filter(move => move.san.endsWith('#'))
+    const pool = mating.length && Math.random() < 0.5 ? mating : legalMoves
+    return { move: pool[Math.floor(Math.random() * pool.length)], score: 0, nodes: 0, depth: 0, profile, random: true }
+  }
+
+  const openingMove = overrides.disableOpeningBook ? null : getOpeningBookMove(game, legalMoves, profile)
   if (openingMove) return { move: openingMove, score: 0, nodes: 0, depth: 0, profile, opening: true }
 
-  const context = {
+  const board = FastBoard.fromFen(game.fen(), { castling: !chess960 })
+  const byKey = new Map(legalMoves.map(move => [sanKey(move), move]))
+  let rootMoves = board.legalMoves().filter(move => byKey.has(moveKey(move)))
+  if (!rootMoves.length) return { move: legalMoves[0], score: 0, nodes: 0, depth: 0, profile }
+
+  const searcher = new Searcher(board, {
     maxNodes: Math.max(1, Math.floor(Number(profile.maxNodes) || 1)),
-    deadline: Date.now() + Math.max(1, Number(profile.maxTimeMs) || 1),
+    maxTimeMs: Math.max(1, Number(profile.maxTimeMs) || 1),
     maxQuiescenceDepth: Math.max(1, Math.floor(Number(profile.maxQuiescenceDepth) || 1)),
-    nodes: 0,
-    stopped: false,
-  }
-  const maxDepth = clamp(Math.floor(Number(profile.maxDepth) || 1), 1, 12)
-  let orderedMoves = orderMoves(legalMoves)
-  let completedResults = staticRootScores(game, orderedMoves)
+  })
+  const noiseCp = Math.max(0, Number(profile.noiseCp) || 0)
+  const guardCp = Number.isFinite(profile.blunderGuardCp) ? Math.max(0, profile.blunderGuardCp) : Infinity
+  const margin = Math.min(noiseCp, guardCp)
+  const maxDepth = clamp(Math.floor(Number(profile.maxDepth) || 1), 1, 14)
+
+  let ordered = orderRootMoves(board, rootMoves)
+  let completed = null
   let completedDepth = 0
-
-  for (let depth = 1; depth <= maxDepth && !context.stopped; depth += 1) {
-    const iterationResults = []
-    let alpha = -INF
-    for (const move of orderedMoves) {
-      game.move(moveOptions(move))
-      const score = -negamax(game, depth - 1, -INF, -alpha, 1, context)
-      game.undo()
-      if (context.stopped) break
-      iterationResults.push({ move, score })
-      alpha = Math.max(alpha, score)
-    }
-    if (context.stopped || iterationResults.length !== orderedMoves.length) break
-    completedResults = iterationResults.sort((left, right) => right.score - left.score)
-    orderedMoves = completedResults.map(result => result.move)
+  for (let depth = 1; depth <= maxDepth && !searcher.stopped; depth += 1) {
+    const iteration = searcher.searchRoot(depth, ordered, { margin })
+    if (!iteration.completed) break
+    completed = iteration
     completedDepth = depth
+    ordered = sortByScore(iteration.results)
+    if (Math.abs(iteration.best) >= MATE_BOUND && margin === 0) break
   }
 
-  const selected = noisyBestMove(completedResults, Number(profile.noiseCp) || 0)
-  return {
-    move: selected?.move || legalMoves[0],
-    score: selected?.score || 0,
-    nodes: context.nodes,
-    depth: completedDepth,
-    profile,
+  let selected
+  if (completed) {
+    const candidates = completed.results.filter(result => result.exact && result.score >= completed.best - margin)
+    selected = noisyBestMove(candidates.length ? candidates : completed.results.filter(result => result.exact), noiseCp)
+  } else {
+    // Not even depth 1 fit in the budget: fall back to a static one-ply choice.
+    const scored = rootMoves.map(move => {
+      board.makeMove(move)
+      const score = -board.evaluate()
+      board.unmakeMove()
+      return { move, score, exact: true }
+    })
+    selected = noisyBestMove(scored, noiseCp)
   }
+  const move = byKey.get(moveKey(selected.move)) || legalMoves[0]
+  return { move, score: selected.score, nodes: searcher.nodes, depth: completedDepth, profile }
 }
 
-const MOVE_QUALITY_SEARCH = Object.freeze({
-  maxDepth: 2,
-  maxNodes: 3_000,
-  maxTimeMs: 1_000,
-  maxQuiescenceDepth: 4,
-  noiseCp: 0,
-  disableOpeningBook: true,
-})
+// ---------------------------------------------------------------------------
+// Move quality: one consistent search per move
+// ---------------------------------------------------------------------------
+const QUICK_SEARCH = Object.freeze({ depth: 4, maxNodes: 150_000, maxTimeMs: 260 })
+const VERIFY_SEARCH = Object.freeze({ depth: 9, maxNodes: 1_200_000, maxTimeMs: 1_100 })
+const VERIFY_LOSS = 0.8
+// Loss is measured in win probability (logistic, 220 cp scale) and reported in "pawn equivalents":
+// at an equal position 1.0 is one pawn, while differences between already winning moves shrink to ~0.
+const WIN_SCALE = 220
+const PAWN_UNIT = 0.25 / WIN_SCALE * 100
+const winProbability = centipawns => 1 / (1 + Math.exp(-clamp(centipawns, -3_000, 3_000) / WIN_SCALE))
+const lossUnits = (bestCp, playedCp) => Math.max(0, (winProbability(bestCp) - winProbability(playedCp)) / PAWN_UNIT)
 
-function getScoreForColor(game, color, bot, overrides) {
-  if (!game || !color) return Number.NaN
-  if (game.isCheckmate()) return game.turn() === color ? -MATE_SCORE / 100 : MATE_SCORE / 100
-  if (game.isDraw() || game.isStalemate()) return 0
-  const result = searchBotMove(game, bot, { ...MOVE_QUALITY_SEARCH, ...overrides })
-  if (!Number.isFinite(result.score)) return Number.NaN
-  return (game.turn() === color ? result.score : -result.score) / 100
+// Searches the position before the move and scores every root move with the same depth.
+// The best move and the played move are both exact scores from the same completed iteration.
+function measureMove(beforeFen, playedKey, chess960, limits) {
+  const board = FastBoard.fromFen(beforeFen, { castling: !chess960 })
+  const roots = board.legalMoves()
+  const played = roots.find(move => moveKey(move) === playedKey)
+  if (!played) return null
+  const searcher = new Searcher(board, { maxNodes: limits.maxNodes, maxTimeMs: limits.maxTimeMs, maxQuiescenceDepth: 8 })
+  let ordered = orderRootMoves(board, roots)
+  let last = null
+  for (let depth = 1; depth <= limits.depth && !searcher.stopped; depth += 1) {
+    const iteration = searcher.searchRoot(depth, ordered, { margin: 0, forced: played })
+    if (!iteration.completed) break
+    last = { ...iteration, depth }
+    ordered = sortByScore(iteration.results)
+  }
+  if (!last) return null
+  const exact = last.results.filter(result => result.exact).sort((left, right) => right.score - left.score)
+  const playedResult = last.results.find(result => result.move === played)
+  if (!exact.length || !playedResult) return null
+  return { depth: last.depth, bestScore: exact[0].score, bestMove: exact[0].move, playedScore: playedResult.score, nodes: searcher.nodes, isTopMove: exact[0].move === played }
 }
 
 function isMaterialSacrifice(move, afterGame) {
-  if (!move || move.captured || !afterGame) return false
+  if (!move || !afterGame) return false
   const offeredPiece = afterGame.get(move.to)
   if (!offeredPiece || offeredPiece.color !== move.color || offeredPiece.type === 'k') return false
+  const offeredValue = PIECE_VALUES[offeredPiece.type]
+  const capturedValue = move.captured ? PIECE_VALUES[move.captured] : 0
+  if (capturedValue >= offeredValue - 50) return false
   return afterGame.moves({ verbose: true }).some(reply => reply.to === move.to && reply.captured === offeredPiece.type)
 }
 
-export function evaluateMoveQuality(beforeGame, afterGame, move, bot = {}, overrides = {}) {
-  if (!beforeGame || !afterGame || !move) {
-    return {
-      moverColor: move?.color || null,
-      beforeScore: Number.NaN,
-      afterScore: Number.NaN,
-      loss: Number.NaN,
-      isTacticalImprovement: false,
-      isMaterialSacrifice: false,
-      retainsAdvantage: false,
-    }
-  }
+// A capture that wins at least as much as it risks (free piece, or an even-or-better trade).
+export function isSoundCapture(afterGame, move) {
+  if (!move?.captured) return false
+  const enemy = move.color === 'w' ? 'b' : 'w'
+  const gain = PIECE_VALUES[move.captured] || 0
+  const risk = PIECE_VALUES[move.promotion ? 'q' : move.piece] || 0
+  if (typeof afterGame?.isAttacked !== 'function') return gain >= risk
+  return !afterGame.isAttacked(move.to, enemy) || gain >= risk - 40
+}
 
+export function evaluateMoveQuality(beforeGame, afterGame, move, bot = {}, overrides = {}) {
+  const empty = {
+    moverColor: move?.color || null,
+    beforeScore: Number.NaN,
+    afterScore: Number.NaN,
+    loss: Number.NaN,
+    bestSan: null,
+    bestMove: null,
+    depth: 0,
+    verified: false,
+    isTopMove: false,
+    isTacticalImprovement: false,
+    isMaterialSacrifice: false,
+    retainsAdvantage: false,
+  }
+  if (!beforeGame || !afterGame || !move) return empty
+
+  const chess960 = !!overrides.chess960
   const moverColor = move.color || beforeGame.turn()
-  const beforeScore = getScoreForColor(beforeGame, moverColor, bot, overrides)
-  const afterScore = getScoreForColor(afterGame, moverColor, bot, overrides)
-  const loss = beforeScore - afterScore
+  const beforeFen = beforeGame.fen()
+  const playedKey = sanKey(move)
+
+  let measurement = measureMove(beforeFen, playedKey, chess960, QUICK_SEARCH)
+  if (!measurement) return empty
+  let loss = lossUnits(measurement.bestScore, measurement.playedScore)
+  let verified = measurement.depth >= 2
+  if (loss >= VERIFY_LOSS) {
+    // A suspected mistake must survive a deeper search before it is reported.
+    const deeper = measureMove(beforeFen, playedKey, chess960, VERIFY_SEARCH)
+    if (deeper && deeper.depth > measurement.depth) {
+      measurement = deeper
+      loss = lossUnits(deeper.bestScore, deeper.playedScore)
+      verified = true
+    } else verified = false
+  }
+  if (!verified && loss >= VERIFY_LOSS) loss = VERIFY_LOSS - 0.01
+  if (move.captured && !verified && isSoundCapture(afterGame, move)) loss = Math.min(loss, 0.35)
+
   const tacticalGain = getTacticalMoveBonus(afterGame, moverColor) - getTacticalMoveBonus(beforeGame, moverColor)
   const sacrifice = isMaterialSacrifice(move, afterGame)
   const hasTacticalFeature = !!(move.captured || move.promotion || afterGame.inCheck() || tacticalGain > 0 || sacrifice)
-  const isTacticalImprovement = hasTacticalFeature && Number.isFinite(loss) && loss <= 0.12
+  const isTopMove = measurement.isTopMove || loss <= 0.02
+  const bestMove = measurement.bestMove
+  const bestVerbose = bestMove ? beforeGame.moves({ verbose: true }).find(candidate => sanKey(candidate) === moveKey(bestMove)) : null
 
   return {
     moverColor,
-    beforeScore,
-    afterScore,
+    beforeScore: measurement.bestScore / 100,
+    afterScore: measurement.playedScore / 100,
     loss,
-    isTacticalImprovement,
+    rawLoss: Math.max(0, measurement.bestScore - measurement.playedScore) / 100,
+    bestSan: bestVerbose?.san || null,
+    bestMove: bestVerbose ? { from: bestVerbose.from, to: bestVerbose.to, ...(bestVerbose.promotion ? { promotion: bestVerbose.promotion } : {}) } : null,
+    depth: measurement.depth,
+    verified,
+    isTopMove,
+    isTacticalImprovement: hasTacticalFeature && loss <= 0.12,
     isMaterialSacrifice: sacrifice,
-    retainsAdvantage: Number.isFinite(afterScore) && afterScore > 0,
+    retainsAdvantage: measurement.playedScore > 0,
   }
 }
 
@@ -417,8 +395,8 @@ export function classifyMoveQuality(loss, details = {}) {
   if (loss >= 2.5) return 'blunder'
   if (loss >= 1) return 'mistake'
   if (loss >= 0.4) return 'inaccuracy'
-  if (loss <= 0.12 && details.isTacticalImprovement) {
-    if (details.isMaterialSacrifice && details.retainsAdvantage) return 'brilliant'
+  if (loss <= 0.12 && (details.isTacticalImprovement || details.isTopMove)) {
+    if (details.isTacticalImprovement && details.isMaterialSacrifice && details.retainsAdvantage) return 'brilliant'
     return 'best'
   }
   if (loss <= 0.25) return 'excellent'
@@ -428,3 +406,5 @@ export function classifyMoveQuality(loss, details = {}) {
 export function chooseLegalBotMove(game, bot, overrides = {}) {
   return searchBotMove(game, bot, overrides).move
 }
+
+export { MATE_SCORE }

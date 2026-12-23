@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { createChessGame } from '../utils/chessVariant.js'
 import { searchBotMove } from '../utils/botSearch.js'
+import { computeMoveReport } from '../utils/moveReport.js'
 
 export { chooseLegalBotMove } from '../utils/botSearch.js'
 
@@ -63,7 +64,7 @@ function commitBotMove(request, searchPayload, refs) {
   let proposedMove = result?.move || searchPayload
   let move = legalMoves.find(candidate => sameMove(candidate, proposedMove))
   if (!move) {
-    result = searchBotMove(game, request.bot, { maxDepth: 1, maxNodes: 800, maxTimeMs: 12, noiseCp: 0, chess960: request.chess960 })
+    result = searchBotMove(game, request.bot, { maxDepth: 3, maxNodes: 30_000, maxTimeMs: 60, noiseCp: 0, randomMoves: false, chess960: request.chess960 })
     proposedMove = result.move
     move = legalMoves.find(candidate => sameMove(candidate, proposedMove)) || legalMoves[0]
   }
@@ -99,6 +100,9 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd, { chess960 
   const requestSequenceRef = useRef(0)
   const pendingRequestRef = useRef(null)
   const workerRef = useRef(null)
+  const reportWorkerRef = useRef(null)
+  const reportPendingRef = useRef(new Map())
+  const reportSequenceRef = useRef(0)
   const onMoveMadeRef = useRef(onMoveMade)
   const onGameEndRef = useRef(onGameEnd)
   onMoveMadeRef.current = onMoveMade
@@ -115,6 +119,33 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd, { chess960 
       return undefined
     }
     workerRef.current = worker
+    let reportWorker = null
+    try {
+      reportWorker = new Worker(new URL('../workers/localBotWorker.js', import.meta.url), { type: 'module' })
+    } catch {
+      reportWorker = null
+    }
+    reportWorkerRef.current = reportWorker
+    const pendingReports = reportPendingRef.current
+    const settleReports = (value) => {
+      for (const entry of pendingReports.values()) {
+        clearTimeout(entry.timer)
+        entry.resolve(value)
+      }
+      pendingReports.clear()
+    }
+    reportWorker?.addEventListener('message', event => {
+      const data = event.data || {}
+      const entry = pendingReports.get(data.requestId)
+      if (!entry) return
+      pendingReports.delete(data.requestId)
+      clearTimeout(entry.timer)
+      entry.resolve(data.error ? null : data.report || null)
+    })
+    reportWorker?.addEventListener('error', () => {
+      if (reportWorkerRef.current === reportWorker) reportWorkerRef.current = null
+      settleReports(null)
+    })
     const refs = { gameRef, movePendingRef, pendingRequestRef, generationRef, workerWatchdogRef, onMoveMadeRef, onGameEndRef }
 
     worker.addEventListener('message', event => {
@@ -134,6 +165,9 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd, { chess960 
 
     return () => {
       worker.terminate()
+      reportWorker?.terminate()
+      settleReports(null)
+      if (reportWorkerRef.current === reportWorker) reportWorkerRef.current = null
       if (workerRef.current === worker) workerRef.current = null
       if (timeoutRef.current) clearTimeout(timeoutRef.current)
       if (workerWatchdogRef.current) clearTimeout(workerWatchdogRef.current)
@@ -202,7 +236,7 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd, { chess960 
             worker.terminate()
             if (workerRef.current === worker) workerRef.current = null
             commitBotMove(request, null, commitRefs)
-          }, 1_500)
+          }, 4_000)
           return
         } catch {
           worker.terminate()
@@ -213,11 +247,34 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd, { chess960 
       // Older browsers get a small, bounded fallback search on the main thread.
       setTimeout(() => {
         if (pendingRequestRef.current?.requestId !== request.requestId) return
-        const result = searchBotMove(game, bot, { maxDepth: 1, maxNodes: 800, maxTimeMs: 12, noiseCp: 0, chess960 })
+        const result = searchBotMove(game, bot, { maxDepth: 3, maxNodes: 30_000, maxTimeMs: 60, noiseCp: 0, randomMoves: false, chess960 })
         commitBotMove(request, result, commitRefs)
       }, 0)
     }, delay)
   }, [chess960])
+
+  // Move-quality verdict and commentary for one played move; resolves to null when it cannot be computed.
+  const evaluateMove = useCallback((payload) => new Promise(resolve => {
+    const fallback = () => {
+      setTimeout(() => {
+        try { resolve(computeMoveReport({ ...payload, chess960 })) } catch { resolve(null) }
+      }, 0)
+    }
+    const worker = reportWorkerRef.current
+    if (!worker) { fallback(); return }
+    const requestId = ++reportSequenceRef.current
+    const timer = setTimeout(() => {
+      if (reportPendingRef.current.delete(requestId)) fallback()
+    }, 6_000)
+    reportPendingRef.current.set(requestId, { resolve, timer })
+    try {
+      worker.postMessage({ type: 'report', requestId, chess960, ...payload })
+    } catch {
+      reportPendingRef.current.delete(requestId)
+      clearTimeout(timer)
+      fallback()
+    }
+  }), [chess960])
 
   const cancelBotMove = useCallback(() => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current)
@@ -243,5 +300,5 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd, { chess960 
     onMoveMadeRef.current?.(null, gameRef.current.fen(), null)
   }, [chess960])
 
-  return { game: gameRef.current, applyPlayerMove, makeBotMoveLocal, resetGame, cancelBotMove }
+  return { game: gameRef.current, applyPlayerMove, makeBotMoveLocal, resetGame, cancelBotMove, evaluateMove }
 }

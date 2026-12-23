@@ -1,9 +1,9 @@
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { memo, useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { Globe, Flag, ChevronDown, Check, Sun, Moon, Trash2, Search, X, Eye, EyeOff, Lock, Volume2, VolumeX, ShoppingBag } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { t, getCountryName, LANGUAGES } from '../../locales/translations'
-import { getFlagEmoji } from '../../services/geoip'
+import CountryFlag, { LANGUAGE_FLAG_CODES } from '../CountryFlag'
 import { ColorPicker } from './ColorPicker'
 import { PIECE_SETS, FREE_PIECE_SETS, EXCLUSIVE_PIECE_SETS, applyBoardColors as setBoardColorScheme, getBoardColors, getSavedPieceSet, getPieceAssetUrl, getPieceSetDefinition, getPieceSetProgress, getPieceSetUnlockLabel, isPieceSetUnlocked, savePieceSet } from '../../utils/pieceSets'
 import { getKomaruWallet } from '../../utils/komaruWallet.js'
@@ -39,8 +39,36 @@ const BACKGROUND_OPTIONS = [
 const COUNTRY_CODES = [
   'RU', 'KZ', 'KG', 'BY', 'US', 'CN', 'IN', 'DE', 'FR', 'GB',
   'JP', 'BR', 'CA', 'AU', 'ES', 'IT', 'KR', 'PL', 'NL', 'TR',
-  'UA', 'VN', 'OTHER',
+  'UA', 'VN', 'NO', 'UZ', 'AM', 'AZ', 'OTHER',
 ]
+
+const PIECE_PAGE_SIZE = 24
+const PIECE_PREVIEW_KEYS = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP']
+
+// Memoised so that picking a set re-renders two cards instead of the whole catalogue.
+const PieceSetCard = memo(function PieceSetCard({ pieceSet, unlocked, selected, name, condition, selectLabel, onPick }) {
+  return (
+    <button
+      type="button"
+      data-piece-set-id={pieceSet.id}
+      data-piece-set-locked={!unlocked}
+      aria-pressed={selected}
+      onClick={() => onPick(pieceSet, unlocked)}
+      className={`relative min-w-0 rounded-xl border p-3 text-left transition-colors ${selected ? 'border-komaru-accent bg-komaru-accent/10' : unlocked ? 'border-komaru-border bg-komaru-bg hover:border-komaru-accent/50' : 'border-komaru-border/70 bg-komaru-bg/60 hover:border-komaru-accent/40'}`}
+    >
+      <div className="mb-2 grid grid-cols-6 gap-1 rounded-lg bg-komaru-sbg/60 p-2" aria-hidden="true">
+        {PIECE_PREVIEW_KEYS.map(pieceKey => <img key={pieceKey} src={getPieceAssetUrl(pieceSet.id, pieceKey)} alt="" className="h-8 w-full object-contain" loading="lazy" decoding="async" style={pieceSet.filter === 'none' ? undefined : { filter: pieceSet.filter }} />)}
+      </div>
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 flex-1">
+          <span className="block break-words font-semibold leading-snug text-komaru-text">{name}</span>
+          <span className={`mt-1 block text-xs leading-snug ${unlocked ? 'text-komaru-textMuted' : 'text-amber-400'}`}>{condition}</span>
+        </span>
+        {selected ? <Check className="h-5 w-5 shrink-0 text-komaru-accent" /> : unlocked ? <span className="shrink-0 text-xs text-komaru-accent">{selectLabel}</span> : <Lock className="h-4 w-4 shrink-0 text-komaru-textMuted" aria-hidden="true" />}
+      </div>
+    </button>
+  )
+})
 
 function SettingsView({ user, onNavigate }) {
   const { language, changeLanguage, geoCountry, changeCountry, resetCache, updateUser } = useAuth()
@@ -106,6 +134,20 @@ function SettingsView({ user, onNavigate }) {
     return query ? source.filter(set => `${set.id} ${set.label} ${set.labelEn || ''}`.toLowerCase().includes(query)) : source
   }, [pieceCatalogFilter, pieceSearch])
   const previewPieceStyle = getPieceSetDefinition(piecePreviewSet)
+  const [pieceVisible, setPieceVisible] = useState(PIECE_PAGE_SIZE)
+  useEffect(() => { setPieceVisible(PIECE_PAGE_SIZE) }, [pieceCatalogFilter, pieceSearch])
+  const visiblePieceSets = useMemo(() => filteredPieceSets.slice(0, pieceVisible), [filteredPieceSets, pieceVisible])
+  const handlePickPieceSet = useCallback((pieceSet, unlocked) => {
+    setPiecePreviewSet(pieceSet.id)
+    if (!unlocked) {
+      try { sessionStorage.setItem('komaru_shop_category', 'pieces') } catch {}
+      onNavigate?.('shop')
+      return
+    }
+    if (!savePieceSet(pieceSet.id, user)) return
+    setPieceSetState(pieceSet.id)
+    document.documentElement.style.setProperty('--komaru-piece-set', pieceSet.id)
+  }, [onNavigate, user])
 
   // Combined useEffect for dropdown closing
   useEffect(() => {
@@ -124,7 +166,6 @@ function SettingsView({ user, onNavigate }) {
   const getCountry = (code) => ({
     code,
     name: getCountryName(code, lang),
-    flag: getFlagEmoji(code),
   })
 
   const storedCountryCode = geoCountry || user?.country || 'RU'
@@ -317,7 +358,7 @@ function SettingsView({ user, onNavigate }) {
                 }`}
               >
                 <span className="flex items-center gap-3">
-                  <span className="text-xl">{l.flag}</span>
+                  <CountryFlag code={LANGUAGE_FLAG_CODES[l.code]} className="h-4 w-6" />
                   <span className="font-medium">{l.label}</span>
                   <span className="text-xs font-bold uppercase opacity-60">{l.short}</span>
                 </span>
@@ -352,7 +393,7 @@ function SettingsView({ user, onNavigate }) {
             className="w-full flex items-center justify-between px-4 py-3 bg-komaru-bg border border-komaru-border rounded-xl text-komaru-text hover:border-komaru-accent transition-colors"
           >
             <span className="flex items-center gap-3">
-              <span className="text-xl">{currentCountry.flag}</span>
+              <CountryFlag code={currentCountry.code} className="h-5 w-7" />
               <span className="font-medium">{currentCountry.name}</span>
               <span className="text-xs font-bold uppercase opacity-60">{currentCountry.code}</span>
             </span>
@@ -376,7 +417,7 @@ function SettingsView({ user, onNavigate }) {
                     }`}
                   >
                     <span className="flex items-center gap-3">
-                      <span className="text-lg">{c.flag}</span>
+                      <CountryFlag code={c.code} className="h-4 w-6" />
                       <span>{c.name}</span>
                     </span>
                     {currentCountry.code === code && <Check className="w-4 h-4" />}
@@ -496,7 +537,7 @@ function SettingsView({ user, onNavigate }) {
                     ? 'Chọn bảng màu bàn cờ. Các chủ đề Neon, Marble, Emerald và Royal có trong cửa hàng.'
                     : 'Choose a board palette. Neon, Marble, Emerald and Royal themes are available in the shop.'}
                 </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
                   {BOARD_SCHEMES.map((scheme) => {
                     const unlocked = !scheme.premium || ownedShopItems.has(`theme:${scheme.id}`)
                     return (
@@ -529,10 +570,10 @@ function SettingsView({ user, onNavigate }) {
                           </div>
                         </div>
                         <div className="min-w-0 flex-1">
-                          <span className="block truncate font-medium text-komaru-text">{lang === 'ru' ? scheme.label : lang === 'vi' ? scheme.labelVi : scheme.labelEn}</span>
-                          {scheme.premium && !unlocked && <span className="mt-1 block text-xs text-komaru-accent">{lang === 'ru' ? 'Открыть в магазине' : lang === 'vi' ? 'Mở trong cửa hàng' : 'Unlock in shop'}</span>}
+                          <span className="block break-words font-medium leading-tight text-komaru-text">{lang === 'ru' ? scheme.label : lang === 'vi' ? scheme.labelVi : scheme.labelEn}</span>
+                          {scheme.premium && !unlocked && <span className="mt-1.5 inline-block rounded-full bg-komaru-accent/10 px-2 py-0.5 text-[11px] font-semibold leading-tight text-komaru-accent">{lang === 'ru' ? 'Открыть в магазине' : lang === 'vi' ? 'Mở trong cửa hàng' : 'Unlock in shop'}</span>}
                         </div>
-                        {boardScheme === scheme.id && unlocked ? <Check className="h-4 w-4 shrink-0 text-komaru-accent" /> : scheme.premium && !unlocked ? <Lock className="h-4 w-4 shrink-0 text-komaru-textMuted" aria-hidden="true" /> : null}
+                        {boardScheme === scheme.id && unlocked ? <span className="flex h-6 w-6 shrink-0 items-center justify-center"><Check className="h-4 w-4 text-komaru-accent" /></span> : scheme.premium && !unlocked ? <span className="flex h-6 w-6 shrink-0 items-center justify-center"><Lock className="h-4 w-4 text-komaru-textMuted" aria-hidden="true" /></span> : null}
                       </button>
                     )
                   })}
@@ -564,58 +605,41 @@ function SettingsView({ user, onNavigate }) {
                 <p className="mb-4 text-xs text-komaru-textMuted">
                   {lang === 'ru' ? `Задачи: ${pieceProgress.puzzles} · Победы над 1000+ Эло: ${pieceProgress.botWins1000Plus} · Уроки: ${pieceProgress.lessons}` : lang === 'vi' ? `Câu đố: ${pieceProgress.puzzles} · Thắng bot 1000+: ${pieceProgress.botWins1000Plus} · Bài học: ${pieceProgress.lessons}` : `Puzzles: ${pieceProgress.puzzles} · 1000+ bot wins: ${pieceProgress.botWins1000Plus} · Lessons: ${pieceProgress.lessons}`}
                 </p>
-                <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-                  <input type="search" value={pieceSearch} onChange={event => setPieceSearch(event.target.value)} placeholder={lang === 'ru' ? 'Найти стиль фигур…' : lang === 'vi' ? 'Tìm kiểu quân cờ…' : 'Search piece styles…'} className="input-field min-w-0" aria-label={lang === 'ru' ? 'Поиск наборов фигур' : lang === 'vi' ? 'Tìm bộ quân cờ' : 'Search piece sets'} />
-                  <div className="flex flex-wrap gap-2" role="group" aria-label={lang === 'ru' ? 'Фильтр наборов' : lang === 'vi' ? 'Lọc bộ quân cờ' : 'Piece set filter'}>
+                <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <input type="search" value={pieceSearch} onChange={event => setPieceSearch(event.target.value)} placeholder={lang === 'ru' ? 'Найти стиль фигур…' : lang === 'vi' ? 'Tìm kiểu quân cờ…' : 'Search piece styles…'} className="input-field min-w-0 flex-1" aria-label={lang === 'ru' ? 'Поиск наборов фигур' : lang === 'vi' ? 'Tìm bộ quân cờ' : 'Search piece sets'} />
+                  <div className="inline-flex shrink-0 divide-x divide-komaru-border overflow-hidden rounded-lg border border-komaru-border" role="group" aria-label={lang === 'ru' ? 'Фильтр наборов' : lang === 'vi' ? 'Lọc bộ quân cờ' : 'Piece set filter'} data-testid="piece-set-filters">
                     {[['all', lang === 'ru' ? 'Все' : lang === 'vi' ? 'Tất cả' : 'All'], ['free', lang === 'ru' ? 'Бесплатные' : lang === 'vi' ? 'Miễn phí' : 'Free'], ['unlockable', lang === 'ru' ? 'Открываемые' : lang === 'vi' ? 'Mở khóa' : 'Unlockable']].map(([id, label]) => (
-                      <button key={id} type="button" aria-pressed={pieceCatalogFilter === id} onClick={() => setPieceCatalogFilter(id)} className={`rounded-lg border px-3 py-2 text-sm transition-colors ${pieceCatalogFilter === id ? 'border-komaru-accent bg-komaru-accent/10 text-komaru-accent' : 'border-komaru-border text-komaru-textMuted hover:border-komaru-accent/50'}`}>{label}</button>
+                      <button key={id} type="button" aria-pressed={pieceCatalogFilter === id} onClick={() => setPieceCatalogFilter(id)} className={`whitespace-nowrap px-3.5 py-2 text-sm font-medium transition-colors ${pieceCatalogFilter === id ? 'bg-komaru-accent/15 text-komaru-accent' : 'bg-komaru-bg text-komaru-textMuted hover:text-komaru-text'}`}>{label}</button>
                     ))}
                   </div>
                 </div>
-                <div className="grid max-h-[38rem] grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2" data-testid="piece-set-catalog">
-                  {filteredPieceSets.map(pieceSet => {
+                <div className="grid max-h-[38rem] grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]" data-testid="piece-set-catalog">
+                  {visiblePieceSets.map(pieceSet => {
                     const unlocked = isPieceSetUnlocked(pieceSet.id, user, pieceProgress)
-                    const selected = pieceSetState === pieceSet.id
-                    const name = lang === 'ru' || lang === 'vi' ? pieceSet.label : pieceSet.labelEn || pieceSet.label
                     const condition = pieceSet.isFree
                       ? (lang === 'ru' ? 'Доступен бесплатно' : lang === 'vi' ? 'Miễn phí' : 'Free to use')
                       : unlocked
                         ? (lang === 'ru' ? 'Открыт' : lang === 'vi' ? 'Đã mở khóa' : 'Unlocked')
                         : getPieceSetUnlockLabel(pieceSet, pieceProgress, lang)
                     return (
-                      <button
+                      <PieceSetCard
                         key={pieceSet.id}
-                        type="button"
-                        data-piece-set-id={pieceSet.id}
-                        data-piece-set-locked={!unlocked}
-                        aria-pressed={selected}
-                        onClick={() => {
-                          setPiecePreviewSet(pieceSet.id)
-                          if (!unlocked) {
-                            try { sessionStorage.setItem('komaru_shop_category', 'pieces') } catch {}
-                            onNavigate?.('shop')
-                            return
-                          }
-                          if (!savePieceSet(pieceSet.id, user)) return
-                          setPieceSetState(pieceSet.id)
-                          document.documentElement.style.setProperty('--komaru-piece-set', pieceSet.id)
-                        }}
-                        className={`relative rounded-xl border p-3 text-left transition-colors ${selected ? 'border-komaru-accent bg-komaru-accent/10' : unlocked ? 'border-komaru-border bg-komaru-bg hover:border-komaru-accent/50' : 'border-komaru-border/70 bg-komaru-bg/60 hover:border-komaru-accent/40'}`}
-                      >
-                        <div className="mb-2 grid grid-cols-6 gap-1 rounded-lg bg-komaru-sbg/60 p-2" aria-hidden="true">
-                          {['wK', 'wQ', 'wR', 'wB', 'wN', 'wP'].map(pieceKey => <img key={pieceKey} src={getPieceAssetUrl(pieceSet.id, pieceKey)} alt="" className="h-8 w-full object-contain" loading="lazy" style={pieceSet.filter === 'none' ? undefined : { filter: pieceSet.filter }} />)}
-                        </div>
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="min-w-0">
-                            <span className="block truncate font-semibold text-komaru-text">{name}</span>
-                            <span className={`mt-1 block text-xs ${unlocked ? 'text-komaru-textMuted' : 'text-amber-400'}`}>{condition}</span>
-                          </span>
-                          {selected ? <Check className="h-5 w-5 shrink-0 text-komaru-accent" /> : unlocked ? <span className="shrink-0 text-xs text-komaru-accent">{lang === 'ru' ? 'Выбрать' : lang === 'vi' ? 'Chọn' : 'Select'}</span> : <Lock className="h-4 w-4 shrink-0 text-komaru-textMuted" aria-hidden="true" />}
-                        </div>
-                      </button>
+                        pieceSet={pieceSet}
+                        unlocked={unlocked}
+                        selected={pieceSetState === pieceSet.id}
+                        name={lang === 'ru' || lang === 'vi' ? pieceSet.label : pieceSet.labelEn || pieceSet.label}
+                        condition={condition}
+                        selectLabel={lang === 'ru' ? 'Выбрать' : lang === 'vi' ? 'Chọn' : 'Select'}
+                        onPick={handlePickPieceSet}
+                      />
                     )
                   })}
                   {filteredPieceSets.length === 0 && <p className="col-span-full py-8 text-center text-sm text-komaru-textMuted">{lang === 'ru' ? 'Наборы не найдены' : lang === 'vi' ? 'Không tìm thấy bộ nào' : 'No piece sets found'}</p>}
+                  {filteredPieceSets.length > visiblePieceSets.length && (
+                    <button type="button" data-testid="piece-set-show-more" onClick={() => setPieceVisible(count => count + PIECE_PAGE_SIZE)} className="btn-outline col-span-full text-sm">
+                      {lang === 'ru' ? `Показать ещё (${filteredPieceSets.length - visiblePieceSets.length})` : lang === 'vi' ? `Xem thêm (${filteredPieceSets.length - visiblePieceSets.length})` : `Show more (${filteredPieceSets.length - visiblePieceSets.length})`}
+                    </button>
+                  )}
                 </div>
               </>
             )}
