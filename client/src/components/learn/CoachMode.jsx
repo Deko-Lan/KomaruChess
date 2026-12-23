@@ -2,11 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bot, Lightbulb, RotateCcw, Undo2, Trophy } from 'lucide-react'
 import { Chess } from 'chess.js'
 import ChessBoard from '../ChessBoard.jsx'
+import { classifyMoveQuality, evaluateMoveQuality } from '../../utils/botSearch.js'
+import { getMoveQualityClass } from '../../utils/chess.js'
 import { chooseEasyBotMove, getCoachComment, isRussianLanguage, replayCoachMoves } from './learningLogic.js'
 
 const REWARD_ID = 'learn:module:coach:v1'
 const REWARD_AMOUNT = 25
 const MOVES_FOR_REWARD = 3
+const MOVE_QUALITY_COPY = {
+  ru: { brilliant: 'Блестящий ход', best: 'Лучший ход', excellent: 'Отличный ход', good: 'Хороший ход', inaccuracy: 'Неточность', mistake: 'Ошибка', blunder: 'Зевок' },
+  en: { brilliant: 'Brilliant', best: 'Best move', excellent: 'Excellent', good: 'Good', inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' },
+}
 
 const COPY = {
   ru: {
@@ -73,7 +79,9 @@ export default function CoachMode({ language = 'ru', onReward }) {
     movesRef.current = nextRecords
     setGame(nextGame)
     setMoveList(nextGame.history())
-    setComments(previous => [...previous, { id: `move-${nextRecords.length}`, text: getCoachComment(move, nextGame, language), color: move.color }])
+    const moveEvaluation = evaluateMoveQuality(game, nextGame, move)
+    const quality = classifyMoveQuality(moveEvaluation.loss, moveEvaluation)
+    setComments(previous => [...previous, { id: `move-${nextRecords.length}`, text: getCoachComment(move, nextGame, language), color: move.color, quality }])
     const playedByUser = nextRecords.filter(item => item.color === 'w').length
     setUserMoveCount(playedByUser)
 
@@ -82,6 +90,7 @@ export default function CoachMode({ language = 'ru', onReward }) {
     setThinking(true)
     botTimerRef.current = setTimeout(() => {
       const botBefore = replayCoachMoves(movesRef.current)
+      const qualityBefore = replayCoachMoves(movesRef.current)
       const selectedMove = chooseEasyBotMove(botBefore)
       if (!selectedMove) {
         thinkingRef.current = false
@@ -99,7 +108,9 @@ export default function CoachMode({ language = 'ru', onReward }) {
       movesRef.current = botRecords
       setGame(botGame)
       setMoveList(botGame.history())
-      setComments(previous => [...previous, { id: `move-${botRecords.length}`, text: getCoachComment(appliedMove, botGame, language), color: appliedMove.color }])
+      const moveEvaluation = evaluateMoveQuality(qualityBefore, botGame, appliedMove)
+      const quality = classifyMoveQuality(moveEvaluation.loss, moveEvaluation)
+      setComments(previous => [...previous, { id: `move-${botRecords.length}`, text: getCoachComment(appliedMove, botGame, language), color: appliedMove.color, quality }])
       thinkingRef.current = false
       setThinking(false)
     }, 450)
@@ -200,6 +211,7 @@ export default function CoachMode({ language = 'ru', onReward }) {
           <ol className="mt-3 flex-1 space-y-3 overflow-y-auto pr-1 scrollbar-thin" data-testid="coach-comments">
             {comments.map(comment => (
               <li key={comment.id} className={`rounded-xl border p-3 ${comment.color === 'b' ? 'border-komaru-border bg-komaru-bg' : 'border-komaru-accent/30 bg-komaru-bg'}`} data-testid="coach-comment">
+                {comment.quality && <span data-testid="coach-move-quality" data-move-quality={comment.quality} className={`mb-2 inline-flex rounded-full border border-komaru-border bg-komaru-card px-2 py-1 text-xs font-semibold ${getMoveQualityClass(comment.quality)}`}>{MOVE_QUALITY_COPY[isRu ? 'ru' : 'en'][comment.quality]}</span>}
                 <p className="text-sm leading-6 text-komaru-textMuted">{comment.text}</p>
               </li>
             ))}

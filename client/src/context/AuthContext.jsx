@@ -3,17 +3,36 @@ import { api } from '../services/api'
 import { detectGeo, getStoredCountry, getStoredLanguage, hasGeoDetected, saveCountryAndLanguage, setManualOverride } from '../services/geoip'
 
 const AuthContext = createContext(null)
+const DEFAULT_RATING_MAP = { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzle: 400, puzzles: 400 }
+const RATING_MODES = new Set(['bullet', 'blitz', 'rapid', 'classical'])
+
+export function normalizeRatingMap(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return { bullet: value, blitz: value, rapid: value, classical: value, puzzle: value, puzzles: value }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...DEFAULT_RATING_MAP }
+  const rating = { ...DEFAULT_RATING_MAP, ...value }
+  if (value.puzzle !== undefined && value.puzzles === undefined) rating.puzzles = value.puzzle
+  if (value.puzzles !== undefined && value.puzzle === undefined) rating.puzzle = value.puzzles
+  for (const mode of RATING_MODES) {
+    if (typeof rating[mode] !== 'number' || !Number.isFinite(rating[mode])) rating[mode] = 400
+  }
+  return rating
+}
+
+export function applyRatingUpdate(userObj, update) {
+  const mode = update?.mode
+  const rating = Number(update?.rating)
+  if (!userObj || !RATING_MODES.has(mode) || !Number.isSafeInteger(rating) || rating < 0) return userObj
+  const currentRating = normalizeRatingMap(userObj.rating)
+  if (currentRating[mode] === rating) return userObj
+  return sanitizeUser({ ...userObj, rating: { ...currentRating, [mode]: rating } })
+}
 
 export function sanitizeUser(userObj) {
   if (!userObj) return null
 
-  // Ensure rating is an object with default values
-  let rating = { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzle: 400 }
-  if (typeof userObj.rating === 'number') {
-    rating = { bullet: userObj.rating, blitz: userObj.rating, rapid: userObj.rating, classical: userObj.rating, puzzle: userObj.rating }
-  } else if (userObj.rating && typeof userObj.rating === 'object') {
-    rating = { ...rating, ...userObj.rating }
-  }
+  const rating = normalizeRatingMap(userObj.rating)
 
   // Ensure stats object
   const defaultStats = { games: 0, wins: 0, losses: 0, draws: 0, botWins: 0, botWins1000Plus: 0, lessonsCompleted: 0 }
@@ -227,6 +246,18 @@ export function AuthProvider({ children }) {
     return true
   }, [])
 
+  // Apply the server's { mode, rating } ratingUpdate without a client-side profile write.
+  const syncRating = useCallback((update) => {
+    if (!RATING_MODES.has(update?.mode) || !Number.isSafeInteger(Number(update?.rating)) || Number(update.rating) < 0) return false
+    setUser(previous => {
+      if (!previous || previous.isGuest) return previous
+      const updated = applyRatingUpdate(previous, update)
+      if (updated !== previous) saveLocalUser(updated)
+      return updated
+    })
+    return true
+  }, [])
+
   const login = useCallback(async (email, password) => {
     try {
       const data = await api.login(email, password)
@@ -411,7 +442,8 @@ export function AuthProvider({ children }) {
     changeLanguage,
     geoCountry,
     changeCountry,
-    updateUser
+    updateUser,
+    syncRating
   }
 
   // Listen for external auth events (e.g., Google OAuth callback)

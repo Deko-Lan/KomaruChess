@@ -354,6 +354,77 @@ export function searchBotMove(gameOrFen, bot = {}, overrides = {}) {
   }
 }
 
+const MOVE_QUALITY_SEARCH = Object.freeze({
+  maxDepth: 2,
+  maxNodes: 3_000,
+  maxTimeMs: 1_000,
+  maxQuiescenceDepth: 4,
+  noiseCp: 0,
+  disableOpeningBook: true,
+})
+
+function getScoreForColor(game, color, bot, overrides) {
+  if (!game || !color) return Number.NaN
+  if (game.isCheckmate()) return game.turn() === color ? -MATE_SCORE / 100 : MATE_SCORE / 100
+  if (game.isDraw() || game.isStalemate()) return 0
+  const result = searchBotMove(game, bot, { ...MOVE_QUALITY_SEARCH, ...overrides })
+  if (!Number.isFinite(result.score)) return Number.NaN
+  return (game.turn() === color ? result.score : -result.score) / 100
+}
+
+function isMaterialSacrifice(move, afterGame) {
+  if (!move || move.captured || !afterGame) return false
+  const offeredPiece = afterGame.get(move.to)
+  if (!offeredPiece || offeredPiece.color !== move.color || offeredPiece.type === 'k') return false
+  return afterGame.moves({ verbose: true }).some(reply => reply.to === move.to && reply.captured === offeredPiece.type)
+}
+
+export function evaluateMoveQuality(beforeGame, afterGame, move, bot = {}, overrides = {}) {
+  if (!beforeGame || !afterGame || !move) {
+    return {
+      moverColor: move?.color || null,
+      beforeScore: Number.NaN,
+      afterScore: Number.NaN,
+      loss: Number.NaN,
+      isTacticalImprovement: false,
+      isMaterialSacrifice: false,
+      retainsAdvantage: false,
+    }
+  }
+
+  const moverColor = move.color || beforeGame.turn()
+  const beforeScore = getScoreForColor(beforeGame, moverColor, bot, overrides)
+  const afterScore = getScoreForColor(afterGame, moverColor, bot, overrides)
+  const loss = beforeScore - afterScore
+  const tacticalGain = getTacticalMoveBonus(afterGame, moverColor) - getTacticalMoveBonus(beforeGame, moverColor)
+  const sacrifice = isMaterialSacrifice(move, afterGame)
+  const hasTacticalFeature = !!(move.captured || move.promotion || afterGame.inCheck() || tacticalGain > 0 || sacrifice)
+  const isTacticalImprovement = hasTacticalFeature && Number.isFinite(loss) && loss <= 0.12
+
+  return {
+    moverColor,
+    beforeScore,
+    afterScore,
+    loss,
+    isTacticalImprovement,
+    isMaterialSacrifice: sacrifice,
+    retainsAdvantage: Number.isFinite(afterScore) && afterScore > 0,
+  }
+}
+
+export function classifyMoveQuality(loss, details = {}) {
+  if (!Number.isFinite(loss)) return 'good'
+  if (loss >= 2.5) return 'blunder'
+  if (loss >= 1) return 'mistake'
+  if (loss >= 0.4) return 'inaccuracy'
+  if (loss <= 0.12 && details.isTacticalImprovement) {
+    if (details.isMaterialSacrifice && details.retainsAdvantage) return 'brilliant'
+    return 'best'
+  }
+  if (loss <= 0.25) return 'excellent'
+  return 'good'
+}
+
 export function chooseLegalBotMove(game, bot, overrides = {}) {
   return searchBotMove(game, bot, overrides).move
 }

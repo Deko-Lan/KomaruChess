@@ -448,10 +448,10 @@ export default function PuzzlesView({ user, onNavigate }) {
 
       {/* Practice Mode */}
       {mode === 'practice' && (
-        <div className="flex flex-col lg:flex-row gap-6">
+        <div data-testid="practice-puzzle-layout" className="komaru-game-layout komaru-puzzle-layout">
           {/* Puzzle Sidebar */}
-          <div className="lg:w-64 flex-shrink-0">
-            <div className="card p-4">
+          <div data-testid="practice-puzzle-panel" className="komaru-game-panel komaru-puzzle-layout__panel">
+            <div className="card komaru-game-panel__scroll p-4">
               <h3 className="font-semibold text-komaru-text mb-4 flex items-center gap-2">
                 <Target className="w-5 h-5 text-komaru-accent" />
                 {t('practiceMode')}
@@ -500,7 +500,7 @@ export default function PuzzlesView({ user, onNavigate }) {
           </div>
 
           {/* Board Area */}
-          <div className="flex-1 flex flex-col gap-4">
+          <div data-testid="practice-puzzle-board-panel" className="komaru-game-layout__board komaru-puzzle-layout__board flex min-w-0 flex-col gap-4">
             <div className="card p-4">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold text-komaru-text">{currentPracticePuzzle.title}</h3>
@@ -612,8 +612,9 @@ export default function PuzzlesView({ user, onNavigate }) {
           )}
 
           {rushActive && (
-            <div className="flex flex-col gap-6 lg:flex-row">
-              <aside className="card h-fit p-4 lg:w-64">
+            <div data-testid="rush-puzzle-layout" className="komaru-game-layout komaru-puzzle-layout">
+              <aside data-testid="rush-progress-panel" className="komaru-game-panel komaru-puzzle-layout__panel">
+                <div className="komaru-game-panel__scroll card p-4">
                 <h3 className="mb-4 font-semibold text-komaru-text">{isRussian ? 'Прогресс' : 'Progress'}</h3>
                 <div className="space-y-3 text-sm">
                   <div className="flex justify-between"><span className="text-komaru-textMuted">{isRussian ? 'Задач решено' : 'Puzzles solved'}</span><strong className="text-komaru-accent">{rushScore}</strong></div>
@@ -628,8 +629,9 @@ export default function PuzzlesView({ user, onNavigate }) {
                     </>
                   )}
                 </div>
+                </div>
               </aside>
-              <div className="min-w-0 flex-1">
+              <div data-testid="rush-board-panel" className="komaru-game-layout__board komaru-puzzle-layout__board min-w-0">
                 <div className="card p-4">
                   <ChessBoard
                     game={rushGame}

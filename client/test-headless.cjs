@@ -47,6 +47,80 @@ async function rightClickDrag(page, board, from, to) {
   await page.mouse.up({ button: 'right' })
 }
 
+async function dragPiece(page, board, from, to) {
+  await board.locator(`rect[data-square="${from}"]`).scrollIntoViewIfNeeded()
+  const squareCenter = async (square) => {
+    const box = await board.locator(`rect[data-square="${square}"]`).boundingBox()
+    assert.ok(box, `square ${square} should be visible`)
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  const start = await squareCenter(from)
+  const end = await squareCenter(to)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  const overlay = page.getByTestId('piece-drag-overlay')
+  await overlay.waitFor({ state: 'visible' })
+  const source = board.locator(`image[data-dragged-source="${from}"]`)
+  await source.waitFor({ state: 'attached' })
+  assert.equal(await source.evaluate(element => Number(getComputedStyle(element).opacity)), 0.25, 'dragging should leave a translucent source ghost')
+  await page.mouse.move(end.x, end.y, { steps: 8 })
+  await page.waitForFunction(target => document.querySelector(`svg[data-testid="chessboard"] rect[data-square="${target}"]`)?.getAttribute('data-drag-target') === 'true', to)
+  const overlayStyle = await overlay.evaluate(element => ({
+    position: getComputedStyle(element).position,
+    left: Number.parseFloat(element.style.left),
+    top: Number.parseFloat(element.style.top),
+  }))
+  assert.equal(overlayStyle.position, 'fixed', 'drag piece should follow the pointer in a fixed overlay')
+  assert.ok(Math.abs(overlayStyle.left - end.x) < 1 && Math.abs(overlayStyle.top - end.y) < 1, 'drag overlay should remain centered under the pointer')
+  await page.mouse.up()
+  await overlay.waitFor({ state: 'detached' })
+}
+
+async function dragFirstLegalMove(page, board) {
+  const fen = await board.getAttribute('data-fen')
+  const [placement, turn] = fen.split(' ')
+  const sourceSquares = []
+  placement.split('/').forEach((rank, row) => {
+    let file = 0
+    for (const symbol of rank) {
+      if (/\d/.test(symbol)) {
+        file += Number(symbol)
+      } else {
+        const color = symbol === symbol.toUpperCase() ? 'w' : 'b'
+        if (color === turn) sourceSquares.push(`${String.fromCharCode(97 + file)}${8 - row}`)
+        file += 1
+      }
+    }
+  })
+  for (const from of sourceSquares) {
+    await board.locator(`rect[data-square="${from}"]`).click()
+    const targets = await board.locator('[data-legal-move]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-legal-move')))
+    if (targets.length) {
+      await dragPiece(page, board, from, targets[0])
+      return { from, to: targets[0] }
+    }
+  }
+  throw new Error('No legal move found for the active Analysis side')
+}
+
+function firstSquareOfColor(fen, color) {
+  const ranks = fen.split(' ')[0].split('/')
+  for (let row = 0; row < ranks.length; row += 1) {
+    let file = 0
+    for (const symbol of ranks[row]) {
+      if (/\d/.test(symbol)) {
+        file += Number(symbol)
+        continue
+      }
+      if ((symbol === symbol.toUpperCase() ? 'w' : 'b') === color) {
+        return `${String.fromCharCode(97 + file)}${8 - row}`
+      }
+      file += 1
+    }
+  }
+  return null
+}
+
 async function main() {
   if (startsPreview) {
     const port = await getFreePort()
@@ -81,10 +155,15 @@ async function main() {
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
     browserStage = 'guest login'
     await page.getByText('Играть как гость', { exact: true }).click()
-    await page.evaluate(() => {
+    const expectedBotRapidRating = 633
+    await page.evaluate(rapidRating => {
       const profile = JSON.parse(localStorage.getItem('komaru_local_user'))
+      profile.rating = { ...profile.rating, bullet: 411, blitz: 522, rapid: rapidRating, classical: 744 }
+      localStorage.setItem('komaru_local_user', JSON.stringify(profile))
       localStorage.setItem(`komaru_wallet_v1:${profile.id}`, JSON.stringify({ version: 1, balance: 10000, ownedItems: [], claimedRewards: [] }))
-    })
+    }, expectedBotRapidRating)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.getByText('Боты', { exact: true }).waitFor({ state: 'visible' })
     browserStage = 'Bots navigation'
     await page.getByText('Боты', { exact: true }).click()
     await page.getByRole('heading', { name: 'Игра против ботов' }).waitFor()
@@ -93,7 +172,14 @@ async function main() {
     const playButton = page.getByRole('button', { name: /ИГРАТЬ/ })
     await playButton.waitFor()
     const setupPanel = page.locator('aside').filter({ has: playButton })
-    assert.equal(await setupPanel.evaluate(element => getComputedStyle(element).position), 'sticky', 'bot setup panel should be sticky on desktop')
+    const setupPanelGeometry = await setupPanel.evaluate(element => ({
+      position: getComputedStyle(element).position,
+      top: Number.parseFloat(getComputedStyle(element).top),
+      height: element.getBoundingClientRect().height,
+    }))
+    assert.equal(setupPanelGeometry.position, 'sticky', 'bot setup panel should be sticky on desktop')
+    assert.equal(setupPanelGeometry.top, 72, 'right panels should stick 72 px below the viewport top')
+    assert.ok(Math.abs(setupPanelGeometry.height - (1000 - 88)) < 1, 'right panels should fill the viewport minus 88 px')
     await page.getByTestId('bot-mode-toggle').click()
     await page.getByTestId('bot-mode-chess960').click()
     assert.equal(await page.getByTestId('bot-mode-chess960').getAttribute('aria-checked'), 'true')
@@ -143,7 +229,14 @@ async function main() {
     assert.equal(gridMetrics.cells, 64, 'board grid should contain 64 fixed cells')
     assert.ok(Math.abs(gridMetrics.width - gridMetrics.height) <= 1, 'board grid should stay square')
     const activePanel = page.getByTestId('active-bot-panel')
-    assert.equal(await activePanel.evaluate(element => getComputedStyle(element).position), 'sticky', 'active bot controls should stay in a sticky panel')
+    const activePanelGeometry = await activePanel.evaluate(element => ({
+      position: getComputedStyle(element).position,
+      top: Number.parseFloat(getComputedStyle(element).top),
+      height: element.getBoundingClientRect().height,
+    }))
+    assert.equal(activePanelGeometry.position, 'sticky', 'active bot controls should stay in a sticky panel')
+    assert.equal(activePanelGeometry.top, 72)
+    assert.ok(Math.abs(activePanelGeometry.height - (1000 - 88)) < 1)
     assert.equal(await page.getByTestId('player-timer').count(), 0, 'untimed games should not render clocks')
     await page.getByTestId('eval-bar').waitFor({ state: 'visible' })
     const hintArrow = board.locator('[data-arrow-kind="hint"]')
@@ -168,6 +261,9 @@ async function main() {
     assert.deepEqual(legalTargets, ['e3', 'e4'], 'selecting e2 should show the legal target dots')
     const legalDotColors = await board.locator('[data-legal-move]').evaluateAll(nodes => nodes.map(node => [node.getAttribute('data-legal-move'), node.getAttribute('fill')]).sort((left, right) => left[0].localeCompare(right[0])))
     assert.deepEqual(legalDotColors, [['e3', 'rgba(56, 189, 248, 0.35)'], ['e4', 'rgba(0, 0, 0, 0.18)']], 'legal dots should use the specified contrasting colors')
+    await dragPiece(page, board, 'e2', 'e5')
+    assert.equal(await board.getAttribute('data-fen'), openingFen, 'an illegal drop should restore the board position')
+    assert.equal(await board.locator('[data-legal-move]').count(), 2, 'an illegal drop should leave the source selected with legal targets')
 
     browserStage = 'annotation draw and clear'
     await rightClickDrag(page, board, 'a1', 'h8')
@@ -186,29 +282,40 @@ async function main() {
     await circle.waitFor({ state: 'detached' })
 
     browserStage = 'player and bot moves'
-    await page.locator('rect[data-square="e4"]').click()
-    await page.waitForFunction((previousFen) => {
-      const currentFen = document.querySelector('svg[data-testid="chessboard"]')?.getAttribute('data-fen')
-      return currentFen && currentFen !== previousFen && currentFen.split(' ')[1] === 'b'
+    await dragPiece(page, board, 'e2', 'e4')
+    const playerMoveStateHandle = await page.waitForFunction((previousFen) => {
+      const activeBoard = document.querySelector('svg[data-testid="chessboard"]')
+      const fen = activeBoard?.getAttribute('data-fen')
+      const highlightedSquares = activeBoard
+        ? [...activeBoard.querySelectorAll('[data-last-move-square]')].map(node => node.getAttribute('data-last-move-square')).sort()
+        : []
+      return fen && fen !== previousFen && fen.split(' ')[1] === 'b' && highlightedSquares.length === 2
+        ? { fen, highlightedSquares }
+        : false
     }, openingFen)
-    await page.getByTestId('bot-move-quality').waitFor({ state: 'visible', timeout: 10000 })
-    const qualityBadge = board.locator('[data-testid="move-quality-badge"]')
-    await qualityBadge.waitFor({ state: 'attached', timeout: 10000 })
-    assert.equal(await qualityBadge.getAttribute('data-move-quality'), 'best', 'the bot move should receive a destination-cell badge')
-    assert.ok(await qualityBadge.getAttribute('aria-label'), 'move quality badges should expose an accessible tooltip')
-    const playerFen = await board.getAttribute('data-fen')
-    const highlightedSquares = await board.locator('[data-last-move-square]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-last-move-square')).sort())
-    assert.deepEqual(highlightedSquares, ['e2', 'e4'], 'both last-move squares should glow')
-    const pieceAnimation = board.locator('[data-piece-animation]')
-    await pieceAnimation.waitFor({ state: 'attached' })
-    assert.equal(await pieceAnimation.evaluate(element => getComputedStyle(element).animationName), 'piece-move-3d', 'piece movement should use translate3d animation')
-    assert.equal(await pieceAnimation.evaluate(element => getComputedStyle(element).animationDuration), '0.22s', 'piece movement should animate for 220 ms')
-    await page.locator('rect[data-square="e7"]').click()
-    assert.equal(await board.getAttribute('data-fen'), playerFen, 'opponent-side clicks must not change the player position')
+    const playerMoveState = await playerMoveStateHandle.jsonValue()
+    assert.deepEqual(playerMoveState.highlightedSquares, ['e2', 'e4'], 'the player move should highlight e2-e4')
+    const playerFen = playerMoveState.fen
     await page.waitForFunction((previousFen) => {
       const currentFen = document.querySelector('svg[data-testid="chessboard"]')?.getAttribute('data-fen')
       return currentFen && currentFen !== previousFen && currentFen.split(' ')[1] === 'w'
     }, playerFen, { timeout: 15000 })
+    await page.getByTestId('bot-move-quality').waitFor({ state: 'visible', timeout: 10000 })
+    const qualityBadge = board.locator('[data-testid="move-quality-badge"]')
+    await qualityBadge.waitFor({ state: 'attached', timeout: 10000 })
+    assert.notEqual(await qualityBadge.getAttribute('data-move-quality'), 'best', 'a quiet opening bot move should not be labeled best by default')
+    assert.ok(await qualityBadge.getAttribute('aria-label'), 'move quality badges should expose an accessible tooltip')
+    const botFen = await board.getAttribute('data-fen')
+    const botMoveHighlights = await board.locator('[data-last-move-square]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-last-move-square')).sort())
+    assert.equal(botMoveHighlights.length, 2, 'both bot-reply squares should be highlighted')
+    const pieceAnimation = board.locator('[data-piece-animation]')
+    await pieceAnimation.waitFor({ state: 'attached' })
+    assert.equal(await pieceAnimation.evaluate(element => getComputedStyle(element).animationName), 'piece-move-3d', 'piece movement should use translate3d animation')
+    assert.equal(await pieceAnimation.evaluate(element => getComputedStyle(element).animationDuration), '0.22s', 'piece movement should animate for 220 ms')
+    const opponentSquare = firstSquareOfColor(botFen, 'b')
+    assert.ok(opponentSquare, 'a black piece should remain on the board')
+    await board.locator(`rect[data-square="${opponentSquare}"]`).click()
+    assert.equal(await board.getAttribute('data-fen'), botFen, 'opponent-side clicks must not change the player position')
 
     browserStage = 'endgame report handoff'
     const reportFen = await board.getAttribute('data-fen')
@@ -217,6 +324,34 @@ async function main() {
     await page.getByTestId('endgame-report').click()
     await page.waitForFunction(() => window.location.hash === '#analysis')
     await page.waitForFunction(expectedFen => document.querySelector('svg[data-testid="chessboard"]')?.getAttribute('data-fen') === expectedFen, reportFen)
+    const analysisLayout = page.getByTestId('analysis-game-layout')
+    const analysisPanel = page.getByTestId('analysis-engine-panel')
+    await analysisPanel.waitFor({ state: 'visible' })
+    const analysisGeometry = await analysisLayout.evaluate(element => {
+      const boardPanel = element.querySelector('.komaru-game-layout__board')
+      const panel = element.querySelector('[data-testid="analysis-engine-panel"]')
+      const style = getComputedStyle(panel)
+      return {
+        columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+        boardWidth: boardPanel.getBoundingClientRect().width,
+        panelWidth: panel.getBoundingClientRect().width,
+        position: style.position,
+        top: Number.parseFloat(style.top),
+        height: panel.getBoundingClientRect().height,
+      }
+    })
+    assert.equal(analysisGeometry.columns, 2)
+    assert.equal(analysisGeometry.position, 'sticky')
+    assert.equal(analysisGeometry.top, 72)
+    assert.ok(Math.abs(analysisGeometry.height - (1000 - 88)) < 1)
+    const analysisBoardShare = analysisGeometry.boardWidth / (analysisGeometry.boardWidth + analysisGeometry.panelWidth)
+    assert.ok(analysisBoardShare >= 0.52 && analysisBoardShare <= 0.55)
+    const analysisBeforeFen = await board.getAttribute('data-fen')
+    const analysisMove = await dragFirstLegalMove(page, board)
+    await page.waitForFunction(previousFen => document.querySelector('svg[data-testid="chessboard"]')?.getAttribute('data-fen') !== previousFen, analysisBeforeFen)
+    const analysisQualityBadge = board.locator('[data-testid="move-quality-badge"]')
+    await analysisQualityBadge.waitFor({ state: 'attached' })
+    assert.equal(await analysisQualityBadge.getAttribute('data-move-square'), analysisMove.to, 'Analysis should classify the dragged move on its destination square')
 
     browserStage = 'settings persistence'
     await page.getByRole('button', { name: 'Настройки' }).click()
@@ -381,6 +516,14 @@ async function main() {
     const coachTab = page.getByTestId('learn-module-coach')
     await page.waitForFunction(() => document.querySelector('[data-testid="learn-module-coach"]')?.getAttribute('aria-selected') === 'true')
     await coachTab.waitFor({ state: 'visible' })
+    const coachBoard = page.getByTestId('coach-board').getByTestId('chessboard')
+    const coachStartFen = await coachBoard.getAttribute('data-fen')
+    await dragPiece(page, coachBoard, 'e2', 'e4')
+    await page.waitForFunction(previousFen => document.querySelector('[data-testid="coach-board"] svg[data-testid="chessboard"]')?.getAttribute('data-fen') !== previousFen, coachStartFen)
+    const coachQuality = page.getByTestId('coach-move-quality').first()
+    await coachQuality.waitFor({ state: 'visible' })
+    assert.notEqual(await coachQuality.getAttribute('data-move-quality'), 'best', 'a quiet Coach opening move should not be labeled best by default')
+    assert.notEqual(await coachQuality.getAttribute('data-move-quality'), 'brilliant', 'a quiet Coach opening move should not be labeled brilliant')
     await page.getByTestId('sidebar-learn-rules').click()
     await page.waitForFunction(() => document.querySelector('[data-testid="learn-module-rules"]')?.getAttribute('aria-selected') === 'true')
     await page.getByTestId('sidebar-learn-glossary').click()
@@ -389,19 +532,65 @@ async function main() {
     browserStage = 'black-side bot opening'
     await page.getByTestId('sidebar').getByText('Bots', { exact: true }).click()
     await page.locator('.bot-select-card:not([disabled])').first().click()
+    const botTimeControls = page.getByTestId('bot-time-controls-toggle')
+    await botTimeControls.click()
+    const rapidBotControl = page.getByTestId('time-control-rapid-10-0')
+    await rapidBotControl.click()
+    assert.equal(await rapidBotControl.getAttribute('aria-pressed'), 'true')
     await page.getByTestId('bot-color-black').click()
     await page.getByRole('button', { name: /ИГРАТЬ/ }).click()
     const blackBoard = page.getByTestId('chessboard')
     await blackBoard.waitFor({ state: 'visible' })
     assert.equal(await blackBoard.getAttribute('data-flipped'), 'true', 'black should orient the board from Black’s side')
     assert.equal(await page.locator('[data-player-strip="true"]').count(), 2, 'timed games should show both compact player strips')
+    const botPlayerStripTexts = await page.locator('[data-player-strip="true"]').allTextContents()
+    assert.equal(botPlayerStripTexts.filter(text => text.includes(String(expectedBotRapidRating))).length, 1, 'Black’s player strip should show the selected Rapid rating')
     await page.waitForFunction(() => {
       const fen = document.querySelector('svg[data-testid="chessboard"]')?.getAttribute('data-fen')
       return fen && fen.split(' ')[1] === 'b'
     }, null, { timeout: 15000 })
+    const afterBotOpening = await blackBoard.getAttribute('data-fen')
+    await blackBoard.locator('rect[data-square="e1"]').click()
+    assert.equal(await blackBoard.getAttribute('data-fen'), afterBotOpening, 'a black player must not move a white piece')
+    await blackBoard.locator('rect[data-square="e7"]').click()
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-legal-move]')].some(node => node.getAttribute('data-legal-move') === 'e5'))
+    await blackBoard.locator('rect[data-square="e5"]').click()
+    await page.waitForFunction(() => {
+      const fen = document.querySelector('svg[data-testid="chessboard"]')?.getAttribute('data-fen')
+      return fen && fen.split(' ')[0].split('/')[3] === '4p3'
+    }, null, { timeout: 5000 })
+    assert.equal(await blackBoard.getAttribute('data-flipped'), 'true', 'black orientation should remain after a legal black move')
+
+    browserStage = 'random-color resolution'
+    await page.getByRole('button', { name: 'Сдаться' }).click()
+    await page.getByTestId('endgame-modal').waitFor({ state: 'visible' })
+    await page.getByTestId('endgame-new-bot').click()
+    await page.locator('.bot-select-card:not([disabled])').first().click()
+    await page.getByTestId('bot-color-random').click()
+    const randomPlayButton = page.getByRole('button', { name: /ИГРАТЬ/ })
+    await page.evaluate(() => {
+      window.__komaruOriginalRandom = Math.random
+      Math.random = () => 0.1
+    })
+    try {
+      await randomPlayButton.click()
+    } finally {
+      await page.evaluate(() => {
+        Math.random = window.__komaruOriginalRandom
+        delete window.__komaruOriginalRandom
+      })
+    }
+    const randomBoard = page.getByTestId('chessboard')
+    await page.waitForFunction(() => {
+      const board = document.querySelector('svg[data-testid="chessboard"]')
+      const fen = board?.getAttribute('data-fen')
+      return board?.getAttribute('data-flipped') === 'true' && fen?.split(' ')[1] === 'b'
+    }, null, { timeout: 15000 })
+    assert.equal(await randomBoard.getAttribute('data-flipped'), 'true', 'a deterministic random Black player should receive Black orientation')
+    assert.equal((await randomBoard.getAttribute('data-fen')).split(' ')[1], 'b', 'the bot should make the first White move after random resolves to Black')
 
     assert.deepEqual(browserErrors, [], `browser reported errors:\n${browserErrors.join('\n')}`)
-    console.log('PASS bot modes, board UI, Settings, Shop purchases/application, profile cosmetics, Learn deep links, Play/i18n, and Black-side opening')
+    console.log('PASS drag/drop, bot colors, board UI, Settings, Shop, Learn, Play/i18n')
   } finally {
     await browser.close()
     if (preview && !preview.killed) preview.kill('SIGTERM')

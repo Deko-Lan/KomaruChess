@@ -34,6 +34,25 @@ async function makeMove(page, from, to) {
   await page.locator(`rect[data-square="${to}"]`).click()
 }
 
+async function dragMove(page, from, to) {
+  const board = page.locator('svg[data-testid="chessboard"]:visible').last()
+  const source = board.locator(`rect[data-square="${from}"]`)
+  await source.scrollIntoViewIfNeeded()
+  const center = async (square) => {
+    const box = await board.locator(`rect[data-square="${square}"]`).boundingBox()
+    assert.ok(box, `square ${square} should be visible on the active board`)
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  const start = await center(from)
+  const end = await center(to)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.getByTestId('piece-drag-overlay').waitFor({ state: 'visible' })
+  await page.mouse.move(end.x, end.y, { steps: 8 })
+  await page.mouse.up()
+  await page.getByTestId('piece-drag-overlay').waitFor({ state: 'detached' })
+}
+
 async function main() {
   const port = await getFreePort()
   const baseUrl = `http://127.0.0.1:${port}`
@@ -79,15 +98,38 @@ async function main() {
     await page.getByRole('button', { name: /Выживание/ }).click()
     await page.getByRole('button', { name: 'Начать' }).click()
     await page.getByTestId('chessboard').waitFor()
+    const rushLayout = page.getByTestId('rush-puzzle-layout')
+    const rushPanel = page.getByTestId('rush-progress-panel')
+    const rushGeometry = await rushLayout.evaluate(element => {
+      const board = element.querySelector('[data-testid="rush-board-panel"]')
+      const panel = element.querySelector('[data-testid="rush-progress-panel"]')
+      const style = getComputedStyle(panel)
+      return {
+        columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+        boardWidth: board.getBoundingClientRect().width,
+        panelWidth: panel.getBoundingClientRect().width,
+        position: style.position,
+        top: Number.parseFloat(style.top),
+        height: panel.getBoundingClientRect().height,
+      }
+    })
+    assert.equal(rushGeometry.columns, 2)
+    assert.equal(rushGeometry.position, 'sticky')
+    assert.equal(rushGeometry.top, 72)
+    assert.ok(Math.abs(rushGeometry.height - (1000 - 88)) < 1)
+    const rushBoardShare = rushGeometry.boardWidth / (rushGeometry.boardWidth + rushGeometry.panelWidth)
+    assert.ok(rushBoardShare >= 0.52 && rushBoardShare <= 0.55)
+    await rushPanel.waitFor({ state: 'visible' })
     for (let mistake = 1; mistake <= 2; mistake += 1) {
-      await makeMove(page, 'g1', 'f3')
+      if (mistake === 1) await dragMove(page, 'g1', 'f3')
+      else await makeMove(page, 'g1', 'f3')
       await page.getByText(`${mistake}/3`, { exact: true }).first().waitFor()
     }
     await makeMove(page, 'g1', 'f3')
     await page.getByText(/ошибок: 3\/3/).waitFor()
     await page.getByText(/Забег завершён/).waitFor()
     assert.deepEqual(browserErrors, [], 'the puzzle modes should render without browser errors')
-    console.log('PASS daily panel, Solo Chess capture sequence, and three-mistake survival flow')
+    console.log('PASS daily panel, Solo Chess capture sequence, drag-based Rush move, and three-mistake survival flow')
   } finally {
     if (browser) await browser.close()
     devServer.kill('SIGTERM')

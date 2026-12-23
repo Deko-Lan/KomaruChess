@@ -59,6 +59,22 @@ const RATING_RANGES = [
   { min: 2400, max: 3000, labelKey: 'master', color: 'text-purple-400' },
 ]
 
+function getRatingMode(timeControl) {
+  const category = String(timeControl?.category || '').toLowerCase()
+  if (['bullet', 'blitz', 'rapid', 'classical'].includes(category)) return category
+  const id = String(timeControl?.id || '').toLowerCase()
+  if (id.startsWith('bullet')) return 'bullet'
+  if (id.startsWith('blitz')) return 'blitz'
+  if (id.startsWith('classical') || id.startsWith('rapid-30')) return 'classical'
+  if (id.startsWith('rapid')) return 'rapid'
+  return 'classical'
+}
+
+function getProfileRating(profile, mode) {
+  const rating = Number(profile?.rating?.[mode])
+  return Number.isFinite(rating) ? rating : null
+}
+
 // Lichess-style time controls for 3x4 grid (12 controls)
 const LICHESS_TIME_CONTROLS = [
   { id: 'bullet-1', label: '1+0', initial: 60, increment: 0, category: 'bullet' },
@@ -98,7 +114,7 @@ const CORRESPONDENCE_CONTROLS = [
 ]
 
 export default function PlayView({ socket, user, onNavigate, addNotification }) {
-  const { language, updateUser } = useAuth()
+  const { language, updateUser, syncRating } = useAuth()
   const lang = language || DEFAULT_LANGUAGE
   const rawSocket = socket?.socket || socket
   const timeCategories = useMemo(() => [
@@ -240,6 +256,10 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       if (data.result !== 'draw') setShowRematch(true)
     }
 
+    const handleRatingUpdate = (payload) => {
+      if (user && !user.isGuest) syncRating(payload)
+    }
+
     const handleOpponentLeft = () => {
       setNotifications(prev => [...prev, { id: Date.now(), type: 'info', message: t('opponentDisconnected', lang) }])
       setGameOver(true)
@@ -259,6 +279,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
 
     const handleRematchAccepted = (data) => {
       setGameId(data.gameId)
+      if (data.opponent) setOpponent({ ...data.opponent, name: data.opponent.username || data.opponent.name, anonymityEnabled: !!data.opponent.anonymityEnabled })
       setGameState(data.fen)
       setGameMoves([])
       setWhiteTime(selectedTimeControl.initial)
@@ -292,6 +313,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     socket.on('matchFound', handleGameFound)
     socket.on('opponentMove', handleMove)
     socket.on('gameEnd', handleGameEnd)
+    socket.on('ratingUpdate', handleRatingUpdate)
     socket.on('opponentLeft', handleOpponentLeft)
     socket.on('drawOffered', (data) => setNotifications(prev => [...prev, { id: Date.now(), type: 'draw', gameId: data.gameId, message: t('drawOfferReceived', lang, { from: data.from || t('opponent', lang) }) }]))
     socket.on('rematchOffered', handleRematchOffer)
@@ -307,6 +329,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       socket.off('matchFound', handleGameFound)
       socket.off('opponentMove', handleMove)
       socket.off('gameEnd', handleGameEnd)
+      socket.off('ratingUpdate', handleRatingUpdate)
       socket.off('opponentLeft', handleOpponentLeft)
       socket.off('drawOffered')
       socket.off('rematchOffered', handleRematchOffer)
@@ -314,7 +337,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       socket.off('chatError', handleError)
       socket.off('error', handleError)
     }
-  }, [socket, selectedTimeControl, myColor, gameId, awardOnlineWin, playNotification, playGameStart, playError, lang])
+  }, [socket, selectedTimeControl, myColor, gameId, awardOnlineWin, playNotification, playGameStart, playError, syncRating, user, lang])
 
   useEffect(() => {
     if (!rawSocket || !pendingInviteId) return undefined
@@ -525,9 +548,12 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     const range = RATING_RANGES.find(item => rating >= item.min && rating < item.max) || RATING_RANGES[RATING_RANGES.length - 1]
     return { ...range, label: t(range.labelKey, lang) }
   }
+  const selectedRatingMode = getRatingMode(selectedTimeControl)
+  const userRatingForControl = getProfileRating(user, selectedRatingMode)
+  const opponentRatingForControl = opponent?.rating != null && Number.isFinite(Number(opponent.rating)) ? Number(opponent.rating) : null
 
   return (
-    <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6 min-h-[calc(100vh-64px)]">
+    <div data-testid="play-view" className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6 min-h-[calc(100vh-64px)]">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
@@ -546,6 +572,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       </div>
 
       {/* Time Control Section with Tabs and 3x4 Lichess-style Grid */}
+      {!gameId && (
       <div className="card">
         {/* Tabs: Quick Start, Lobby, Play with Friend */}
         <div className="flex gap-1 mb-4 border-b border-komaru-border">
@@ -597,6 +624,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
                       .map(tc => (
                         <button
                           key={tc.id}
+                          data-testid={`play-time-control-${tc.id}`}
                           onClick={() => !searching && !gameId && setSelectedTimeControl(tc)}
                           disabled={searching || gameId}
                           className={`p-4 py-3 rounded-xl border transition-all duration-200 text-center relative ${
@@ -621,6 +649,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
               {getTimeControlsForTab(selectedTab).map(tc => (
                 <button
                   key={tc.id}
+                  data-testid={`play-time-control-${tc.id}`}
                   onClick={() => !searching && !gameId && setSelectedTimeControl(tc)}
                   disabled={searching || gameId}
                   className={`min-h-20 p-4 rounded-lg border transition-all duration-200 text-center relative ${
@@ -640,6 +669,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           )}
         </div>
       </div>
+      )}
 
       {selectedTab === 'lobby' && !searching && !gameId && (
         <section className="card overflow-hidden">
@@ -655,7 +685,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
 
       {/* Main Game Area or Searching */}
       {searching && !gameId ? (
-        <div className="card flex flex-col items-center justify-center py-16 relative overflow-hidden">
+        <div data-testid="play-searching" className="card flex flex-col items-center justify-center py-16 relative overflow-hidden">
           <div className="absolute inset-0 bg-gradient-to-r from-komaru-accent/5 via-transparent to-komaru-accent/5 animate-pulse" />
           <div className="relative z-10 flex flex-col items-center gap-6">
             <div className="relative">
@@ -693,147 +723,112 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           </div>
         </div>
       ) : gameId ? (
-        <div className="flex flex-col gap-6">
-          {/* Opponent Info */}
-          <div className="card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className={`w-14 h-14 rounded-full bg-gradient-to-br ${myColor === 'w' ? 'from-white to-gray-200' : 'from-komaru-bg to-komaru-textDim'} flex items-center justify-center border-2 ${myColor === 'w' ? 'border-gray-300' : 'border-komaru-border'}`}>
-                <span className="text-2xl">{opponent?.name ? opponent?.name.charAt(0).toUpperCase() : t('anonymous', lang)}</span>
+        <div className="komaru-game-layout" data-testid="play-active-layout">
+          <section data-testid="play-board-panel" className="komaru-game-layout__board">
+            <ChessBoard
+              game={activeGame || undefined}
+              onMove={handleBoardMove}
+              onGameEnd={handleGameEnd}
+              timeControl={selectedTimeControl}
+              whiteTime={whiteTime}
+              blackTime={blackTime}
+              onTimeChange={handleTimeChange}
+              clockRunning={clockRunning}
+              onClockRunningChange={handleClockRunningChange}
+              orientation={myColor === 'w' ? 'white' : 'black'}
+              isOpponentTurn={!!activeGame && activeGame.turn() !== myColor}
+              gameDisabled={gameOver}
+              whiteName={myColor === 'w' ? (user?.username || t('you', lang)) : (opponent?.name || t('opponent', lang))}
+              blackName={myColor === 'b' ? (user?.username || t('you', lang)) : (opponent?.name || t('opponent', lang))}
+              whiteRating={myColor === 'w' ? userRatingForControl : opponentRatingForControl}
+              blackRating={myColor === 'b' ? userRatingForControl : opponentRatingForControl}
+              flipped={myColor === 'b'}
+              showCoords={true}
+              enableSounds={true}
+              lastMove={null}
+              check={activeGame?.inCheck() || false}
+            />
+          </section>
+          <aside className="komaru-game-panel" data-testid="play-game-panel">
+            <div className="komaru-game-panel__scroll space-y-4">
+              {/* Opponent Info */}
+              <div className="card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className={`w-14 h-14 rounded-full bg-gradient-to-br ${myColor === 'w' ? 'from-white to-gray-200' : 'from-komaru-bg to-komaru-textDim'} flex items-center justify-center border-2 ${myColor === 'w' ? 'border-gray-300' : 'border-komaru-border'}`}>
+                    <span className="text-2xl">{opponent?.name ? opponent?.name.charAt(0).toUpperCase() : t('anonymous', lang)}</span>
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-lg font-bold text-komaru-text">{opponent?.anonymityEnabled ? t('anonymous', lang) : (opponent?.name || t('opponent', lang))}</h3>
+                      {opponentRatingForControl !== null && (
+                        <span data-testid="play-opponent-rating" data-rating-mode={selectedRatingMode} data-rating-value={opponentRatingForControl} title={getTimeControlLabel(selectedTimeControl)} className={`text-sm font-medium px-2 py-0.5 rounded-full ${getRatingInfo(opponentRatingForControl).color} bg-opacity-20`}>
+                          {opponentRatingForControl} · {getTimeControlLabel(selectedTimeControl)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-sm text-komaru-textMuted flex items-center gap-2">
+                      <span>{opponent?.title || ''}</span>
+                      {opponent?.online && <span className="w-2 h-2 rounded-full bg-green-400" />}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap justify-end">
+                  {userRatingForControl !== null && <span data-testid="play-user-rating" data-rating-mode={selectedRatingMode} data-rating-value={userRatingForControl} title={getTimeControlLabel(selectedTimeControl)} className={`rounded-full border border-komaru-border bg-komaru-bg px-2 py-1 text-xs font-medium ${getRatingInfo(userRatingForControl).color}`}>{t('you', lang)}: {userRatingForControl} · {getTimeControlLabel(selectedTimeControl)}</span>}
+                  <button onClick={handleOfferDraw} disabled={gameOver} className="btn-ghost text-sm">{t('offerDraw', lang)}</button>
+                  <button onClick={handleResign} disabled={gameOver} className="btn-danger text-sm">{t('resign', lang)}</button>
+                </div>
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-bold text-komaru-text">{opponent?.anonymityEnabled ? t('anonymous', lang) : (opponent?.name || t('opponent', lang))}</h3>
-                  {opponent?.rating && (
-                    <span className={`text-sm font-medium px-2 py-0.5 rounded-full ${getRatingInfo(opponent.rating).color} bg-opacity-20`}>
-                      {opponent.rating}
-                    </span>
+
+              <section className="card p-4 space-y-3" aria-label={t('gameChat', lang)}>
+                <h3 className="font-semibold text-komaru-text">{t('gameChat', lang)}</h3>
+                <div className="max-h-40 min-h-12 overflow-y-auto space-y-2 text-sm" aria-live="polite">
+                  {chatMessages.map((item, index) => <p key={`${item.timestamp || index}-${index}`} className="text-komaru-textMuted"><span className="font-medium text-komaru-text">{item.from}: </span>{item.message}</p>)}
+                </div>
+                <div className="flex gap-2">
+                  <input value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && handleSendMessage()} maxLength={300} className="input-field" placeholder={t('messagePlaceholder', lang)} />
+                  <button onClick={handleSendMessage} disabled={!chatDraft.trim()} className="btn-primary">{t('sendMessage', lang)}</button>
+                </div>
+              </section>
+
+              {/* Game Status */}
+              <div className="card p-4 flex flex-col gap-4">
+                <div className="flex items-center gap-4 flex-wrap">
+                  {gameOver ? (
+                    <div className="flex items-center gap-3">
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center ${result === 'draw' ? 'bg-yellow-500/20' : result === myColor ? 'bg-green-500/20' : 'bg-red-500/20'}`}>
+                        {result === 'draw' ? <Star className="w-5 h-5 text-yellow-400" /> : result === myColor ? <Zap className="w-5 h-5 text-green-400" /> : <X className="w-5 h-5 text-red-500" />}
+                      </div>
+                      <div>
+                        <p className="font-bold text-komaru-text">{result === 'draw' ? t('draw', lang) : result === myColor ? t('youWon', lang) : t('youLost', lang)}</p>
+                        <p className="text-sm text-komaru-textMuted">{t('gameOver', lang)}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center ${clockRunning && myColor === (activeGame?.turn() || 'w') ? 'bg-komaru-accent/20' : 'bg-komaru-bg'}`}>
+                        {clockRunning && myColor === (activeGame?.turn() || 'w') ? <Zap className="w-5 h-5 text-komaru-accent animate-pulse" /> : <Clock className="w-5 h-5 text-komaru-textMuted" />}
+                      </div>
+                      <div>
+                        <p className="font-medium text-komaru-text">{myColor === (activeGame?.turn() || 'w') ? t('yourTurn', lang) : t('opponentTurn', lang)}</p>
+                        <p className="text-sm text-komaru-textMuted">{getTimeControlLabel(selectedTimeControl)} • {selectedTimeControl.increment > 0 ? `+${selectedTimeControl.increment}s` : t('noIncrement', lang)}</p>
+                      </div>
+                    </div>
                   )}
                 </div>
-                <div className="text-sm text-komaru-textMuted flex items-center gap-2">
-                  <span>{opponent?.title || ''}</span>
-                  {opponent?.online && <span className="w-2 h-2 rounded-full bg-green-400" />}
+                <div className="flex flex-wrap items-center gap-2">
+                  {showRematch && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm text-komaru-textMuted">{t('rematchQuestion', lang)}</span>
+                      <button onClick={handleRematch} className="btn-primary text-sm">{t('accept', lang)}</button>
+                      <button onClick={handleDeclineRematch} className="btn-outline text-sm">{t('decline', lang)}</button>
+                    </div>
+                  )}
+                  {!gameOver && !showRematch && <button onClick={() => setShowRematch(true)} className="btn-outline text-sm"><RefreshCw className="w-4 h-4 mr-1" />{t('rematch', lang)}</button>}
+                  {gameOver && !showRematch && <button onClick={() => { setGameId(null); setOpponent(null); }} className="btn-primary"><Search className="w-4 h-4 mr-1" />{t('newGame', lang)}</button>}
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleOfferDraw}
-                disabled={gameOver}
-                className="btn-ghost text-sm"
-              >
-                {t('offerDraw', lang)}
-              </button>
-              <button
-                onClick={handleResign}
-                disabled={gameOver}
-                className="btn-danger text-sm"
-              >
-                {t('resign', lang)}
-              </button>
-            </div>
-          </div>
-
-          {/* Chess Board */}
-          <ChessBoard
-            game={activeGame || undefined}
-            onMove={handleBoardMove}
-            onGameEnd={handleGameEnd}
-            timeControl={selectedTimeControl}
-            whiteTime={whiteTime}
-            blackTime={blackTime}
-            onTimeChange={handleTimeChange}
-            clockRunning={clockRunning}
-            onClockRunningChange={handleClockRunningChange}
-            orientation={myColor === 'w' ? 'white' : 'black'}
-            isOpponentTurn={!!activeGame && activeGame.turn() !== myColor}
-            gameDisabled={gameOver}
-            whiteName={myColor === 'w' ? (user?.username || t('you', lang)) : (opponent?.name || t('opponent', lang))}
-            blackName={myColor === 'b' ? (user?.username || t('you', lang)) : (opponent?.name || t('opponent', lang))}
-            flipped={myColor === 'b'}
-            showCoords={true}
-            enableSounds={true}
-            lastMove={null}
-            check={activeGame?.inCheck() || false}
-          />
-
-          <section className="card p-4 space-y-3" aria-label={t('gameChat', lang)}>
-            <h3 className="font-semibold text-komaru-text">{t('gameChat', lang)}</h3>
-            <div className="max-h-40 min-h-12 overflow-y-auto space-y-2 text-sm" aria-live="polite">
-              {chatMessages.map((item, index) => <p key={`${item.timestamp || index}-${index}`} className="text-komaru-textMuted"><span className="font-medium text-komaru-text">{item.from}: </span>{item.message}</p>)}
-            </div>
-            <div className="flex gap-2">
-              <input value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && handleSendMessage()} maxLength={300} className="input-field" placeholder={t('messagePlaceholder', lang)} />
-              <button onClick={handleSendMessage} disabled={!chatDraft.trim()} className="btn-primary">{t('sendMessage', lang)}</button>
-            </div>
-          </section>
-
-          {/* Game Status */}
-          <div className="card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div className="flex items-center gap-4 flex-wrap">
-              {gameOver ? (
-                <div className="flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                    result === 'draw' ? 'bg-yellow-500/20' : result === myColor ? 'bg-green-500/20' : 'bg-red-500/20'
-                  }`}>
-                    {result === 'draw' ? (
-                      <Star className="w-5 h-5 text-yellow-400" />
-                    ) : result === myColor ? (
-                      <Zap className="w-5 h-5 text-green-400" />
-                    ) : (
-                      <X className="w-5 h-5 text-red-500" />
-                    )}
-                  </div>
-                  <div>
-                    <p className="font-bold text-komaru-text">
-                      {result === 'draw' ? t('draw', lang) : result === myColor ? t('youWon', lang) : t('youLost', lang)}
-                    </p>
-                    <p className="text-sm text-komaru-textMuted">{t('gameOver', lang)}</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                    clockRunning && myColor === (activeGame?.turn() || 'w') ? 'bg-komaru-accent/20' : 'bg-komaru-bg'
-                  }`}>
-                    {clockRunning && myColor === (activeGame?.turn() || 'w') ? (
-                      <Zap className="w-5 h-5 text-komaru-accent animate-pulse" />
-                    ) : (
-                      <Clock className="w-5 h-5 text-komaru-textMuted" />
-                    )}
-                  </div>
-                  <div>
-                    <p className="font-medium text-komaru-text">
-                      {myColor === (activeGame?.turn() || 'w') ? t('yourTurn', lang) : t('opponentTurn', lang)}
-                    </p>
-                    <p className="text-sm text-komaru-textMuted">
-                      {getTimeControlLabel(selectedTimeControl)} • {selectedTimeControl.increment > 0 ? `+${selectedTimeControl.increment}s` : t('noIncrement', lang)}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              {showRematch && (
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-komaru-textMuted">{t('rematchQuestion', lang)}</span>
-                  <button onClick={handleRematch} className="btn-primary text-sm">{t('accept', lang)}</button>
-                  <button onClick={handleDeclineRematch} className="btn-outline text-sm">{t('decline', lang)}</button>
-                </div>
-              )}
-              {!gameOver && !showRematch && (
-                <button onClick={() => setShowRematch(true)} className="btn-outline text-sm">
-                  <RefreshCw className="w-4 h-4 mr-1" />
-                  {t('rematch', lang)}
-                </button>
-              )}
-              {gameOver && !showRematch && (
-                <button onClick={() => { setGameId(null); setOpponent(null); }} className="btn-primary">
-                  <Search className="w-4 h-4 mr-1" />
-                  {t('newGame', lang)}
-                </button>
-              )}
-            </div>
-          </div>
+          </aside>
         </div>
       ) : (
         <div className="card flex flex-col items-center justify-center py-16">
@@ -846,6 +841,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           </p>
           <div className="flex flex-col sm:flex-row gap-3 w-full max-w-lg">
             <button
+              data-testid="play-find-game"
               onClick={handleSearch}
               disabled={!socket?.connected}
               className="btn-primary flex-1 flex items-center justify-center gap-2 py-4 text-lg font-semibold"

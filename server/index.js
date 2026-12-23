@@ -141,6 +141,72 @@ const LOSS_DELTA = () => -(Math.floor(Math.random() * 31) + 10)    // -10..-40
 const DRAW_DELTA = () => Math.floor(Math.random() * 21) - 5        // -5..+15
 
 const applyRandomDelta = (rating, delta) => Math.max(100, Math.round(rating + delta))
+const RATING_MODES = new Set(['bullet', 'blitz', 'rapid', 'classical'])
+const TIME_CONTROL_CATEGORIES = new Set([...RATING_MODES, 'custom', 'customGame', 'correspondence'])
+const DEFAULT_RATING_MAP = { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzle: 400, puzzles: 400 }
+
+function normalizeRatingMap(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return { bullet: value, blitz: value, rapid: value, classical: value, puzzle: value, puzzles: value }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...DEFAULT_RATING_MAP }
+  const rating = { ...DEFAULT_RATING_MAP, ...value }
+  if (value.puzzle !== undefined && value.puzzles === undefined) rating.puzzles = value.puzzle
+  if (value.puzzles !== undefined && value.puzzle === undefined) rating.puzzle = value.puzzles
+  for (const mode of RATING_MODES) {
+    if (typeof rating[mode] !== 'number' || !Number.isFinite(rating[mode])) rating[mode] = 400
+  }
+  return rating
+}
+
+function ensureRatingMap(user) {
+  if (!user) return { ...DEFAULT_RATING_MAP }
+  user.rating = normalizeRatingMap(user.rating)
+  return user.rating
+}
+
+function normalizeTimeControl(timeControl) {
+  if (timeControl && typeof timeControl === 'object' && !Array.isArray(timeControl)) {
+    const category = typeof timeControl.category === 'string' && TIME_CONTROL_CATEGORIES.has(timeControl.category)
+      ? timeControl.category
+      : null
+    return {
+      id: String(timeControl.id || 'blitz-3'),
+      label: timeControl.label || '3+0',
+      initial: Number(timeControl.initial) || 180,
+      increment: Number(timeControl.increment) || 0,
+      ...(category ? { category } : {})
+    }
+  }
+  return { id: String(timeControl), label: String(timeControl), initial: 180, increment: 0 }
+}
+
+function getRatingMode(timeControl) {
+  const category = timeControl?.category
+  if (RATING_MODES.has(category)) return category
+  const id = String(timeControl?.id || '').toLowerCase()
+  if (id.startsWith('bullet')) return 'bullet'
+  if (id.startsWith('blitz')) return 'blitz'
+  if (id.startsWith('classical') || id.startsWith('rapid-30')) return 'classical'
+  if (id.startsWith('rapid')) return 'rapid'
+  return 'classical'
+}
+
+function getPlayerRating(userId, timeControl) {
+  const user = data.users.find(item => item.id === userId)
+  const value = normalizeRatingMap(user?.rating)[getRatingMode(timeControl)]
+  return Number.isFinite(value) ? value : 400
+}
+
+function getOpponentPayload(userId, timeControl, fallbackUsername) {
+  const user = data.users.find(item => item.id === userId)
+  return {
+    id: userId,
+    username: user?.username || fallbackUsername || 'Player',
+    rating: getPlayerRating(userId, timeControl),
+    anonymityEnabled: !!user?.anonymityEnabled
+  }
+}
 
 // ============ AUTH ROUTES ============
 
@@ -164,7 +230,7 @@ app.post('/api/auth/register', async (req, res) => {
       username,
       email,
       password: hashedPassword,
-      rating: { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzles: 400 },
+      rating: normalizeRatingMap({ bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzles: 400 }),
       puzzlesSolved: 0,
       stats: { wins: 0, losses: 0, draws: 0, botWins: 0, botWins1000Plus: 0, lessonsCompleted: 0 },
       openedPacks: [],
@@ -199,6 +265,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     user.isOnline = true
     user.lastSeen = new Date().toISOString()
+    ensureRatingMap(user)
     saveData(data)
 
     const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '7d' })
@@ -212,13 +279,14 @@ app.post('/api/auth/login', async (req, res) => {
 app.get('/api/auth/me', authenticateToken, (req, res) => {
   const user = data.users.find(u => u.id === req.user.id)
   if (!user) return res.status(404).json({ error: 'User not found' })
+  const rating = ensureRatingMap(user)
 
   res.json({
     user: {
       id: user.id,
       username: user.username,
       email: user.email,
-      rating: user.rating,
+      rating,
       stats: user.stats,
       createdAt: user.createdAt,
       bio: user.bio || null,
@@ -313,6 +381,7 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
     user.isCrownAdmin = true
   }
 
+  ensureRatingMap(user)
   saveData(data)
   res.json({
     user: {
@@ -400,7 +469,7 @@ app.post('/api/auth/google', async (req, res) => {
         password: '', // No password for OAuth users
         googleId,
         avatar: picture || null,
-        rating: { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzles: 400 },
+        rating: normalizeRatingMap({ bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzles: 400 }),
         puzzlesSolved: 0,
         stats: { wins: 0, losses: 0, draws: 0, botWins: 0, botWins1000Plus: 0, lessonsCompleted: 0 },
         openedPacks: [],
@@ -428,6 +497,7 @@ app.post('/api/auth/google', async (req, res) => {
         // Also ensure username is DekoLan for the creator
         user.username = 'DekoLan'
       }
+      ensureRatingMap(user)
       saveData(data)
     }
 
@@ -440,7 +510,7 @@ app.post('/api/auth/google', async (req, res) => {
         id: user.id,
         username: user.username,
         email: user.email,
-        rating: user.rating,
+        rating: ensureRatingMap(user),
         stats: user.stats,
         komaruCoins: user.komaruCoins || 0,
         shopInventory: user.shopInventory || [],
@@ -465,7 +535,7 @@ app.get('/api/users/search', authenticateToken, (req, res) => {
   const users = data.users
     .filter(u => u.id !== req.user.id && u.username.toLowerCase().includes(q.toLowerCase()))
     .slice(0, 10)
-    .map(u => ({ id: u.id, username: u.username, rating: u.rating, isOnline: u.isOnline }))
+    .map(u => ({ id: u.id, username: u.username, rating: normalizeRatingMap(u.rating), isOnline: u.isOnline }))
 
   res.json(users)
 })
@@ -478,7 +548,7 @@ app.get('/api/users/:id', authenticateToken, (req, res) => {
   res.json({
     id: user.id,
     username: user.username,
-    rating: user.rating,
+    rating: normalizeRatingMap(user.rating),
     stats: user.stats,
     createdAt: user.createdAt,
     isOnline: user.isOnline,
@@ -496,7 +566,7 @@ app.get('/api/friends', authenticateToken, (req, res) => {
   const friendIds = friendships.map(f => f.userId === req.user.id ? f.friendId : f.userId)
   const friends = data.users
     .filter(u => friendIds.includes(u.id))
-    .map(u => ({ id: u.id, username: u.username, rating: u.rating, isOnline: u.isOnline, lastSeen: u.lastSeen }))
+    .map(u => ({ id: u.id, username: u.username, rating: normalizeRatingMap(u.rating), isOnline: u.isOnline, lastSeen: u.lastSeen }))
 
   res.json(friends)
 })
@@ -507,7 +577,7 @@ app.get('/api/friends/requests', authenticateToken, (req, res) => {
     .filter(r => r.toUserId === req.user.id && r.status === 'pending')
     .map(r => {
       const fromUser = data.users.find(u => u.id === r.fromUserId)
-      return { id: r.id, fromUser: fromUser ? { id: fromUser.id, username: fromUser.username, rating: fromUser.rating } : null, createdAt: r.createdAt }
+      return { id: r.id, fromUser: fromUser ? { id: fromUser.id, username: fromUser.username, rating: normalizeRatingMap(fromUser.rating) } : null, createdAt: r.createdAt }
     })
 
   res.json(requests)
@@ -726,6 +796,7 @@ function getOpenChallenges(viewerId = null) {
     .map(challenge => ({
       inviteId: challenge.inviteId,
       username: publicPlayerName(challenge.userId),
+      rating: getPlayerRating(challenge.userId, challenge.timeControl),
       timeControl: challenge.timeControl,
       createdAt: challenge.createdAt,
     }))
@@ -792,9 +863,7 @@ io.on('connection', (socket) => {
   socket.on('findMatch', ({ timeControl }) => {
     if (!socket.userId || !timeControl) return
 
-    const control = typeof timeControl === 'object'
-      ? { id: String(timeControl.id || 'blitz-3'), label: timeControl.label || '3+0', initial: Number(timeControl.initial) || 180, increment: Number(timeControl.increment) || 0 }
-      : { id: String(timeControl), label: String(timeControl), initial: 180, increment: 0 }
+    const control = normalizeTimeControl(timeControl)
     const key = control.id
     if (!waitingPlayers.has(key)) waitingPlayers.set(key, [])
 
@@ -825,8 +894,8 @@ io.on('connection', (socket) => {
       data.games.push(game)
       saveData(data)
 
-      io.to(player1.socketId).emit('matchFound', { game, color: 'white', opponent: { id: player2.userId, username: player2.username, anonymityEnabled: !!data.users.find(u => u.id === player2.userId)?.anonymityEnabled } })
-      io.to(player2.socketId).emit('matchFound', { game, color: 'black', opponent: { id: player1.userId, username: player1.username, anonymityEnabled: !!data.users.find(u => u.id === player1.userId)?.anonymityEnabled } })
+      io.to(player1.socketId).emit('matchFound', { game, gameId: game.id, color: 'white', opponent: getOpponentPayload(player2.userId, player1.timeControl, player2.username) })
+      io.to(player2.socketId).emit('matchFound', { game, gameId: game.id, color: 'black', opponent: getOpponentPayload(player1.userId, player1.timeControl, player1.username) })
     } else {
       socket.emit('searching', { timeControl })
     }
@@ -834,9 +903,7 @@ io.on('connection', (socket) => {
 
   socket.on('challenge:create', ({ timeControl } = {}) => {
     if (!socket.userId || !timeControl) return
-    const control = typeof timeControl === 'object'
-      ? { id: String(timeControl.id || 'blitz-3'), label: timeControl.label || '3+0', initial: Number(timeControl.initial) || 180, increment: Number(timeControl.increment) || 0 }
-      : { id: String(timeControl), label: String(timeControl), initial: 180, increment: 0 }
+    const control = normalizeTimeControl(timeControl)
     const inviteId = generateId()
     friendChallenges.set(inviteId, { inviteId, userId: socket.userId, username: socket.username, timeControl: control, createdAt: Date.now() })
     setTimeout(() => {
@@ -868,17 +935,12 @@ io.on('connection', (socket) => {
         joinedChallenges.delete(inviteId)
         return rejectJoin()
       }
-      const creator = data.users.find(user => user.id === acceptedInvite.creatorId)
       const replay = {
         game: activeGame,
         gameId: activeGame.id,
         inviteId,
         color: 'black',
-        opponent: {
-          id: acceptedInvite.creatorId,
-          username: creator?.username || acceptedInvite.creatorUsername,
-          anonymityEnabled: !!creator?.anonymityEnabled
-        }
+        opponent: getOpponentPayload(acceptedInvite.creatorId, activeGame.timeControl, acceptedInvite.creatorUsername)
       }
       socket.emit('matchFound', replay)
       if (typeof acknowledge === 'function') acknowledge({ ok: true, inviteId, gameId: activeGame.id })
@@ -918,21 +980,19 @@ io.on('connection', (socket) => {
     }, 30 * 60 * 1000)
     cleanupTimer.unref?.()
 
-    const creator = data.users.find(user => user.id === challenge.userId)
-    const invitee = data.users.find(user => user.id === socket.userId)
     io.to(challenge.userId).emit('matchFound', {
       game,
       gameId: game.id,
       inviteId,
       color: 'white',
-      opponent: { id: invitee?.id, username: invitee?.username || socket.username, anonymityEnabled: !!invitee?.anonymityEnabled }
+      opponent: getOpponentPayload(socket.userId, game.timeControl, socket.username)
     })
     io.to(socket.userId).emit('matchFound', {
       game,
       gameId: game.id,
       inviteId,
       color: 'black',
-      opponent: { id: creator?.id, username: creator?.username || challenge.username, anonymityEnabled: !!creator?.anonymityEnabled }
+      opponent: getOpponentPayload(challenge.userId, game.timeControl, challenge.username)
     })
     if (typeof acknowledge === 'function') acknowledge({ ok: true, inviteId, gameId: game.id })
   })
@@ -989,7 +1049,7 @@ io.on('connection', (socket) => {
     game.status = 'draw'
     game.result = 'draw'
     game.endedAt = new Date().toISOString()
-    saveData(data)
+    updateRatings(game)
     io.to(`spectators:${game.id}`).emit('spectate:ended', { gameId })
 
     io.to(game.white).emit('gameEnd', { result: 'draw' })
@@ -1019,7 +1079,12 @@ io.on('connection', (socket) => {
     if (!game || ![game.white, game.black].includes(socket.userId)) return
 
     const opponentId = game.white === socket.userId ? game.black : game.white
-    io.to(opponentId).emit('rematchOffered', { gameId, from: socket.username })
+    io.to(opponentId).emit('rematchOffered', {
+      gameId,
+      from: socket.username,
+      opponent: getOpponentPayload(socket.userId, game.timeControl, socket.username),
+      timeControl: game.timeControl
+    })
   })
 
   socket.on('acceptRematch', ({ gameId }) => {
@@ -1041,8 +1106,18 @@ io.on('connection', (socket) => {
     data.games.push(newGame)
     saveData(data)
 
-    io.to(oldGame.white).emit('matchFound', { game: newGame, color: 'black', opponent: { id: oldGame.black, username: data.users.find(u => u.id === oldGame.black)?.username, anonymityEnabled: data.users.find(u => u.id === oldGame.black)?.anonymityEnabled } })
-    io.to(oldGame.black).emit('matchFound', { game: newGame, color: 'white', opponent: { id: oldGame.white, username: data.users.find(u => u.id === oldGame.white)?.username, anonymityEnabled: data.users.find(u => u.id === oldGame.white)?.anonymityEnabled } })
+    io.to(oldGame.white).emit('matchFound', {
+      game: newGame,
+      gameId: newGame.id,
+      color: 'black',
+      opponent: getOpponentPayload(oldGame.black, newGame.timeControl)
+    })
+    io.to(oldGame.black).emit('matchFound', {
+      game: newGame,
+      gameId: newGame.id,
+      color: 'white',
+      opponent: getOpponentPayload(oldGame.white, newGame.timeControl)
+    })
   })
 
   socket.on('sendMessage', ({ gameId, message }) => {
@@ -1113,8 +1188,9 @@ function updateRatings(game) {
   const blackUser = data.users.find(u => u.id === game.black)
   if (!whiteUser || !blackUser) return
 
-  const controlId = game.timeControl?.id || ''
-  const mode = controlId.startsWith('bullet') ? 'bullet' : controlId.startsWith('blitz') ? 'blitz' : controlId.startsWith('rapid') ? 'rapid' : 'classical'
+  const mode = getRatingMode(game.timeControl)
+  const whiteRatings = ensureRatingMap(whiteUser)
+  const blackRatings = ensureRatingMap(blackUser)
 
   const whiteWon = game.result === 'white'
   const blackWon = game.result === 'black'
@@ -1124,8 +1200,8 @@ function updateRatings(game) {
   const whiteDelta = isDraw ? DRAW_DELTA() : whiteWon ? WIN_DELTA() : LOSS_DELTA()
   const blackDelta = isDraw ? DRAW_DELTA() : blackWon ? WIN_DELTA() : LOSS_DELTA()
 
-  whiteUser.rating[mode] = applyRandomDelta(whiteUser.rating[mode] || 400, whiteDelta)
-  blackUser.rating[mode] = applyRandomDelta(blackUser.rating[mode] || 400, blackDelta)
+  whiteRatings[mode] = applyRandomDelta(whiteRatings[mode] || 400, whiteDelta)
+  blackRatings[mode] = applyRandomDelta(blackRatings[mode] || 400, blackDelta)
 
   if (game.result === 'white') { whiteUser.stats.wins++; blackUser.stats.losses++ }
   else if (game.result === 'black') { blackUser.stats.wins++; whiteUser.stats.losses++ }
@@ -1135,12 +1211,14 @@ function updateRatings(game) {
 
   // Notify clients about the applied rating changes (client must connect socket even as guest to receive)
   io.to(whiteUser.id).emit('ratingUpdate', {
-    rating: whiteUser.rating[mode],
+    mode,
+    rating: whiteRatings[mode],
     delta: whiteDelta,
     result: whiteWon ? 'win' : isDraw ? 'draw' : 'loss'
   })
   io.to(blackUser.id).emit('ratingUpdate', {
-    rating: blackUser.rating[mode],
+    mode,
+    rating: blackRatings[mode],
     delta: blackDelta,
     result: blackWon ? 'win' : isDraw ? 'draw' : 'loss'
   })

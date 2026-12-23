@@ -1,4 +1,4 @@
-﻿import { useState, useCallback, useEffect, useMemo } from 'react'
+﻿import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { BookOpen, CheckCircle, ArrowRight, ArrowLeft, Star, Brain, Target, Crown, Zap, Lock, X, Coins } from 'lucide-react'
 import ChessBoard from '../ChessBoard'
 import { Chess } from 'chess.js'
@@ -10,6 +10,27 @@ import CoachMode from '../learn/CoachMode.jsx'
 import RulesGuide from '../learn/RulesGuide.jsx'
 import Glossary from '../learn/Glossary.jsx'
 import { isRussianLanguage } from '../learn/learningLogic.js'
+
+const LEARN_BOARD_TIME_CONTROL = Object.freeze({ id: 'learn-untimed', label: 'Untimed', initial: 0, increment: 0 })
+
+export function validateLessonMoveFromFen(positionFen, move, resultingFen) {
+  if (typeof positionFen !== 'string' || !move || typeof move.from !== 'string' || typeof move.to !== 'string' || typeof resultingFen !== 'string') return null
+  try {
+    const game = new Chess(positionFen)
+    if (game.isGameOver() || game.turn() !== 'w' || move.color !== 'w') return null
+    const legalMove = game.moves({ verbose: true }).find(candidate => (
+      candidate.from === move.from && candidate.to === move.to && (candidate.promotion || null) === (move.promotion || null)
+    ))
+    if (!legalMove) return null
+    const validatedGame = new Chess(game.fen())
+    const validatedMove = validatedGame.move({ from: legalMove.from, to: legalMove.to, promotion: legalMove.promotion })
+    if (!validatedMove || validatedMove.color !== 'w' || validatedGame.fen() !== resultingFen) return null
+    if (typeof move.san === 'string' && move.san !== validatedMove.san) return null
+    return { game: validatedGame, move: validatedMove }
+  } catch {
+    return null
+  }
+}
 
 // Lesson data structure
 const LESSONS = [
@@ -194,8 +215,8 @@ const LESSONS = [
       {
         id: 'develop-knights',
         title: 'Develop Knights Before Bishops',
-        fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
-        instruction: 'After 1.e4, develop your knight to f3. It controls the center and prepares castling.',
+        fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+        instruction: 'After 1.e4 e5, develop your knight to f3. It controls the center and prepares castling.',
         highlightSquares: ['g1', 'f3'],
         expectedMove: 'f3',
       },
@@ -307,7 +328,7 @@ const RU_LESSON_COPY = {
     title: 'Принципы дебюта', description: 'Контролируйте центр, развивайте фигуры и рокируйте', difficulty: 'Начальный',
     steps: {
       'center-control': ['Контроль центра', 'Центральные поля e4, d4, e5 и d5 особенно важны. Сыграйте e4.'],
-      'develop-knights': ['Развивайте коней', 'После 1.e4 развивайте коня на f3: он влияет на центр и помогает подготовить рокировку.'],
+      'develop-knights': ['Развивайте коней', 'После 1.e4 e5 развивайте коня на f3: он влияет на центр и помогает подготовить рокировку.'],
       'castling-early': ['Рокируйте вовремя', 'Уведите короля в безопасное место и соедините ладьи. Попробуйте рокировку на королевский фланг.'],
     },
   },
@@ -357,11 +378,26 @@ export default function LearnView({ socket, user, onNavigate }) {
   const [game, setGame] = useState(() => new Chess())
   const [stepCompleted, setStepCompleted] = useState({})
   const [lessonCompleted, setLessonCompleted] = useState(() => Object.fromEntries(readCompletedLessonIds(user?.id).map(id => [id, true])))
+  const stepCompletedRef = useRef({})
+  const completedLessonIdsRef = useRef(new Set(readCompletedLessonIds(user?.id)))
+  const activeStepRef = useRef({ lessonId: null, stepIndex: -1 })
+  const stepAdvanceTimerRef = useRef(null)
+  const activeModuleRef = useRef('lessons')
   const [showLessonPanel, setShowLessonPanel] = useState(true)
   const [xp, setXp] = useState(1250)
   const [level, setLevel] = useState(5)
 
   const { playMove, playCapture, playGameEnd, playNotification, playError } = useAudio()
+
+  const selectLearningModule = useCallback((moduleId) => {
+    if (!['lessons', 'coach', 'rules', 'glossary'].includes(moduleId)) return
+    activeModuleRef.current = moduleId
+    if (moduleId !== 'lessons' && stepAdvanceTimerRef.current !== null) {
+      clearTimeout(stepAdvanceTimerRef.current)
+      stepAdvanceTimerRef.current = null
+    }
+    setActiveModule(moduleId)
+  }, [])
 
   useEffect(() => {
     let requestedModule = null
@@ -370,7 +406,7 @@ export default function LearnView({ socket, user, onNavigate }) {
       sessionStorage.removeItem('komaru_learn_module')
     } catch {}
     const openModule = (value) => {
-      if (['coach', 'rules', 'glossary'].includes(value)) setActiveModule(value)
+      if (['coach', 'rules', 'glossary'].includes(value)) selectLearningModule(value)
     }
     openModule(requestedModule)
     const handleModuleRequest = (event) => {
@@ -381,6 +417,10 @@ export default function LearnView({ socket, user, onNavigate }) {
     }
     window.addEventListener('komaru:learn-module', handleModuleRequest)
     return () => window.removeEventListener('komaru:learn-module', handleModuleRequest)
+  }, [selectLearningModule])
+
+  useEffect(() => () => {
+    if (stepAdvanceTimerRef.current !== null) clearTimeout(stepAdvanceTimerRef.current)
   }, [])
 
   const awardLearningCoins = useCallback((amount, rewardId) => {
@@ -400,82 +440,102 @@ export default function LearnView({ socket, user, onNavigate }) {
     return localizeLesson(original, isRussian)
   }, [selectedLesson, isRussian])
 
+  const markStepCompleted = useCallback((stepKey) => {
+    stepCompletedRef.current = { ...stepCompletedRef.current, [stepKey]: true }
+    setStepCompleted(previous => ({ ...previous, [stepKey]: true }))
+  }, [])
+
   const selectLesson = useCallback((lesson) => {
-    if (lesson.locked) return
+    if (activeModuleRef.current !== 'lessons' || !lesson || lesson.locked || !lesson.steps?.length) return
+    if (stepAdvanceTimerRef.current !== null) clearTimeout(stepAdvanceTimerRef.current)
+    stepAdvanceTimerRef.current = null
+    activeStepRef.current = { lessonId: lesson.id, stepIndex: 0 }
     setSelectedLesson(lesson)
     setCurrentStep(0)
-    const firstStep = lesson.steps[0]
-    setGame(new Chess(firstStep.fen))
+    setGame(new Chess(lesson.steps[0].fen))
     setShowLessonPanel(true)
   }, [])
 
   const recordLessonCompletion = useCallback((lessonId) => {
     const completion = recordPieceLesson(user, lessonId)
     setLessonCompleted(previous => ({ ...previous, [lessonId]: true }))
-    if (!completion.added) return
+    completedLessonIdsRef.current.add(lessonId)
+    if (!completion.added) return false
     awardLearningCoins(10, `learn:lesson:${lessonId}:v1`)
     const stats = { ...(user?.stats || {}), lessonsCompleted: completion.lessonsCompleted }
     updateUser({ lessonsCompleted: completion.lessonsCompleted, stats })
+    return true
   }, [user, updateUser, awardLearningCoins])
 
-  const nextStep = useCallback(() => {
-    if (!selectedLesson) return
+  const nextStep = useCallback((expectedStep = null) => {
+    if (activeModuleRef.current !== 'lessons' || !selectedLesson) return
+    const activeStep = activeStepRef.current
+    if (activeStep.lessonId !== selectedLesson.id || activeStep.stepIndex !== currentStep) return
+    if (expectedStep && (expectedStep.lessonId !== activeStep.lessonId || expectedStep.stepIndex !== activeStep.stepIndex)) return
+    const stepKey = `${selectedLesson.id}-${currentStep}`
+    if (!stepCompletedRef.current[stepKey] || completedLessonIdsRef.current.has(selectedLesson.id)) return
+    if (stepAdvanceTimerRef.current !== null) clearTimeout(stepAdvanceTimerRef.current)
+    stepAdvanceTimerRef.current = null
+
     const next = currentStep + 1
     if (next < selectedLesson.steps.length) {
+      activeStepRef.current = { lessonId: selectedLesson.id, stepIndex: next }
       setCurrentStep(next)
-      const step = selectedLesson.steps[next]
-      setGame(new Chess(step.fen))
-    } else {
-      recordLessonCompletion(selectedLesson.id)
-      setXp(prev => prev + selectedLesson.xp)
+      setGame(new Chess(selectedLesson.steps[next].fen))
+    } else if (recordLessonCompletion(selectedLesson.id)) {
+      setXp(previous => previous + selectedLesson.xp)
       playGameEnd(true)
       playNotification()
     }
   }, [selectedLesson, currentStep, playGameEnd, playNotification, recordLessonCompletion])
 
   const prevStep = useCallback(() => {
-    if (currentStep > 0) {
-      const prev = currentStep - 1
-      setCurrentStep(prev)
-      const step = selectedLesson.steps[prev]
-      setGame(new Chess(step.fen))
-    }
+    if (!selectedLesson || currentStep <= 0) return
+    if (stepAdvanceTimerRef.current !== null) clearTimeout(stepAdvanceTimerRef.current)
+    stepAdvanceTimerRef.current = null
+    const previousStep = currentStep - 1
+    activeStepRef.current = { lessonId: selectedLesson.id, stepIndex: previousStep }
+    setCurrentStep(previousStep)
+    setGame(new Chess(selectedLesson.steps[previousStep].fen))
   }, [currentStep, selectedLesson])
 
   const handleBoardMove = useCallback((move, fen) => {
-    if (!move || !selectedLesson) return
-
+    if (activeModuleRef.current !== 'lessons' || !selectedLesson || selectedLesson.locked || !move || !fen) return
     const step = selectedLesson.steps[currentStep]
-    const newGame = new Chess(fen)
-    setGame(newGame)
+    const stepKey = `${selectedLesson.id}-${currentStep}`
+    const activeStep = activeStepRef.current
+    if (!step || activeStep.lessonId !== selectedLesson.id || activeStep.stepIndex !== currentStep) return
+    if (completedLessonIdsRef.current.has(selectedLesson.id) || lessonCompleted[selectedLesson.id] || stepCompletedRef.current[stepKey]) return
+    if (game.isGameOver() || game.turn() !== 'w' || move.color !== 'w') return
 
+    const validatedMove = validateLessonMoveFromFen(game.fen(), move, fen)
+    if (!validatedMove) return
+    const { game: nextGame, move: appliedMove } = validatedMove
     if (step.expectedMove) {
       const expectedMove = String(step.expectedMove).trim()
-      const moveMatches = move.to === expectedMove || `${move.from}${move.to}` === expectedMove || move.san === expectedMove || move.san.startsWith(`${expectedMove}=`)
-
-      if (moveMatches) {
-        if (move.flags.includes('c') || move.flags.includes('e')) {
-          playCapture()
-        } else {
-          playMove()
-        }
-        if (newGame.inCheck()) playNotification()
-
-        setStepCompleted(prev => ({ ...prev, [selectedLesson.id + '-' + currentStep]: true }))
-        setTimeout(nextStep, 500)
-      } else {
+      const moveMatches = appliedMove.to === expectedMove || `${appliedMove.from}${appliedMove.to}` === expectedMove || appliedMove.san === expectedMove || appliedMove.san.startsWith(`${expectedMove}=`)
+      if (!moveMatches) {
         playError()
         setGame(new Chess(step.fen))
+        return
       }
-    } else {
-      if (move.flags.includes('c') || move.flags.includes('e')) {
-        playCapture()
-      } else {
-        playMove()
-      }
-      setStepCompleted(prev => ({ ...prev, [selectedLesson.id + '-' + currentStep]: true }))
     }
-  }, [selectedLesson, currentStep, playMove, playCapture, playNotification, playError, nextStep])
+
+    setGame(nextGame)
+    if (appliedMove.flags.includes('c') || appliedMove.flags.includes('e')) playCapture()
+    else playMove()
+    if (nextGame.inCheck()) playNotification()
+    markStepCompleted(stepKey)
+
+    if (step.expectedMove) {
+      const expectedStep = { lessonId: selectedLesson.id, stepIndex: currentStep }
+      if (stepAdvanceTimerRef.current !== null) clearTimeout(stepAdvanceTimerRef.current)
+      stepAdvanceTimerRef.current = setTimeout(() => {
+        const active = activeStepRef.current
+        if (active.lessonId === expectedStep.lessonId && active.stepIndex === expectedStep.stepIndex) nextStep(expectedStep)
+      }, 500)
+    }
+  }, [selectedLesson, currentStep, game, lessonCompleted, playMove, playCapture, playNotification, playError, markStepCompleted, nextStep])
 
   const getLevelProgress = () => {
     const xpForLevel = level * 500
@@ -529,7 +589,7 @@ export default function LearnView({ socket, user, onNavigate }) {
               aria-selected={activeModule === module.id}
               className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-colors ${activeModule === module.id ? 'bg-komaru-accent text-komaru-bg shadow-lg' : 'text-komaru-textMuted hover:bg-komaru-bg hover:text-komaru-text'}`}
               data-testid={`learn-module-${module.id}`}
-              onClick={() => setActiveModule(module.id)}
+              onClick={() => selectLearningModule(module.id)}
               role="tab"
               type="button"
             >
@@ -670,6 +730,9 @@ export default function LearnView({ socket, user, onNavigate }) {
                         <button
                           key={i}
                           onClick={() => {
+                            if (stepAdvanceTimerRef.current !== null) clearTimeout(stepAdvanceTimerRef.current)
+                            stepAdvanceTimerRef.current = null
+                            activeStepRef.current = { lessonId: selectedLesson.id, stepIndex: i }
                             setCurrentStep(i)
                             setGame(new Chess(selectedLesson.steps[i].fen))
                           }}
@@ -711,7 +774,11 @@ export default function LearnView({ socket, user, onNavigate }) {
                   orientation="white"
                   flipped={false}
                   showCoords={true}
-                  enableSounds={true}
+                  enableSounds={false}
+                  timeControl={LEARN_BOARD_TIME_CONTROL}
+                  clockRunning={false}
+                  showTimerSidebar={false}
+                  gameDisabled={activeModule !== 'lessons' || game.isGameOver() || Boolean(lessonCompleted[selectedLesson.id]) || completedLessonIdsRef.current.has(selectedLesson.id) || Boolean(stepCompleted[selectedLesson.id + '-' + currentStep])}
                   highlightSquares={selectedLesson.steps[currentStep].highlightSquares}
                   lastMove={null}
                   check={game.inCheck()}
@@ -737,8 +804,8 @@ export default function LearnView({ socket, user, onNavigate }) {
                   </div>
 
                   <button
-                    onClick={nextStep}
-                    disabled={!stepCompleted[selectedLesson.id + '-' + currentStep] && currentStep < selectedLesson.steps.length - 1}
+                    onClick={() => nextStep()}
+                    disabled={!stepCompleted[selectedLesson.id + '-' + currentStep] || lessonCompleted[selectedLesson.id]}
                     className="btn-primary flex items-center gap-2 disabled:opacity-50"
                   >
                     {isRussian ? 'Далее' : 'Next'}

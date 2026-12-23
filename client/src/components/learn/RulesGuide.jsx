@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, CheckCircle2, RotateCcw, Sparkles, Trophy } from 'lucide-react'
 import { Chess } from 'chess.js'
 import ChessBoard from '../ChessBoard.jsx'
@@ -36,8 +36,31 @@ const COPY = {
   },
 }
 
+const RULES_BOARD_TIME_CONTROL = Object.freeze({ id: 'rules-untimed', label: 'Untimed', initial: 0, increment: 0 })
+
 function copyMoves(moves) {
   return moves.map(move => ({ from: move.from, to: move.to, promotion: move.promotion }))
+}
+
+export function validateRulesMoveFromFen(startFen, history, move, resultingFen) {
+  if (typeof startFen !== 'string' || !Array.isArray(history) || !move || typeof move.from !== 'string' || typeof move.to !== 'string' || typeof resultingFen !== 'string') return null
+  try {
+    const nextGame = new Chess(startFen)
+    for (const previousMove of copyMoves(history)) {
+      if (!nextGame.move(previousMove)) return null
+    }
+    if (nextGame.isGameOver() || nextGame.turn() !== 'w' || move.color !== 'w') return null
+    const legalMove = nextGame.moves({ verbose: true }).find(candidate => (
+      candidate.from === move.from && candidate.to === move.to && (candidate.promotion || null) === (move.promotion || null)
+    ))
+    if (!legalMove) return null
+    const appliedMove = nextGame.move({ from: legalMove.from, to: legalMove.to, promotion: legalMove.promotion })
+    if (!appliedMove || appliedMove.color !== 'w' || nextGame.fen() !== resultingFen) return null
+    if (typeof move.san === 'string' && move.san !== appliedMove.san) return null
+    return { game: nextGame, move: appliedMove }
+  } catch {
+    return null
+  }
 }
 
 export default function RulesGuide({ language = 'ru', onReward }) {
@@ -47,6 +70,7 @@ export default function RulesGuide({ language = 'ru', onReward }) {
   const [selectedExampleId, setSelectedExampleId] = useState(RULES[0].examples[0].id)
   const [visitedExamples, setVisitedExamples] = useState(() => new Set([`${RULES[0].id}:${RULES[0].examples[0].id}`]))
   const [learnedRules, setLearnedRules] = useState(() => new Set())
+  const learnedRulesRef = useRef(new Set())
   const [game, setGame] = useState(() => new Chess(RULES[0].examples[0].fen))
   const [boardKey, setBoardKey] = useState(0)
   const [ruleStatus, setRuleStatus] = useState('')
@@ -91,20 +115,18 @@ export default function RulesGuide({ language = 'ru', onReward }) {
     visitExample(selectedRule, example)
   }
 
-  const handleMove = (move) => {
-    if (!move) return
-    const nextGame = new Chess(selectedExample.fen)
-    for (const previousMove of copyMoves(game.history({ verbose: true }))) {
-      nextGame.move(previousMove)
-    }
-    nextGame.move({ from: move.from, to: move.to, promotion: move.promotion })
+  const handleMove = (move, fen) => {
+    if (!selectedRule || !selectedExample || learnedRulesRef.current.has(selectedRule.id) || game.isGameOver()) return
+    const validated = validateRulesMoveFromFen(selectedExample.fen, game.history({ verbose: true }), move, fen)
+    if (!validated) return
+    const { game: nextGame, move: appliedMove } = validated
     setGame(nextGame)
     visitExample(selectedRule, selectedExample)
     if (nextGame.isCheckmate()) setRuleStatus(copy.mate)
     else if (nextGame.isStalemate()) setRuleStatus(copy.stalemate)
     else if (nextGame.isDraw()) setRuleStatus(copy.draw)
     else if (nextGame.inCheck()) setRuleStatus(copy.check)
-    else setRuleStatus(`${move.san}. ${copy.move}`)
+    else setRuleStatus(`${appliedMove.san}. ${copy.move}`)
   }
 
   const resetExample = () => {
@@ -128,8 +150,10 @@ export default function RulesGuide({ language = 'ru', onReward }) {
   }
 
   const markLearned = () => {
-    const nextLearned = new Set(learnedRules)
+    if (!visitedCurrentRule || learnedRulesRef.current.has(selectedRule.id)) return
+    const nextLearned = new Set(learnedRulesRef.current)
     nextLearned.add(selectedRule.id)
+    learnedRulesRef.current = nextLearned
     setLearnedRules(nextLearned)
     if (nextLearned.size === RULES.length && !rewardClaimed) {
       const awarded = onReward?.(20, 'learn:module:rules:v1')
@@ -216,11 +240,14 @@ export default function RulesGuide({ language = 'ru', onReward }) {
               orientation="white"
               flipped={false}
               showCoords={true}
-              enableSounds={true}
+              enableSounds={false}
+              timeControl={RULES_BOARD_TIME_CONTROL}
+              clockRunning={false}
+              showTimerSidebar={false}
               highlightSquares={selectedExample.highlights}
               lastMove={null}
               check={game.inCheck()}
-              gameDisabled={game.isGameOver()}
+              gameDisabled={game.isGameOver() || game.turn() !== 'w' || learnedRules.has(selectedRule.id) || learnedRulesRef.current.has(selectedRule.id)}
               whiteName={isRu ? 'Белые' : 'White'}
               blackName={isRu ? 'Чёрные' : 'Black'}
             />

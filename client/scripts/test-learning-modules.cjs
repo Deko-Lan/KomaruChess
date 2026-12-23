@@ -42,6 +42,7 @@ function auditPositions() {
     const fens = [...source.matchAll(/\bfen:\s*'([^']+)'/g)].map(match => match[1])
     for (const fen of fens) {
       assert.doesNotThrow(() => new Chess(fen), `${relativePath} contains an invalid FEN: ${fen}`)
+      if (relativePath === 'src/components/views/Learn.jsx') assert.equal(fen.split(' ')[1], 'w', `lesson should start with White to move: ${fen}`)
       checked += 1
     }
   }
@@ -112,6 +113,35 @@ async function main() {
     await page.getByText('Играть как гость', { exact: true }).click()
     await page.getByRole('button', { name: 'Обучение', exact: true }).click()
     await page.getByTestId('learn-glossary').waitFor()
+    if (process.env.E2E_PREVIEW !== '1') {
+      const moveGuardResults = await page.evaluate(async () => {
+        const [{ validateLessonMoveFromFen }, { validateRulesMoveFromFen }] = await Promise.all([
+          import('/src/components/views/Learn.jsx'),
+          import('/src/components/learn/RulesGuide.jsx'),
+        ])
+        const startFen = '4k3/p7/8/8/8/8/7P/4K3 w - - 0 1'
+        const afterKingMove = '4k3/p7/8/8/8/8/7P/3K4 b - - 1 1'
+        const legalWhiteMove = { from: 'e1', to: 'd1', color: 'w', san: 'Kd1' }
+        const illegalMove = { from: 'e1', to: 'a8', color: 'w', san: 'Ka8' }
+        const blackMove = { from: 'e8', to: 'd8', color: 'b', san: 'Kd8' }
+        const stalemateFen = 'k7/8/1QK5/8/8/8/8/8 b - - 0 1'
+        const result = (value) => Boolean(value)
+        return {
+          lessonLegal: result(validateLessonMoveFromFen(startFen, legalWhiteMove, afterKingMove)),
+          lessonIllegal: result(validateLessonMoveFromFen(startFen, illegalMove, afterKingMove)),
+          lessonOutOfTurn: result(validateLessonMoveFromFen(startFen, blackMove, afterKingMove)),
+          lessonMismatchedFen: result(validateLessonMoveFromFen(startFen, legalWhiteMove, startFen)),
+          rulesLegal: result(validateRulesMoveFromFen(startFen, [], legalWhiteMove, afterKingMove)),
+          rulesIllegal: result(validateRulesMoveFromFen(startFen, [], illegalMove, afterKingMove)),
+          rulesOutOfTurn: result(validateRulesMoveFromFen(startFen, [], blackMove, afterKingMove)),
+          rulesCompleted: result(validateRulesMoveFromFen(stalemateFen, [], blackMove, stalemateFen)),
+        }
+      })
+      assert.deepEqual(moveGuardResults, { lessonLegal: true, lessonIllegal: false, lessonOutOfTurn: false, lessonMismatchedFen: false, rulesLegal: true, rulesIllegal: false, rulesOutOfTurn: false, rulesCompleted: false }, 'lesson and Rules handlers should reject invalid, out-of-turn, mismatched, and completed moves')
+      console.log('PASS direct lesson and Rules move-guard cases')
+    } else {
+      console.log('SKIP source-module guard imports in production preview')
+    }
     assert.equal(await page.evaluate(() => sessionStorage.getItem('komaru_learn_module')), null, 'Learn should consume and clear the requested module')
     assert.equal(await page.getByTestId('learn-module-glossary').getAttribute('aria-selected'), 'true')
     console.log('PASS sessionStorage module selection and clearing')
@@ -133,6 +163,19 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('[data-testid="rules-board"] [data-legal-move="d2"]'))
     await rulesBoard.locator('rect[data-square="d2"]').click()
     await page.waitForFunction(previousFen => document.querySelector('[data-testid="rules-board"] svg[data-testid="chessboard"]')?.getAttribute('data-fen') !== previousFen, initialKingFen)
+    const blackToMoveFen = await rulesBoard.getAttribute('data-fen')
+    await rulesBoard.locator('rect[data-square="d2"]').click()
+    await rulesBoard.locator('rect[data-square="d3"]').click()
+    assert.equal(await rulesBoard.getAttribute('data-fen'), blackToMoveFen, 'out-of-turn rule input should not change the position')
+    await page.getByTestId('rules-mark-learned').click()
+    await page.waitForFunction(() => document.querySelector('[data-testid="rules-progress"]')?.textContent.includes('1/13'))
+    assert.match(await page.getByTestId('rules-progress').innerText(), /1\/13/)
+    const learnedKingFen = await rulesBoard.getAttribute('data-fen')
+    await rulesBoard.locator('rect[data-square="d2"]').click()
+    await rulesBoard.locator('rect[data-square="d3"]').click()
+    assert.equal(await rulesBoard.getAttribute('data-fen'), learnedKingFen, 'a learned rule example should reject further board moves')
+    assert.match(await page.getByTestId('rules-progress').innerText(), /1\/13/)
+    console.log('PASS out-of-turn and learned-rule actions leave Rules state unchanged')
     await page.getByTestId('rules-topic-draws').click()
     await page.getByTestId('rules-example-draw-repetition').click()
     await page.getByTestId('rules-show-repetition').click()
@@ -197,15 +240,38 @@ async function main() {
     await page.getByTestId('learn-module-lessons').click()
     await page.getByRole('button', { name: /Как ходят фигуры/ }).click()
     const lessonBoard = page.locator('svg[data-testid="chessboard"]')
+    const walletBeforeIllegalLessonMove = await page.getByTestId('learn-wallet-balance').innerText()
+    const lessonStartFen = await lessonBoard.getAttribute('data-fen')
+    await lessonBoard.locator('rect[data-square="e1"]').click()
+    await lessonBoard.locator('rect[data-square="a8"]').click()
+    assert.equal(await lessonBoard.getAttribute('data-fen'), lessonStartFen, 'an illegal lesson move should not change the position')
+    assert.equal(await page.getByRole('button', { name: 'Далее', exact: true }).isDisabled(), true, 'an illegal move should not complete a lesson step')
+    assert.equal(await page.getByTestId('learn-wallet-balance').innerText(), walletBeforeIllegalLessonMove, 'an illegal move should not change the wallet')
+    console.log('PASS illegal lesson move leaves board and wallet unchanged')
     const playLessonMove = async (from, to) => {
+      const beforeFen = await lessonBoard.getAttribute('data-fen')
       await lessonBoard.locator(`rect[data-square="${from}"]`).click()
       await page.waitForFunction(square => document.querySelector(`[data-testid="chessboard"] [data-legal-move="${square}"]`), to)
       await lessonBoard.locator(`rect[data-square="${to}"]`).click()
+      await page.waitForFunction(previousFen => document.querySelector('svg[data-testid="chessboard"]')?.getAttribute('data-fen') !== previousFen, beforeFen)
     }
     const lessonMoves = [['e1', 'd1'], ['d4', 'd5'], ['d4', 'd5'], ['d4', 'e5'], ['d4', 'f5'], ['d4', 'd5']]
     for (let index = 0; index < lessonMoves.length - 1; index += 1) {
       await playLessonMove(...lessonMoves[index])
-      await page.getByRole('button', { name: 'Далее', exact: true }).click()
+      await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim().startsWith('Далее') && !button.disabled))
+      if (index === 0) {
+        const completedStepFen = await lessonBoard.getAttribute('data-fen')
+        await lessonBoard.locator('rect[data-square="d1"]').click()
+        await lessonBoard.locator('rect[data-square="d2"]').click()
+        assert.equal(await lessonBoard.getAttribute('data-fen'), completedStepFen, 'a completed lesson step should reject further moves')
+        assert.equal(await page.getByTestId('learn-wallet-balance').innerText(), walletBeforeIllegalLessonMove)
+        console.log('PASS completed lesson step blocks further moves')
+      }
+      const lessonNextButton = page.getByRole('button', { name: 'Далее', exact: true })
+      const lessonNextEnabled = await lessonNextButton.isEnabled()
+      console.log(`lesson step ${index + 1}: next enabled=${lessonNextEnabled}, fen=${await lessonBoard.getAttribute('data-fen')}`)
+      assert.equal(lessonNextEnabled, true, `valid lesson move should complete step ${index + 1}`)
+      await lessonNextButton.click()
       await page.getByText(`Шаг ${index + 2} из 6`, { exact: true }).waitFor()
     }
     await playLessonMove(...lessonMoves.at(-1))

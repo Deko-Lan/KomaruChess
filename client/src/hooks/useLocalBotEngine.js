@@ -68,6 +68,7 @@ function commitBotMove(request, searchPayload, refs) {
     move = legalMoves.find(candidate => sameMove(candidate, proposedMove)) || legalMoves[0]
   }
 
+  const beforeFen = game.fen()
   let applied = null
   try {
     applied = applyMove(game, move)
@@ -84,7 +85,7 @@ function commitBotMove(request, searchPayload, refs) {
   }
 
   const fen = game.fen()
-  refs.onMoveMadeRef.current?.({ ...applied }, fen, result)
+  refs.onMoveMadeRef.current?.({ ...applied }, fen, result, beforeFen)
   if (game.isGameOver()) refs.onGameEndRef.current?.(getGameResult(game))
 }
 
@@ -147,6 +148,7 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd, { chess960 
   const applyPlayerMove = useCallback((move) => {
     if (!gameRef.current || movePendingRef.current) return null
     const game = gameRef.current
+    const beforeFen = game.fen()
     let applied
     try {
       applied = applyMove(game, move)
@@ -155,7 +157,7 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd, { chess960 
     }
     if (!applied) return null
     const fen = game.fen()
-    onMoveMadeRef.current?.({ ...applied }, fen, null)
+    onMoveMadeRef.current?.({ ...applied }, fen, null, beforeFen)
     return fen
   }, [])
 

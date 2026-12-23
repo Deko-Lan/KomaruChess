@@ -4,6 +4,7 @@ import ChessBoard from '../ChessBoard'
 import { createChessGame } from '../../utils/chessVariant.js'
 import { formatTimeShort } from '../../utils/chess'
 import { getMoveQualityClass, getMoveQualityLabel } from '../../utils/chess'
+import { classifyMoveQuality, evaluateMoveQuality } from '../../utils/botSearch.js'
 import { useAudio } from '../../hooks/useAudio'
 
 // Mock Stockfish evaluation data for demo
@@ -118,38 +119,31 @@ export default function AnalysisView({ socket, user, onNavigate }) {
     setGame(newGame)
     setLastMove(move)
 
-    // Classify move quality based on evaluation change
-    if (evaluation && bestLines.length > 0) {
-      const bestMove = bestLines[0].move
-      const playedMove = move.san
-      let quality = 'good'
-
-      if (playedMove === bestMove) {
-        quality = Math.random() > 0.7 ? 'brilliant' : 'best'
-      } else {
-        const scoreDiff = Math.abs(evaluation.score)
-        if (scoreDiff > 2) quality = 'blunder'
-        else if (scoreDiff > 1) quality = 'mistake'
-        else if (scoreDiff > 0.5) quality = 'inaccuracy'
-        else quality = 'good'
+    const moveEvaluation = evaluateMoveQuality(game, newGame, move, {}, { chess960: analysisChess960 })
+    const playedMove = move.san
+    const quality = classifyMoveQuality(moveEvaluation.loss, moveEvaluation)
+    const playedPly = game.history().length
+    const moveKey = Math.floor(playedPly / 2) + 1 + (move.color === 'b' ? 0.5 : 0)
+    setMoveClassifications(prev => ({
+      ...prev,
+      [moveKey]: {
+        move: playedMove,
+        quality,
+        evaluation: moveEvaluation.afterScore,
+        beforeScore: moveEvaluation.beforeScore,
+        afterScore: moveEvaluation.afterScore,
+        loss: moveEvaluation.loss,
       }
+    }))
 
-      const playedPly = game.history().length
-      const moveKey = Math.floor(playedPly / 2) + 1 + (move.color === 'b' ? 0.5 : 0)
-      setMoveClassifications(prev => ({
-        ...prev,
-        [moveKey]: { move: playedMove, quality, evaluation: evaluation.score }
-      }))
-
-      // Play sound
-      if (move.flags.includes('c') || move.flags.includes('e')) {
-        playCapture()
-      } else {
-        playMove()
-      }
-      if (newGame.inCheck()) playCheck()
+    // Play sound
+    if (move.flags.includes('c') || move.flags.includes('e')) {
+      playCapture()
+    } else {
+      playMove()
     }
-  }, [evaluation, bestLines, playMove, playCapture, playCheck, game, analysisStartFen, analysisChess960])
+    if (newGame.inCheck()) playCheck()
+  }, [playMove, playCapture, playCheck, game, analysisStartFen, analysisChess960])
 
   const handleUndo = useCallback(() => {
     const history = game.history({ verbose: true })
@@ -310,9 +304,9 @@ export default function AnalysisView({ socket, user, onNavigate }) {
       </div>
 
       {/* Main Layout: Board + Engine Panel */}
-      <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div data-testid="analysis-game-layout" className="komaru-game-layout" style={showEnginePanel ? undefined : { gridTemplateColumns: 'minmax(0, 1fr)' }}>
         {/* Board Area */}
-        <div className={`${showEnginePanel ? 'lg:col-span-1' : 'lg:col-span-2'} flex min-w-0 flex-col gap-4`}>
+        <div className="komaru-game-layout__board flex min-w-0 flex-col gap-4">
           {/* Evaluation Bar */}
           <div className="card p-4">
             <div className="flex items-center justify-between mb-3">
@@ -465,7 +459,8 @@ export default function AnalysisView({ socket, user, onNavigate }) {
 
         {/* Engine Panel */}
         {showEnginePanel && (
-          <div className="flex min-w-0 flex-col gap-4">
+          <aside data-testid="analysis-engine-panel" className="komaru-game-panel">
+            <div className="komaru-game-panel__scroll flex min-w-0 flex-col gap-4">
             {/* Top Lines */}
             <div className="card flex-1 overflow-hidden">
               <div className="p-4 border-b border-komaru-border flex items-center justify-between">
@@ -624,7 +619,8 @@ export default function AnalysisView({ socket, user, onNavigate }) {
                 </div>
               </div>
             </div>
-          </div>
+            </div>
+          </aside>
         )}
       </div>
     </div>
