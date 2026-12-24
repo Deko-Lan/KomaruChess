@@ -10,6 +10,7 @@ import { useAuth } from '../../context/AuthContext'
 import { awardKomaruCoins } from '../../utils/komaruWallet'
 import { getDailyPuzzleForDate, getLocalDateKey, getRushDurationSeconds, readRushHighScores, survivalRunIsOver, writeRushHighScores } from '../../utils/puzzleModes'
 import { EXCLUSIVE_BOTS } from '../../utils/chess'
+import { EXCLUSIVE_PIECE_SETS, PUZZLES_PER_REWARD } from '../../utils/pieceSets'
 import { EASY_PUZZLES } from '../../utils/easyPuzzles'
 
 // Harder puzzles; the easy ones come first in PUZZLES.
@@ -80,6 +81,46 @@ const PUZZLE_RUSH_PUZZLES = [
 ]
 
 const puzzleProgressKey = (userId) => `komaru_solved_puzzles:${userId || 'guest'}`
+// Practice is limited to 5 solved puzzles per local day; the counter is stored with its date (YYYY-MM-DD).
+export const DAILY_PUZZLE_LIMIT = 5
+const dailyCountKey = (userId) => `komaru_puzzles_daily:${userId || 'guest'}`
+function readDailyPuzzleCount(userId) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(dailyCountKey(userId)) || 'null')
+    return stored?.date === getLocalDateKey() && Number.isFinite(stored.count) ? Math.max(0, stored.count) : 0
+  } catch { return 0 }
+}
+function bumpDailyPuzzleCount(userId) {
+  const next = readDailyPuzzleCount(userId) + 1
+  try { localStorage.setItem(dailyCountKey(userId), JSON.stringify({ date: getLocalDateKey(), count: next })) } catch {}
+  return next
+}
+function formatCountdown(milliseconds) {
+  const total = Math.max(0, Math.floor(milliseconds / 1000))
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${pad(Math.floor(total / 3600))}:${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`
+}
+function DailyLimitPlate({ isRussian, onExpire }) {
+  const [remaining, setRemaining] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now })
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const now = new Date()
+      const left = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now
+      setRemaining(left)
+      if (left <= 1000) onExpire?.()
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [onExpire])
+  return (
+    <div data-testid="daily-limit-plate" role="status" className="rounded-xl border border-komaru-accent/40 bg-komaru-accent/10 p-5 text-center">
+      <CalendarDays className="mx-auto h-8 w-8 text-komaru-accent" aria-hidden="true" />
+      <p className="mt-2 font-semibold text-komaru-text">{isRussian ? `Дневной лимит (${DAILY_PUZZLE_LIMIT}/${DAILY_PUZZLE_LIMIT} задач) выполнен! Новые задачи откроются завтра` : `Daily limit (${DAILY_PUZZLE_LIMIT}/${DAILY_PUZZLE_LIMIT} puzzles) reached! New puzzles unlock tomorrow`}</p>
+      <p className="mt-1 text-sm text-komaru-textMuted">{isRussian ? 'До новых задач:' : 'Until new puzzles:'} <span data-testid="daily-limit-countdown" className="font-mono tabular-nums text-komaru-text">{formatCountdown(remaining)}</span></p>
+      <p className="mt-1 text-xs text-komaru-textMuted">{isRussian ? '«Задача дня», рывок и соло-шахматы остаются доступными.' : 'The daily puzzle, Rush and Solo Chess stay available.'}</p>
+    </div>
+  )
+}
+
 const puzzleIndexKey = (userId) => `komaru_puzzle_index:${userId || 'guest'}`
 const readPuzzleIndex = (userId) => {
   try {
@@ -130,6 +171,7 @@ export default function PuzzlesView({ user, onNavigate }) {
   const [streak, setStreak] = useState(0)
   const [totalSolved, setTotalSolved] = useState(() => readPuzzleCount(user?.id, user?.puzzlesSolved))
   const [unlockNotice, setUnlockNotice] = useState(null)
+  const [dailyCount, setDailyCount] = useState(() => readDailyPuzzleCount(user?.id))
   const [rating, setRating] = useState(1500)
   const [dailyDateKey, setDailyDateKey] = useState(() => getLocalDateKey())
 
@@ -172,11 +214,11 @@ export default function PuzzlesView({ user, onNavigate }) {
     updateUser({ puzzlesSolved: nextCount })
     if (rewardId) awardPuzzleCoins(3, rewardId)
 
-    const previousUnlocked = Math.floor(previousCount / 3)
-    const nextUnlocked = Math.floor(nextCount / 3)
+    const previousUnlocked = Math.floor(previousCount / PUZZLES_PER_REWARD)
+    const nextUnlocked = Math.floor(nextCount / PUZZLES_PER_REWARD)
     const newlyUnlockedBot = EXCLUSIVE_BOTS[nextUnlocked - 1]
     if (nextUnlocked > previousUnlocked && newlyUnlockedBot) {
-      setUnlockNotice({ bot: newlyUnlockedBot, count: nextCount })
+      setUnlockNotice({ bot: newlyUnlockedBot, pieceSet: EXCLUSIVE_PIECE_SETS[nextUnlocked - 1] || null, count: nextCount })
     }
     return true
   }, [userId, user?.puzzlesSolved, totalSolved, updateUser, awardPuzzleCoins])
@@ -288,6 +330,7 @@ export default function PuzzlesView({ user, onNavigate }) {
       setSolved(true)
       setStreak(prev => prev + 1)
       recordPuzzleSolve(puzzle.id, `puzzle:practice:${userId}:${puzzle.id}`)
+      setDailyCount(bumpDailyPuzzleCount(userId))
       setRating(prev => prev + 12)
       playGameEnd(true)
       playNotification()
@@ -338,13 +381,15 @@ export default function PuzzlesView({ user, onNavigate }) {
   }, [rushGame, currentRushPuzzle, rushMoveIndex, rushSolved, rushActive, rushMistakes, rushMode, rushPuzzleIndex, rushScore, userId, endRush, playMove, playCapture, playCheck, playNotification, playError, loadRushPuzzle, recordPuzzleSolve])
 
   // The next puzzle opens only after solving this one, or after revealing its solution (no reward then).
+  const dailyLimitReached = dailyCount >= DAILY_PUZZLE_LIMIT
+  useEffect(() => { setDailyCount(readDailyPuzzleCount(user?.id)) }, [dailyDateKey, user?.id])
   const handleNextPuzzle = useCallback(() => {
-    if (!(solved || solutionRevealed)) return
+    if (!(solved || solutionRevealed) || dailyLimitReached) return
     if (currentPuzzleIndex + 1 < PUZZLES.length) {
       setCurrentPuzzleIndex(prev => prev + 1)
       loadPracticePuzzle(currentPuzzleIndex + 1)
     }
-  }, [currentPuzzleIndex, loadPracticePuzzle, solved, solutionRevealed])
+  }, [currentPuzzleIndex, loadPracticePuzzle, solved, solutionRevealed, dailyLimitReached])
 
   const handleRevealSolution = useCallback(() => {
     if (solved) return
@@ -403,10 +448,13 @@ export default function PuzzlesView({ user, onNavigate }) {
       <div className="card p-4">
         <div className="flex items-center justify-between gap-3 text-sm">
           <span className="text-komaru-text">{isRussian ? 'Решено задач:' : 'Puzzles solved:'} <strong>{totalSolved}</strong></span>
-          <span className="text-komaru-textMuted">{isRussian ? 'До следующего бота:' : 'Until the next bot:'} {totalSolved % 3}/3</span>
+          <span data-testid="daily-limit-counter" className="text-komaru-textMuted">{isRussian ? 'Сегодня:' : 'Today:'} <strong className="text-komaru-text">{Math.min(dailyCount, DAILY_PUZZLE_LIMIT)} / {DAILY_PUZZLE_LIMIT}</strong> {isRussian ? 'задач' : 'puzzles'}</span>
         </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-komaru-bg" role="progressbar" aria-valuenow={totalSolved % 3} aria-valuemin={0} aria-valuemax={3} aria-label={isRussian ? 'Прогресс разблокировки бота' : 'Bot unlock progress'}>
-          <div className="h-full rounded-full bg-komaru-accent transition-[width] duration-300" style={{ width: `${(totalSolved % 3) * 100 / 3}%` }} />
+        <div className="mt-2 flex items-center justify-between gap-3 text-xs text-komaru-textMuted">
+          <span data-testid="reward-progress-label">{isRussian ? `Решено ${totalSolved % PUZZLES_PER_REWARD}/${PUZZLES_PER_REWARD} задач до следующей награды (бот + набор фигур)` : `Solved ${totalSolved % PUZZLES_PER_REWARD}/${PUZZLES_PER_REWARD} puzzles until the next reward (bot + piece set)`}</span>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-komaru-bg" role="progressbar" aria-valuenow={totalSolved % PUZZLES_PER_REWARD} aria-valuemin={0} aria-valuemax={PUZZLES_PER_REWARD} aria-label={isRussian ? 'Прогресс до следующей награды' : 'Progress to the next reward'}>
+          <div className="h-full rounded-full bg-komaru-accent transition-[width] duration-300" style={{ width: `${(totalSolved % PUZZLES_PER_REWARD) * 100 / PUZZLES_PER_REWARD}%` }} />
         </div>
       </div>
 
@@ -417,6 +465,7 @@ export default function PuzzlesView({ user, onNavigate }) {
             <Star className="mt-1 h-5 w-5 shrink-0 text-komaru-accent" />
             <div className="min-w-0 flex-1">
               <p className="font-semibold text-komaru-text">{isRussian ? 'Открыт новый эксклюзивный бот:' : 'New exclusive bot unlocked:'} {unlockNotice.bot.name}</p>
+              {unlockNotice.pieceSet && <p className="mt-1 text-sm text-komaru-text">{isRussian ? 'И новый набор фигур:' : 'And a new piece set:'} {unlockNotice.pieceSet.label}</p>}
               <p className="mt-1 text-sm text-komaru-textMuted">{isRussian ? 'Решено задач:' : 'Puzzles solved:'} {unlockNotice.count}.</p>
               <button onClick={() => {
                 try { sessionStorage.setItem('komaru_unlock_bot', unlockNotice.bot.id) } catch {}
@@ -522,14 +571,14 @@ export default function PuzzlesView({ user, onNavigate }) {
               </div>
 
               <div className="mt-6 space-y-2">
-                <button data-testid="puzzle-show-solution" onClick={handleRevealSolution} disabled={solved || solutionRevealed} className="w-full btn-outline">
+                <button data-testid="puzzle-show-solution" onClick={handleRevealSolution} disabled={solved || solutionRevealed || dailyLimitReached} className="w-full btn-outline">
                   {isRussian ? 'Показать решение' : 'Show solution'}
                 </button>
                 <button onClick={handleRetryPuzzle} disabled={!failed} className="w-full btn-outline">
                   <RotateCw className="w-4 h-4 mr-1" />
                   {t('retry')}
                 </button>
-                <button data-testid="puzzle-next" onClick={handleNextPuzzle} disabled={!(solved || solutionRevealed) || currentPuzzleIndex >= PUZZLES.length - 1} className="w-full btn-primary">
+                <button data-testid="puzzle-next" onClick={handleNextPuzzle} disabled={!(solved || solutionRevealed) || currentPuzzleIndex >= PUZZLES.length - 1 || dailyLimitReached} className="w-full btn-primary">
                   <SkipForward className="w-4 h-4 mr-1" />
                   {isRussian ? 'Следующая задача' : 'Next puzzle'}
                 </button>
@@ -559,8 +608,10 @@ export default function PuzzlesView({ user, onNavigate }) {
                 </div>
               </div>
 
+              {dailyLimitReached && <div className="mb-4"><DailyLimitPlate isRussian={isRussian} onExpire={() => setDailyCount(readDailyPuzzleCount(user?.id))} /></div>}
               <ChessBoard
                 showEndEffect={false}
+                gameDisabled={dailyLimitReached && !solved}
                 game={game}
                 onMove={handlePracticeMove}
                 onGameEnd={() => {}}

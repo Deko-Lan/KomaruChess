@@ -326,6 +326,190 @@ const FLAGS = {
       <Star cx={8.6} cy={10} r={1.1} fill="#FCD116" />
     </>
   ),
+  // --- flags added for every interface language (countries, then regional flags) ---
+  IR: () => (
+    <>
+      {hBands(['#239F40', '#FFFFFF', '#DA0000'])}
+      <circle cx="15" cy="10" r="2.2" fill="none" stroke="#DA0000" strokeWidth="0.9" />
+    </>
+  ),
+  PK: () => (
+    <>
+      <rect width={W} height={H} fill="#01411C" />
+      <rect width="7.5" height={H} fill="#FFFFFF" />
+      {crescent(19, 10, 5, '#FFFFFF', '#01411C', 0.28)}
+      <Star cx={22.6} cy={6.6} r={1.8} />
+    </>
+  ),
+  BD: () => (
+    <>
+      <rect width={W} height={H} fill="#006A4E" />
+      <circle cx="13.5" cy="10" r="5.6" fill="#F42A41" />
+    </>
+  ),
+  LK: () => (
+    <>
+      <rect width={W} height={H} fill="#FFBE29" />
+      <rect x="1" y="1" width="28" height="18" fill="#8D153A" />
+      <rect x="1" y="1" width="3.2" height="18" fill="#00534E" />
+      <rect x="4.2" y="1" width="3.2" height="18" fill="#EB7400" />
+      <path d="M12 6.5q4-3 8 0 2 3.5 0 7-4 2.5-8 0-2-3.5 0-7z" fill="#FFBE29" />
+    </>
+  ),
+  NP: () => (
+    <>
+      <rect width={W} height={H} fill="#FFFFFF" opacity="0" />
+      <path d="M5 0.8L24.5 9.6H12.2L24.5 19.2H5Z" fill="#DC143C" stroke="#003893" strokeWidth="1.3" strokeLinejoin="round" />
+      <circle cx="9.2" cy="7.4" r="1.5" fill="#fff" />
+      <circle cx="9.2" cy="14.6" r="1.7" fill="#fff" />
+    </>
+  ),
+  MM: () => (
+    <>
+      {hBands(['#FECB00', '#34B232', '#EA2839'])}
+      <Star cx={15} cy={10.6} r={6.6} />
+    </>
+  ),
+  KH: () => (
+    <>
+      {hBands(['#032EA1', '#E00025', '#032EA1'], [1, 2, 1])}
+      <path d="M9.5 13.2h11v-1.4h-1.3V9.8h-1.2V8h-1V6h-1.2V4.8h-.9V6h-1.2V8h-1v1.8h-1.2v2H10.8z" fill="#FFFFFF" />
+    </>
+  ),
+  LA: () => (
+    <>
+      {hBands(['#CE1126', '#002868', '#CE1126'], [1, 2, 1])}
+      <circle cx="15" cy="10" r="3.9" fill="#FFFFFF" />
+    </>
+  ),
+  ET: () => (
+    <>
+      {hBands(['#078930', '#FCDD09', '#DA121A'])}
+      <circle cx="15" cy="10" r="4.8" fill="#0F47AF" />
+      <Star cx={15} cy={10.2} r={3.4} fill="#FCDD09" />
+    </>
+  ),
+  KE: () => (
+    <>
+      {hBands(['#000000', '#FFFFFF', '#BB0000', '#FFFFFF', '#006600'], [6, 1, 6, 1, 6])}
+      <ellipse cx="15" cy="10" rx="2.8" ry="5.6" fill="#BB0000" stroke="#000" strokeWidth="0.7" />
+      <path d="M15 4.6V15.4M12.8 10h4.4" stroke="#fff" strokeWidth="0.7" />
+    </>
+  ),
+  NG: () => vBands(['#008751', '#FFFFFF', '#008751']),
+  ZA: () => (
+    <>
+      <rect width={W} height="10" fill="#DE3831" />
+      <rect y="10" width={W} height="10" fill="#002395" />
+      <path d="M0 1L10.5 10L0 19M10.5 10H30" fill="none" stroke="#FFFFFF" strokeWidth="5.2" />
+      <path d="M0 1L10.5 10L0 19M10.5 10H30" fill="none" stroke="#007A4D" strokeWidth="3.2" />
+      <path d="M0 3.8L6.4 10L0 16.2Z" fill="#000" stroke="#FFB612" strokeWidth="1" />
+    </>
+  ),
+  AL: () => (
+    <>
+      <rect width={W} height={H} fill="#E41E20" />
+      <path d="M15 5.4l-2.2 1.6-2.6-1.2.8 2.4-1.8 2 2.4.6.4 2.8 3 -.8 3 .8.4-2.8 2.4-.6-1.8-2 .8-2.4-2.6 1.2z" fill="#000" />
+    </>
+  ),
+  MK: () => (
+    <>
+      <rect width={W} height={H} fill="#D20000" />
+      {radial(15, 10, 3, 22, 8, '#FFE600', 1.7)}
+      <circle cx="15" cy="10" r="3.2" fill="#FFE600" stroke="#D20000" strokeWidth="0.8" />
+    </>
+  ),
+  MT: () => (
+    <>
+      {vBands(['#FFFFFF', '#CF142B'])}
+      <path d="M3 2.2h3.2v1.2h1.2v3.2H6.2v1.2H3V6.6H1.8V3.4H3z" fill="#9AA0A6" stroke="#6B7280" strokeWidth="0.3" />
+    </>
+  ),
+  IS: () => (
+    <>
+      <rect width={W} height={H} fill="#02529C" />
+      <path d="M0 10H30M10 0V20" stroke="#FFFFFF" strokeWidth="5" />
+      <path d="M0 10H30M10 0V20" stroke="#DC1E35" strokeWidth="2.4" />
+    </>
+  ),
+  FO: () => (
+    <>
+      <rect width={W} height={H} fill="#FFFFFF" />
+      <path d="M0 10H30M10 0V20" stroke="#005EB8" strokeWidth="5.4" />
+      <path d="M0 10H30M10 0V20" stroke="#EF303E" strokeWidth="2.6" />
+    </>
+  ),
+  GL: () => (
+    <>
+      {hBands(['#FFFFFF', '#D00C33'])}
+      <path d="M6.8 10a5.6 5.6 0 0 1 11.2 0z" fill="#D00C33" />
+      <path d="M6.8 10a5.6 5.6 0 0 0 11.2 0z" fill="#FFFFFF" />
+    </>
+  ),
+  'ES-CT': () => hBands(['#FCDD09', '#DA121A', '#FCDD09', '#DA121A', '#FCDD09', '#DA121A', '#FCDD09', '#DA121A', '#FCDD09']),
+  'ES-PV': () => (
+    <>
+      <rect width={W} height={H} fill="#D52B1E" />
+      <path d="M0 0L30 20M30 0L0 20" stroke="#FFFFFF" strokeWidth="1.6" />
+      <path d="M0 10H30M15 0V20" stroke="#009B48" strokeWidth="2" />
+      <path d="M0 10H30M15 0V20" stroke="#FFFFFF" strokeWidth="0" />
+    </>
+  ),
+  'ES-GA': () => (
+    <>
+      <rect width={W} height={H} fill="#FFFFFF" />
+      <path d="M0 0H4.6L30 17V20H25.4L0 3Z" fill="#0066B3" />
+    </>
+  ),
+  'GB-WLS': () => (
+    <>
+      {hBands(['#FFFFFF', '#00AB39'])}
+      <path d="M7 12.6q2-5.6 6-5.2l3-2.6 1.2 2.4q3.2-.8 5.8 1.6 1.4 1.4.6 3.2-2.6.4-4 1.6l-1.4-1.6q-3 1.2-5.8.8L9 14.8z" fill="#D30731" stroke="#8A0420" strokeWidth="0.35" />
+    </>
+  ),
+  'GB-SCT': () => (
+    <>
+      <rect width={W} height={H} fill="#0065BD" />
+      <path d="M0 0L30 20M30 0L0 20" stroke="#FFFFFF" strokeWidth="3.2" />
+    </>
+  ),
+  'FR-BRE': () => (
+    <>
+      {hBands(['#000000', '#FFFFFF', '#000000', '#FFFFFF', '#000000', '#FFFFFF', '#000000', '#FFFFFF', '#000000'])}
+      <rect width="11.2" height="11.2" fill="#FFFFFF" />
+      {[[2.4, 2.4], [5.6, 2.4], [8.8, 2.4], [4, 6.4], [7.2, 6.4], [2.4, 9.6]].map(([x, y], i) => <path key={i} d={`M${x} ${y - 1.1}l.5 1.1h-1z M${x - .45} ${y}h.9v1h-.9z`} fill="#000" />)}
+    </>
+  ),
+  'FR-OCC': () => (
+    <>
+      <rect width={W} height={H} fill="#D3141B" />
+      <circle cx="15" cy="10" r="5.4" fill="none" stroke="#FCDD09" strokeWidth="1.4" />
+      <path d="M15 1.6V18.4M6.6 10H23.4" stroke="#FCDD09" strokeWidth="1.8" />
+      {[[15, 1.6], [15, 18.4], [6.6, 10], [23.4, 10]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="1.4" fill="#FCDD09" />)}
+    </>
+  ),
+  'FR-COR': () => (
+    <>
+      <rect width={W} height={H} fill="#FFFFFF" />
+      <path d="M11.4 11.6q-.2-4.8 3.6-5.6 4-.8 5.2 3.2l1.4 1.2-1.8.6q-.4 2.6-3.2 3.4l-.6 1.4-2-.8q-2.4-.6-2.6-3.4z" fill="#111" />
+      <path d="M11.8 8.2q4-2.6 8.2.4l-.4 1.4q-3.8-2.4-7.6-.4z" fill="#fff" stroke="#999" strokeWidth="0.25" />
+    </>
+  ),
+  'NL-FRY': () => (
+    <>
+      <rect width={W} height={H} fill="#FFFFFF" />
+      <path d="M0 3.6L30 -3.6V1L0 8.2Z" fill="#21468B" />
+      <path d="M0 11.2L30 4V8.6L0 15.8Z" fill="#21468B" />
+      <path d="M0 18.8L30 11.6V16.2L0 23.4Z" fill="#21468B" />
+      {[[5, 11.4], [10.5, 10.4], [16, 9.6], [21.5, 8.2], [26.5, 7]].map(([x, y], i) => <path key={i} d={`M${x} ${y - 1.5}l1.5 1.5l-1.5 1.5l-1.5 -1.5z`} fill="#E1000F" />)}
+    </>
+  ),
+  'CH-GR': () => (
+    <>
+      {vBands(['#7D8590', '#FFFFFF', '#2F6DB5'])}
+      <circle cx="15" cy="10" r="3" fill="none" stroke="#6B7280" strokeWidth="0.8" />
+    </>
+  ),
 }
 
 // Language codes used by the interface menu -> country flag shown for them.
@@ -333,6 +517,9 @@ export const LANGUAGE_FLAG_CODES = {
   ru: 'RU', en: 'US', vi: 'VN', ky: 'KG', kk: 'KZ', uz: 'UZ', de: 'DE', fr: 'FR', es: 'ES', pt: 'BR', tr: 'TR', ko: 'KR', ja: 'JP', zh: 'CN',
   ar: 'SA', hi: 'IN', it: 'IT', pl: 'PL', nl: 'NL', sv: 'SE', da: 'DK', no: 'NO', fi: 'FI', he: 'IL', th: 'TH', id: 'ID', ms: 'MY', tl: 'PH',
   cs: 'CZ', sk: 'SK', hu: 'HU', ro: 'RO', bg: 'BG', hr: 'HR', sr: 'RS', sl: 'SI', et: 'EE', lv: 'LV', lt: 'LT', el: 'GR', uk: 'UA', be: 'BY', hy: 'AM', az: 'AZ',
+  ca: 'ES-CT', eu: 'ES-PV', gl: 'ES-GA', fa: 'IR', ur: 'PK', bn: 'BD', ta: 'IN', te: 'IN', mr: 'IN', gu: 'IN', kn: 'IN', ml: 'IN', pa: 'IN', or: 'IN', as: 'IN',
+  ne: 'NP', si: 'LK', my: 'MM', km: 'KH', lo: 'LA', ka: 'GE', am: 'ET', sw: 'KE', yo: 'NG', ig: 'NG', ha: 'NG', zu: 'ZA', af: 'ZA', sq: 'AL', mk: 'MK', mt: 'MT',
+  is: 'IS', ga: 'IE', cy: 'GB-WLS', gd: 'GB-SCT', br: 'FR-BRE', oc: 'FR-OCC', co: 'FR-COR', fy: 'NL-FRY', lb: 'LU', rm: 'CH-GR', fo: 'FO', kl: 'GL',
 }
 
 export const SUPPORTED_FLAG_CODES = Object.freeze(Object.keys(FLAGS))
@@ -350,7 +537,7 @@ function Globe() {
 
 // Inline vector flag. `code` is an ISO 3166-1 alpha-2 country code; unknown/ANON/OTHER codes render a globe.
 function CountryFlag({ code, className = 'h-4 w-6', title, rounded = true, bordered = true, ...rest }) {
-  const normalized = typeof code === 'string' ? code.trim().toUpperCase() : ''
+  const normalized = typeof code === 'string' ? code.trim().toUpperCase().replace(/_/g, '-') : ''
   const resolved = normalized === 'UK' ? 'GB' : normalized
   const Flag = FLAGS[resolved] || null
   const label = title || (Flag ? resolved : 'Страна не указана')

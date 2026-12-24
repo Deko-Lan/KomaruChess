@@ -151,18 +151,18 @@ const LESSONS = [
       {
         id: 'knight-fork',
         title: 'Knight Fork',
-        fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
-        instruction: 'The Knight on f3 can fork the King and Queen. Find the move!',
-        highlightSquares: ['f3', 'e5', 'g5', 'd4', 'd2', 'h4', 'h2'],
-        expectedMove: 'e5',
+        fen: 'k2q3r/5ppp/8/6N1/8/8/8/4K3 w - - 0 1',
+        instruction: 'The White Knight on g5 can capture on f7. Play Nxf7: the Knight forks the Queen on d8 and the Rook on h8, and Black cannot save both!',
+        highlightSquares: ['g5', 'f7', 'd8', 'h8'],
+        expectedMove: 'f7',
       },
       {
         id: 'pawn-fork',
         title: 'Pawn Fork',
-        fen: 'r1bqkb1r/pppp1ppp/2n5/4p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 3 4',
-        instruction: 'A pawn can fork two pieces. Push the pawn to attack both!',
-        highlightSquares: ['d4', 'd5'],
-        expectedMove: 'd5',
+        fen: '4k3/8/3n1n2/8/4P3/8/8/4K3 w - - 0 1',
+        instruction: 'A pawn can fork two pieces. Push the pawn from e4 to e5 to attack both Knights, on d6 and f6!',
+        highlightSquares: ['e4', 'e5', 'd6', 'f6'],
+        expectedMove: 'e5',
       },
     ],
   },
@@ -179,18 +179,18 @@ const LESSONS = [
       {
         id: 'absolute-pin',
         title: 'Absolute Pin',
-        fen: 'r1bqk2r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
-        instruction: 'The Bishop on b5 pins the Knight to the Queen. The Knight cannot move!',
+        fen: 'r1bqkb1r/ppp2ppp/2n2n2/1B1pp3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 5',
+        instruction: 'The Bishop on b5 pins the Knight on c6 to the King on e8. The Knight cannot move!',
         highlightSquares: ['b5', 'c6', 'd7', 'e8'],
         expectedMove: null,
       },
       {
         id: 'skewer',
         title: 'Skewer',
-        fen: '8/8/8/3k4/8/3R4/8/4K3 w - - 0 1',
-        instruction: 'A skewer attacks a valuable piece forcing it to move, exposing a less valuable piece behind it. Play Re4+.',
-        highlightSquares: ['d4', 'e4'],
-        expectedMove: 'e4',
+        fen: '3q4/8/8/3k4/8/8/5K2/R7 w - - 0 1',
+        instruction: 'A skewer attacks a valuable piece so that it must move, exposing a piece behind it. Play Rd1+: the King must leave the d-file and the Rook takes the Queen on d8.',
+        highlightSquares: ['a1', 'd1', 'd5', 'd8'],
+        expectedMove: 'd1',
       },
     ],
   },
@@ -223,8 +223,8 @@ const LESSONS = [
       {
         id: 'castling-early',
         title: 'Castle Early',
-        fen: 'rnbqkb1r/pppppppp/5n2/8/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3',
-        instruction: 'Your King is safe in the corner. Castle kingside by moving the King to g1.',
+        fen: 'rnbqkb1r/pppppppp/5n2/8/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 3',
+        instruction: 'The Bishop and Knight are developed, so the way is clear. Castle kingside by moving the King to g1.',
         highlightSquares: ['e1', 'g1'],
         expectedMove: 'g1',
       },
@@ -243,18 +243,18 @@ const LESSONS = [
       {
         id: 'queen-mate',
         title: 'King + Queen vs King',
-        fen: '4k3/8/8/8/8/8/4Q3/4K3 w - - 0 1',
-        instruction: 'Box the enemy King in with your Queen, then bring your King to deliver checkmate. Try Qd7.',
-        highlightSquares: ['e4', 'd7'],
-        expectedMove: 'd7',
+        fen: '7k/8/5K2/8/8/8/8/6Q1 w - - 0 1',
+        instruction: 'The Queen and King work together. The King on f6 guards g7, so Qg7 is checkmate.',
+        highlightSquares: ['g1', 'g7'],
+        expectedMove: 'g7',
       },
       {
         id: 'rook-mate',
         title: 'King + Rook vs King',
-        fen: '4k3/8/8/8/8/8/4R3/4K3 w - - 0 1',
-        instruction: 'Use the Rook to cut off ranks/files, then approach with your King. Play Re7.',
-        highlightSquares: ['e4', 'e7'],
-        expectedMove: 'e7',
+        fen: '6k1/8/6K1/8/8/8/8/R7 w - - 0 1',
+        instruction: 'The King on g6 takes away the escape squares and the Rook cuts off the back rank. Play Ra8 checkmate.',
+        highlightSquares: ['a1', 'a8'],
+        expectedMove: 'a8',
       },
     ],
   },
@@ -271,9 +271,9 @@ const LESSONS = [
       {
         id: 'pawn-chain',
         title: 'Pawn Chains',
-        fen: 'r1bqk2r/ppp2ppp/2npbn2/3p4/3PP3/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 6',
-        instruction: 'Pawns on d4 and e5 form a chain. The base (d4) is the weak point. Black should attack d4.',
-        highlightSquares: ['d4', 'e5', 'c5', 'f6'],
+        fen: 'r1bqkbnr/pppn1ppp/4p3/3pP3/3P4/8/PPP2PPP/RNBQKBNR w KQkq - 0 5',
+        instruction: 'The White pawns on d4 and e5 form a chain. The base (d4) is its weak point, so Black attacks it with ...c5.',
+        highlightSquares: ['d4', 'e5', 'd5', 'e6'],
         expectedMove: null,
       },
     ],
@@ -313,15 +313,15 @@ const RU_LESSON_COPY = {
   'tactics-1': {
     title: 'Основная тактика: вилки', description: 'Двойное нападение на две цели одновременно', difficulty: 'Начальный',
     steps: {
-      'knight-fork': ['Вилка конём', 'Конь на f3 может напасть на короля и ферзя одновременно. Найдите ход!'],
-      'pawn-fork': ['Вилка пешкой', 'Пешка тоже может атаковать две фигуры. Продвиньте её, чтобы создать вилку.'],
+      'knight-fork': ['Вилка конём', 'Белый конь на g5 может взять пешку f7. Сыграйте Nxf7: конь нападает сразу на ферзя d8 и ладью h8, и чёрные не смогут спасти обе фигуры.'],
+      'pawn-fork': ['Вилка пешкой', 'Пешка тоже может атаковать две фигуры. Сыграйте e4–e5: пешка нападает на коней d6 и f6 одновременно.'],
     },
   },
   'tactics-2': {
     title: 'Связки и сквозные нападения', description: 'Выстраивайте фигуры на одной линии и выигрывайте материал', difficulty: 'Средний',
     steps: {
-      'absolute-pin': ['Абсолютная связка', 'Слон на b5 связал коня с королём. Уход коня открыл бы короля под шах.'],
-      skewer: ['Сквозное нападение', 'Сквозное нападение вынуждает ценную фигуру уйти и открывает фигуру позади неё. Сыграйте Re4+.'],
+      'absolute-pin': ['Абсолютная связка', 'Слон на b5 связал коня c6 с королём e8. Уход коня открыл бы короля под шах, поэтому конь ходить не может.'],
+      skewer: ['Сквозное нападение', 'Сквозное нападение вынуждает ценную фигуру уйти и открывает фигуру позади неё. Сыграйте Rd1+: король обязан сойти с линии d, и ладья берёт ферзя на d8.'],
     },
   },
   'openings-1': {
@@ -329,20 +329,20 @@ const RU_LESSON_COPY = {
     steps: {
       'center-control': ['Контроль центра', 'Центральные поля e4, d4, e5 и d5 особенно важны. Сыграйте e4.'],
       'develop-knights': ['Развивайте коней', 'После 1.e4 e5 развивайте коня на f3: он влияет на центр и помогает подготовить рокировку.'],
-      'castling-early': ['Рокируйте вовремя', 'Уведите короля в безопасное место и соедините ладьи. Попробуйте рокировку на королевский фланг.'],
+      'castling-early': ['Рокируйте вовремя', 'Конь и слон уже развиты, путь свободен. Уведите короля в безопасное место: сыграйте короткую рокировку (король на g1).'],
     },
   },
   'endgames-1': {
     title: 'Основы матования', description: 'Ферзь и король против короля, ладья и король против короля', difficulty: 'Начальный',
     steps: {
-      'queen-mate': ['Ферзь и король против короля', 'Ограничьте короля соперника ферзём, затем приблизьте своего короля. Попробуйте Qd7.'],
-      'rook-mate': ['Ладья и король против короля', 'Отрежьте короля ладьёй и подведите своего короля. Сыграйте Re7.'],
+      'queen-mate': ['Ферзь и король против короля', 'Ферзь и король работают вместе. Король на f6 защищает поле g7, поэтому Qg7 — мат.'],
+      'rook-mate': ['Ладья и король против короля', 'Король на g6 забирает поля отхода, а ладья отрезает последнюю горизонталь. Сыграйте Ra8 — мат.'],
     },
   },
   'strategy-1': {
     title: 'Пешечные структуры', description: 'Пешечные цепи, группы и слабые поля', difficulty: 'Средний',
     steps: {
-      'pawn-chain': ['Пешечная цепь', 'Пешки d4 и e5 образуют цепь. Основание цепи часто становится целью атаки.'],
+      'pawn-chain': ['Пешечная цепь', 'Белые пешки d4 и e5 образуют цепь. Её основание (d4) слабое место, поэтому чёрные атакуют его ходом ...c5.'],
     },
   },
 }
@@ -756,10 +756,10 @@ export default function LearnView({ socket, user, onNavigate }) {
               </div>
 
               {/* Current Step */}
-              <div className="card p-4">
-                <div className="mb-4">
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-komaru-accent/20 text-komaru-accent font-medium">
+              <div className="card p-4 pt-6">
+                <div className="mb-4 pt-1">
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <span className="text-xs px-2 py-1 leading-4 rounded-full bg-komaru-accent/20 text-komaru-accent font-medium">
                       {isRussian ? 'Шаг' : 'Step'} {currentStep + 1} {isRussian ? 'из' : 'of'} {selectedLesson.steps.length}
                     </span>
                     <h3 className="text-lg font-semibold text-komaru-text">{selectedLessonDisplay.steps[currentStep].title}</h3>

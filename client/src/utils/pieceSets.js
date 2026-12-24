@@ -4,6 +4,7 @@ import { getKomaruWallet } from './komaruWallet.js'
 export const PIECE_SET_BASE_URL = '/pieces/lichess'
 export const DEFAULT_PIECE_SET = 'cburnett'
 export const EXCLUSIVE_PIECE_SET_COUNT = 100
+export const PUZZLES_PER_REWARD = 5
 
 export const PIECE_KEYS = Object.freeze([
   'wK', 'wQ', 'wR', 'wB', 'wN', 'wP',
@@ -11,11 +12,18 @@ export const PIECE_KEYS = Object.freeze([
 ])
 
 export const FREE_PIECE_SET_IDS = Object.freeze([
+  'komaru-cats', 'cburnett', 'merida', 'alpha', 'staunty', 'california',
+  'cardinal', 'maestro', 'kosal', 'governor', 'spatial',
+])
+
+// The ten original free styles stay the base of the themed variants, so earlier variant ids keep working.
+const VARIANT_BASE_IDS = Object.freeze([
   'cburnett', 'merida', 'alpha', 'staunty', 'california',
   'cardinal', 'maestro', 'kosal', 'governor', 'spatial',
 ])
 
 export const PIECE_SET_BASES = Object.freeze([
+  { id: 'komaru-cats', label: 'Коты Komaru', labelEn: 'Komaru Cats' },
   { id: 'alpha', label: 'Alpha' },
   { id: 'anarcandy', label: 'Anarcandy' },
   { id: 'caliente', label: 'Caliente' },
@@ -76,7 +84,7 @@ const THEME_VARIANTS = [
 function createThemedVariants() {
   const variants = []
   for (const theme of THEME_VARIANTS) {
-    for (const baseId of FREE_PIECE_SET_IDS) {
+    for (const baseId of VARIANT_BASE_IDS) {
       const base = BASE_BY_ID.get(baseId)
       variants.push({
         id: `${baseId}-${theme.id}`,
@@ -94,9 +102,8 @@ function createThemedVariants() {
 }
 
 function unlockRule(index) {
-  const tier = Math.floor(index / 3) + 1
-  const metric = ['puzzles', 'botWins1000Plus', 'lessons'][index % 3]
-  return { metric, threshold: metric === 'puzzles' ? tier * 2 : tier }
+  // Every 5 solved puzzles open the next closed piece set (and the next closed bot, see EXCLUSIVE_BOTS).
+  return { metric: 'puzzles', threshold: (index + 1) * PUZZLES_PER_REWARD }
 }
 
 const lockedLichessSets = PIECE_SET_BASES
@@ -106,8 +113,8 @@ const lockedLichessSets = PIECE_SET_BASES
 const themedVariants = createThemedVariants()
 const exclusiveSets = [...lockedLichessSets, ...themedVariants]
 
-if (PIECE_SET_BASES.length !== 42 || themedVariants.length !== 68 || exclusiveSets.length !== EXCLUSIVE_PIECE_SET_COUNT) {
-  throw new Error('Piece catalog must contain 42 real styles and exactly 100 exclusive entries.')
+if (PIECE_SET_BASES.length !== 43 || themedVariants.length !== 68 || exclusiveSets.length !== EXCLUSIVE_PIECE_SET_COUNT) {
+  throw new Error('Piece catalog must contain 43 real styles and exactly 100 exclusive entries.')
 }
 
 export const PIECE_SETS = Object.freeze([

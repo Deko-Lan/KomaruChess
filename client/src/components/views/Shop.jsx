@@ -521,6 +521,19 @@ function ShopView({ user: userProp }) {
           ))}
         </div>
 
+        {tab === 'shop' && (category === 'pieces' || category === 'all') && !search && (
+          <div data-testid="free-cats-card" className="mb-4 flex flex-col gap-3 rounded-2xl border border-komaru-accent/40 bg-komaru-accent/5 p-4 sm:flex-row sm:items-center">
+            <div className="grid h-16 w-full grid-cols-6 gap-1 rounded-lg border border-komaru-border bg-komaru-bg p-1.5 sm:w-72" aria-hidden="true">
+              {PIECE_KEYS.slice(0, 6).map(pieceKey => <img key={pieceKey} src={getPieceAssetUrl('komaru-cats', pieceKey)} alt="" className="h-full w-full object-contain" />)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="font-semibold text-komaru-text">{language === 'ru' ? 'Коты Komaru' : 'Komaru Cats'} <span className="ml-1 rounded-full bg-komaru-accent/15 px-2 py-0.5 text-xs text-komaru-accent">{language === 'ru' ? 'бесплатно' : 'free'}</span></h2>
+              <p className="text-sm text-komaru-textMuted">{language === 'ru' ? 'Фирменный набор из 12 котов-фигур. Доступен всем без покупки.' : 'The signature set of 12 cat pieces. Free for everyone.'}</p>
+            </div>
+            <button type="button" data-testid="free-cats-apply" className="btn-primary" onClick={() => { savePieceSet('komaru-cats', user); setNotice(language === 'ru' ? 'Набор «Коты Komaru» выбран.' : 'Komaru Cats selected.') }}>{language === 'ru' ? 'Выбрать' : 'Use'}</button>
+          </div>
+        )}
+
         {tab === 'collection' && wallet.ownedItems.length === 0 && category === 'all' && !search ? (
           <div className="rounded-2xl border border-dashed border-komaru-border bg-komaru-card/60 px-6 py-12 text-center">
             <Package className="mx-auto h-9 w-9 text-komaru-textMuted" aria-hidden="true" />

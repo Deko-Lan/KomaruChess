@@ -1,4 +1,5 @@
-import { memo, useId } from 'react'
+import { memo, useId, useState } from 'react'
+import { PORTRAIT_PHOTOS } from '../utils/botPhotos'
 
 // Flat vector portraits for bots. Every bot gets its own character: skin, hair, outfit, accessory and backdrop
 // are either set explicitly (named bots) or derived from the bot id, so a bot always looks the same.
@@ -10,7 +11,7 @@ const BACKDROPS = [['#1E4E73', '#0A1824'], ['#3B2A57', '#0E0A18'], ['#1D4D3F', '
 const HAIR_STYLES = ['short', 'side', 'curly', 'short', 'side', 'bald', 'short']
 const FEMALE_HAIR_STYLES = ['long', 'bob', 'long', 'bob', 'curly']
 // Strict gender of every character: women get long/bob hair, lashes, lips and earrings; men never get long hair or lashes.
-export const FEMALE_BOT_IDS = new Set(['bot15', 'botez', 'beth', 'hou', 'assaubayeva'])
+export const FEMALE_BOT_IDS = new Set(['bot15', 'botez', 'beth', 'hou', 'assaubayeva', 'polgar', 'kosteniuk'])
 const OUTFIT_STYLES = ['suit', 'suit', 'hoodie', 'tee']
 const MOODS = ['smile', 'smile', 'serious', 'grin']
 
@@ -198,28 +199,40 @@ function Glasses() {
   )
 }
 
-function RobotPortrait({ hue, gradientId, label, className }) {
-  const accent = `hsl(${hue} 85% 60%)`
-  const accentDark = `hsl(${hue} 70% 22%)`
+// Stockfish: a spotted fish on a rounded green-and-cream chessboard, with a faint neural network drawn over the squares.
+function StockfishPortrait({ gradientId, label, className }) {
+  const nodes = [[9, 12], [28, 7], [49, 13], [72, 8], [88, 19], [12, 80], [34, 88], [60, 84], [84, 78]]
+  const links = [[0, 1], [1, 2], [2, 3], [3, 4], [1, 3], [5, 6], [6, 7], [7, 8], [6, 8], [0, 5]]
+  const spots = [[37, 44, 2.6], [46, 50, 2.1], [53, 41, 1.9], [34, 55, 1.6], [57, 54, 2.3], [44, 37, 1.5], [49, 59, 1.5], [41, 49, 1.2]]
   return (
-    <svg viewBox="0 0 96 96" className={`h-full w-full ${className}`} role="img" aria-label={label}>
+    <svg viewBox="0 0 96 96" className={`h-full w-full ${className}`} role="img" aria-label={label} data-portrait="stockfish">
       <defs>
-        <linearGradient id={`${gradientId}-bg`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={accentDark} /><stop offset="1" stopColor="#070B10" /></linearGradient>
-        <linearGradient id={`${gradientId}-metal`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#D5DCE4" /><stop offset="1" stopColor="#7C8794" /></linearGradient>
+        <clipPath id={`${gradientId}-clip`}><rect width="96" height="96" rx="20" /></clipPath>
+        <linearGradient id={`${gradientId}-body`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#6FA3C9" /><stop offset=".55" stopColor="#3F78A6" /><stop offset="1" stopColor="#24557F" /></linearGradient>
       </defs>
-      <rect width="96" height="96" fill={`url(#${gradientId}-bg)`} />
-      <circle cx="48" cy="44" r="34" fill={accent} opacity=".13" />
-      <path d="M10 96 C12 82 28 76 40 74 L56 74 C68 76 84 82 86 96Z" fill="#37424F" stroke="#1B222B" strokeWidth="1.2" />
-      <rect x="40" y="62" width="16" height="14" fill="#505C6B" />
-      <line x1="48" y1="14" x2="48" y2="24" stroke="#9AA6B3" strokeWidth="2.4" />
-      <circle cx="48" cy="12" r="3.4" fill={accent} />
-      <rect x="25" y="23" width="46" height="42" rx="11" fill={`url(#${gradientId}-metal)`} stroke="#4B5663" strokeWidth="1.4" />
-      <rect x="19" y="37" width="6" height="14" rx="3" fill="#6B7684" />
-      <rect x="71" y="37" width="6" height="14" rx="3" fill="#6B7684" />
-      <rect x="30" y="33" width="36" height="17" rx="8.5" fill="#0A1620" />
-      <circle cx="41" cy="41.5" r="4.4" fill={accent} /><circle cx="55" cy="41.5" r="4.4" fill={accent} />
-      <circle cx="42.2" cy="40.2" r="1.4" fill="#fff" opacity=".9" /><circle cx="56.2" cy="40.2" r="1.4" fill="#fff" opacity=".9" />
-      <path d="M38 57 H58 M40 60 H56" stroke="#4B5663" strokeWidth="1.6" strokeLinecap="round" />
+      <g clipPath={`url(#${gradientId}-clip)`}>
+        {Array.from({ length: 36 }, (_, i) => {
+          const row = Math.floor(i / 6)
+          const col = i % 6
+          return <rect key={i} x={col * 16} y={row * 16} width="16" height="16" fill={(row + col) % 2 === 0 ? '#EEEED2' : '#769656'} />
+        })}
+        <g stroke="#0F3B2A" strokeOpacity=".38" strokeWidth=".9">{links.map(([from, to], i) => <line key={i} x1={nodes[from][0]} y1={nodes[from][1]} x2={nodes[to][0]} y2={nodes[to][1]} />)}</g>
+        <g fill="#0F3B2A" fillOpacity=".55">{nodes.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="1.9" />)}</g>
+        <ellipse cx="48" cy="52" rx="38" ry="23" fill="#0B2E22" opacity=".16" />
+        <path d="M12 50 C20 34 44 28 62 38 L80 27 L75 50 L80 73 L62 62 C44 72 20 66 12 50 Z" fill={`url(#${gradientId}-body)`} stroke="#173F63" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M13 52 C24 63 44 69 62 61 L62 62 C44 72 20 66 12 50 Z" fill="#E4EEF6" opacity=".85" />
+        <path d="M33 34 C39 19 53 21 57 36 Z" fill="#2B6391" stroke="#173F63" strokeWidth="1.1" strokeLinejoin="round" />
+        <path d="M41 66 C43 76 52 77 55 66 Z" fill="#2B6391" stroke="#173F63" strokeWidth="1.1" strokeLinejoin="round" />
+        <path d="M30 52 C37 49 42 56 34 60 Z" fill="#8FBBDD" stroke="#173F63" strokeWidth=".9" strokeLinejoin="round" />
+        <path d="M66 41 L79 33 M67 50 H74 M66 59 L79 67" stroke="#173F63" strokeWidth=".8" strokeOpacity=".7" fill="none" />
+        <path d="M28 40 C24 46 24 55 28 61" fill="none" stroke="#173F63" strokeWidth="1.2" strokeLinecap="round" />
+        {spots.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill="#14395A" opacity=".62" />)}
+        <circle cx="21" cy="46" r="3.5" fill="#fff" stroke="#173F63" strokeWidth=".9" />
+        <circle cx="21.6" cy="46.2" r="1.9" fill="#0B1620" />
+        <circle cx="22.3" cy="45.4" r=".7" fill="#fff" />
+        <path d="M12.5 52 Q16 55 19.5 53.5" fill="none" stroke="#173F63" strokeWidth="1" strokeLinecap="round" />
+      </g>
+      <rect x=".5" y=".5" width="95" height="95" rx="19.5" fill="none" stroke="#0F3B2A" strokeOpacity=".5" />
     </svg>
   )
 }
@@ -228,7 +241,7 @@ function VectorPortrait({ bot, className = '' }) {
   const gradientId = `bp${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const spec = getPortraitSpec(bot || {})
   const label = bot?.name ? `Портрет: ${bot.name}` : 'Портрет бота'
-  if (spec.robot) return <RobotPortrait hue={spec.hue} gradientId={gradientId} label={label} className={className} />
+  if (spec.robot) return <StockfishPortrait gradientId={gradientId} label={label} className={className} />
   const [backTop, backBottom] = spec.back
   return (
     <svg viewBox="0 0 96 96" className={`h-full w-full ${className}`} role="img" aria-label={label}>
@@ -255,7 +268,13 @@ function VectorPortrait({ bot, className = '' }) {
 
 
 
+// Real photographs (public/portraits, 200x200) for the grandmasters and celebrities that have one; everyone else keeps the drawn portrait.
 function BotPortrait({ bot, className = '' }) {
+  const photo = bot?.isStockfish ? null : PORTRAIT_PHOTOS[bot?.id]
+  const [failedPhoto, setFailedPhoto] = useState(null)
+  if (photo && failedPhoto !== photo) {
+    return <img src={`/portraits/${photo}`} alt={`Портрет: ${bot.name}`} data-portrait="photo" loading="lazy" decoding="async" draggable={false} onError={() => setFailedPhoto(photo)} className={`h-full w-full object-cover object-top ${className}`} />
+  }
   return <VectorPortrait bot={bot} className={className} />
 }
 

@@ -71,7 +71,7 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
     }
   }
   const puzzlesSolved = Math.max(0, Number(user?.puzzlesSolved) || 0)
-  const availableBots = BOTS.length + 20 + Math.min(EXCLUSIVE_BOTS.length, Math.floor(puzzlesSolved / 3))
+  const availableBots = BOTS.length + 20 + Math.min(EXCLUSIVE_BOTS.length, Math.floor(puzzlesSolved / 5))
 
   return (
     <aside

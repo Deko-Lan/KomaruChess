@@ -239,7 +239,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       return Math.max(0, Number(user?.puzzlesSolved) || 0)
     }
   })
-  const unlockedExclusiveCount = Math.min(EXCLUSIVE_BOTS.length, Math.floor(puzzlesSolved / 3))
+  const unlockedExclusiveCount = Math.min(EXCLUSIVE_BOTS.length, Math.floor(puzzlesSolved / 5))
   const [gameState, setGameState] = useState(null)
   const [whiteTime, setWhiteTime] = useState(selectedTimeControl.initial)
   const [blackTime, setBlackTime] = useState(selectedTimeControl.initial)
@@ -1136,7 +1136,7 @@ export default function BotsView({ socket, user, onNavigate }) {
           <div className="flex items-center justify-between gap-4">
             <div>
               <h3 className="text-lg font-semibold text-komaru-text">Эксклюзивные боты за задачи</h3>
-              <p className="text-sm text-komaru-textMuted">Каждые 3 уникально решённые задачи открывают следующего соперника.</p>
+              <p className="text-sm text-komaru-textMuted">Каждые 5 решённых задач открывают одного следующего бота и один следующий набор фигур.</p>
             </div>
             <span className="rounded-full bg-komaru-accent/10 px-3 py-1 text-sm font-semibold text-komaru-accent">{unlockedExclusiveCount}/{EXCLUSIVE_BOTS.length}</span>
           </div>
@@ -1144,7 +1144,7 @@ export default function BotsView({ socket, user, onNavigate }) {
             {EXCLUSIVE_BOTS.map(bot => {
               const unlocked = bot.unlockAt <= puzzlesSolved
               const remaining = Math.max(0, bot.unlockAt - puzzlesSolved)
-              const progress = unlocked ? 3 : remaining <= 3 ? 3 - remaining : 0
+              const progress = unlocked ? 5 : remaining <= 5 ? 5 - remaining : 0
               return (
                 <button key={bot.id} disabled={!unlocked} onClick={() => handleSelectBot(bot)} className={`bot-select-card relative rounded-xl border p-4 text-left transition-colors ${unlocked ? 'border-komaru-accent/50 bg-komaru-bg hover:border-komaru-accent' : 'cursor-not-allowed border-komaru-border bg-komaru-bg/60'}`}>
                   <div className="flex items-center gap-3">
@@ -1157,8 +1157,8 @@ export default function BotsView({ socket, user, onNavigate }) {
                     {unlocked && <span className="rounded-full bg-komaru-accent/10 px-2 py-1 text-xs text-komaru-accent">Открыт</span>}
                   </div>
                   {!unlocked && <div className="mt-3">
-                    <p className="text-xs text-komaru-textMuted">{remaining > 3 ? `Нужно решить ещё ${remaining} задач` : `Решено ${progress}/3 задач до открытия`}</p>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-komaru-border"><div className="h-full bg-komaru-accent transition-[width]" style={{ width: `${progress * 100 / 3}%` }} /></div>
+                    <p className="text-xs text-komaru-textMuted">{remaining > 5 ? `Нужно решить ещё ${remaining} задач` : `Решено ${progress}/5 задач до следующей награды`}</p>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-komaru-border"><div className="h-full bg-komaru-accent transition-[width]" style={{ width: `${progress * 100 / 5}%` }} /></div>
                   </div>}
                 </button>
               )
