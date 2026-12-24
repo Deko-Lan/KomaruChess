@@ -1,6 +1,6 @@
 import { createChessGame } from '../utils/chessVariant.js'
 import { replayChessHistory } from '../utils/chessHistory.js'
-import { searchBotMove } from '../utils/botSearch.js'
+import { searchBotMove, analyzePositionLines } from '../utils/botSearch.js'
 import { computeMoveReport } from '../utils/moveReport.js'
 
 self.addEventListener('message', (event) => {
@@ -10,6 +10,13 @@ self.addEventListener('message', (event) => {
       // Move-quality verdict + commentary for one move (kept off the UI thread).
       const { beforeFen, san, from, to, promotion } = event.data
       self.postMessage({ requestId, type, report: computeMoveReport({ beforeFen, san, from, to, promotion, bot, chess960 }) })
+      return
+    }
+    if (type === 'analyze') {
+      // Two phases so the page shows something fast: a shallow pass first, then the deep pass.
+      const { lines = 3, depth = 10 } = event.data
+      self.postMessage({ requestId, type, phase: 'quick', analysis: analyzePositionLines(fen, { lines, depth: 4, maxTimeMs: 200, pvPlies: 3, chess960 }) })
+      self.postMessage({ requestId, type, phase: 'final', analysis: analyzePositionLines(fen, { lines, depth, maxTimeMs: 1400, pvPlies: 6, chess960 }) })
       return
     }
     const normalizedStartFen = startFen && !['start', 'startpos'].includes(startFen) ? startFen : undefined

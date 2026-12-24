@@ -131,6 +131,12 @@ export function buildMoveCommentary({ beforeGame, afterGame, move, evaluation = 
     case 'brilliant':
       sentences.push('Блестящий ход! Жертва оправдана: позиция остаётся выигрышной.')
       break
+    case 'great':
+      sentences.push('Сильный ход: остальные продолжения заметно слабее.')
+      break
+    case 'miss':
+      sentences.push(`Упущен шанс${best ? `: сильнее было ${best}` : ''}.${loss ? ` Потеря около ${loss} пешки.` : ''}`)
+      break
     case 'best':
       sentences.push('Это сильнейшее продолжение в позиции.')
       break

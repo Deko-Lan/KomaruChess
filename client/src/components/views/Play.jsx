@@ -34,6 +34,29 @@ function getPendingInviteId() {
   try { return window.sessionStorage.getItem(PENDING_INVITE_KEY) || '' } catch { return '' }
 }
 
+// Clipboard copy that also works on plain-HTTP pages and in older browsers.
+async function copyTextToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    try {
+      const area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      const copied = document.execCommand('copy')
+      area.remove()
+      return copied
+    } catch {
+      return false
+    }
+  }
+}
+
 function restoreInviteQuery(inviteId) {
   if (typeof window === 'undefined' || !inviteId) return
   const url = new URL(window.location.href)
@@ -213,6 +236,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
   const [blackTime, setBlackTime] = useState(selectedTimeControl.initial)
   const [clockRunning, setClockRunning] = useState(false)
   const [myColor, setMyColor] = useState('w')
+  const [endReason, setEndReason] = useState(null)
   const [gameOver, setGameOver] = useState(false)
   const [result, setResult] = useState(null)
   const [lastOpponent, setLastOpponent] = useState(null)
@@ -306,6 +330,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
 
     const handleGameEnd = (data) => {
       awardOnlineWin(data.result, data.gameId || gameId)
+      setEndReason(data.reason || null)
       setGameOver(true)
       setResult(data.result === 'white' ? 'w' : data.result === 'black' ? 'b' : 'draw')
       setClockRunning(false)
@@ -358,7 +383,13 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     const handleChallengeCreated = ({ inviteId }) => {
       const url = `${window.location.origin}/?invite=${encodeURIComponent(inviteId)}#play`
       setInviteUrl(url)
-      navigator.clipboard?.writeText(url).catch(() => {})
+      copyTextToClipboard(url).then(copied => {
+        const russian = (languageRef.current || 'ru') === 'ru'
+        const message = copied
+          ? (russian ? 'Ссылка скопирована в буфер обмена!' : 'Link copied to the clipboard!')
+          : (russian ? 'Ссылка создана. Скопируйте её из поля ниже.' : 'Link created. Copy it from the field below.')
+        setNotifications(previous => [...previous, { id: Date.now(), type: 'info', message }])
+      })
     }
     socket.on('challenge:created', handleChallengeCreated)
     socket.on('challenge:error', handleError)
@@ -585,6 +616,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
 
   const handleGameEnd = useCallback((data) => {
     awardOnlineWin(data.result, gameId)
+    setEndReason(data.reason || null)
     setGameOver(true)
     setResult(data.result === 'white' ? 'w' : data.result === 'black' ? 'b' : 'draw')
     setClockRunning(false)
@@ -824,6 +856,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
               game={activeGame || undefined}
               onMove={handleBoardMove}
               onGameEnd={handleGameEnd}
+              endState={gameOver && result ? { result: result === 'w' ? 'white' : result === 'b' ? 'black' : 'draw', reason: /resign/i.test(endReason || '') ? 'resignation' : /time/i.test(endReason || '') ? 'timeout' : endReason === 'checkmate' || activeGame?.isCheckmate?.() ? 'checkmate' : 'resignation' } : null}
               timeControl={selectedTimeControl}
               whiteTime={whiteTime}
               blackTime={blackTime}
@@ -958,8 +991,8 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
       )}
 
       {showResult && gameOver && gameId && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="online-endgame-title" data-testid="endgame-modal">
-          <div className="card w-full max-w-lg space-y-5 border border-komaru-border p-6 shadow-2xl animate-modal-in">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm komaru-endgame-backdrop" role="dialog" aria-modal="true" aria-labelledby="online-endgame-title" data-testid="endgame-modal">
+          <div className="card w-full max-w-lg space-y-5 border border-komaru-border p-6 shadow-2xl komaru-endgame-card">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 id="online-endgame-title" className="text-2xl font-bold text-komaru-text">{result === 'draw' ? 'Ничья' : result === myColor ? 'Победа!' : 'Поражение'}</h2>

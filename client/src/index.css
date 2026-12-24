@@ -534,3 +534,23 @@ body {
 .bot-select-card:hover {
   border-color: var(--komaru-accent);
 }
+
+/* ===== v12: page transitions, game-end effect, mobile safety ===== */
+html { background-color: var(--komaru-bg, #0b0d10); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { min-height: 100vh; min-height: 100dvh; background-color: var(--komaru-bg, #0b0d10); }
+#root { min-height: 100vh; min-height: 100dvh; }
+@keyframes komaru-page-in { from { opacity: 0; } to { opacity: 1; } }
+.komaru-page-enter { animation: komaru-page-in 220ms ease-out both; }
+@keyframes komaru-king-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes komaru-king-badge { 0% { opacity: 0; transform: scale(.2); } 70% { opacity: 1; transform: scale(1.18); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes komaru-king-plate { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.komaru-king-fade { animation: komaru-king-fade 700ms ease-out both; }
+.komaru-king-badge { transform-box: fill-box; transform-origin: center; animation: komaru-king-badge 520ms cubic-bezier(.2, 1.2, .4, 1) 350ms both; }
+.komaru-king-plate { animation: komaru-king-plate 420ms ease-out 450ms both; }
+@keyframes komaru-endgame-backdrop { from { opacity: 0; } to { opacity: 1; } }
+@keyframes komaru-endgame-card { from { opacity: 0; transform: translateY(36px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.komaru-endgame-backdrop { animation: komaru-endgame-backdrop 450ms ease-out 900ms both; }
+.komaru-endgame-card { animation: komaru-endgame-card 520ms cubic-bezier(.2, .9, .3, 1) 1000ms both; }
+@media (prefers-reduced-motion: reduce) { .komaru-page-enter, .komaru-king-fade, .komaru-king-badge, .komaru-king-plate, .komaru-endgame-backdrop, .komaru-endgame-card { animation-duration: 1ms; animation-delay: 0ms; } }
+
+.komaru-no-transitions .komaru-page-enter { animation: none; }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Award, Check, Coins, Lock, Package, Search, ShoppingBag, Sparkles } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
-import { applyBoardColors, getPieceSetProgress, getPieceAssetUrl, PIECE_KEYS, savePieceSet } from '../../utils/pieceSets.js'
+import { applyBoardColors, getPieceSetProgress, getPieceAssetUrl, handlePieceImageError, PIECE_KEYS, savePieceSet } from '../../utils/pieceSets.js'
 import { saveAnnotationColor } from '../../utils/annotationColors.js'
 import { getActiveProfileCosmetic, setActiveProfileCosmetic } from '../../utils/komaruCosmetics.js'
 import { getKomaruWallet, grantKomaruItem, purchaseKomaruItem } from '../../utils/komaruWallet.js'
@@ -148,6 +148,7 @@ function ItemPreview({ item, user, language }) {
             alt=""
             loading="lazy"
             decoding="async"
+            onError={(event) => handlePieceImageError(event, pieceKey)}
             className="h-full w-full object-contain"
             style={item.preview.filter === 'none' ? undefined : { filter: item.preview.filter }}
           />

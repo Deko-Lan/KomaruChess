@@ -1,5 +1,5 @@
 import { memo, useState, useCallback, useEffect, useMemo, useRef } from 'react'
-import { Bot, Zap, Shield, Star, Crown, ChevronDown, ChevronUp, X, RefreshCw, Clock, Palette, Play, Lock, BookOpen, Eye, MessageCircle, Target, Lightbulb, ArrowRight, FileText } from 'lucide-react'
+import { Bot, Zap, Shield, Star, Crown, ChevronDown, ChevronUp, X, RefreshCw, Clock, Palette, Play, Lock, BookOpen, Eye, MessageCircle, Target, Lightbulb, ArrowRight, FileText, Flag, ArrowLeft } from 'lucide-react'
 import { Chess } from 'chess.js'
 import BulletIcon from '../BulletIcon'
 import { Chess960, createChessGame, validateChessFen } from '../../utils/chessVariant.js'
@@ -13,10 +13,48 @@ import { useLocalBotEngine } from '../../hooks/useLocalBotEngine'
 import CountryFlag from '../CountryFlag'
 import BotPortrait from '../BotPortrait'
 import GameResultStats from '../GameResultStats'
+import MoveBadge from '../MoveBadge'
+import { useAudio } from '../../hooks/useAudio'
 import { useGameStats } from '../../hooks/useGameStats.js'
 import { matchOpening } from '../../utils/openingBook.js'
 import { buildPgn } from '../../utils/gameStats.js'
 import { saveArchiveEntry, updateArchiveEntry, openGameInAnalysis } from '../../utils/playerHistory.js'
+
+const readCrowns = (key) => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || '{}')
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+// Coins for beating a bot: 5 below 1200 Elo, then 5..15 scaled by the bot's rating (1200..2882).
+export const getBotWinCoins = (rating) => (rating >= 1200 ? Math.min(15, Math.max(5, Math.round(5 + (10 * (Math.min(rating, 2882) - 1200)) / (2882 - 1200)))) : 5)
+// 3 crowns for a game without undo/hints, 2 for one help request, 1 for two or more.
+export const getCrownsForHelp = (helpCount) => (helpCount <= 0 ? 3 : helpCount === 1 ? 2 : 1)
+
+function CrownRow({ count, className = '' }) {
+  if (!count) return null
+  return (
+    <span data-testid="bot-crowns" data-crowns={count} title={`Корон: ${count}`} className={`inline-flex items-center gap-0.5 ${className}`}>
+      {Array.from({ length: count }, (_, index) => <Crown key={index} className="h-3.5 w-3.5 fill-amber-400 text-amber-500" aria-hidden="true" />)}
+    </span>
+  )
+}
+
+function PanelAction({ icon: Icon, tip, onClick, disabled = false, tone = 'default', testId }) {
+  return (
+    <div className="group relative">
+      <button type="button" aria-label={tip} data-testid={testId} onClick={onClick} disabled={disabled} className={`flex h-14 w-full items-center justify-center rounded-xl border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${tone === 'danger' ? 'border-red-500/40 bg-red-500/10 text-red-400 hover:bg-red-500/20' : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/60 hover:text-komaru-accent'}`}>
+        <Icon className="h-7 w-7" aria-hidden="true" />
+      </button>
+      <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white opacity-0 shadow-xl ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+        {tip}
+        <span aria-hidden="true" className="absolute left-1/2 top-full -mt-1 h-2 w-2 -translate-x-1/2 rotate-45 bg-slate-900" />
+      </span>
+    </div>
+  )
+}
 
 const normalizeFen = (fen) => (fen && fen !== 'start' ? fen : new Chess().fen())
 const getBadgeDestination = (move, chess960) => {
@@ -114,7 +152,7 @@ const MOVE_QUALITY_LABELS = {
   blunder: 'Зевок',
 }
 
-const BotCard = memo(function BotCard({ bot, isSelected, onSelect, getRatingInfo, isGrandmaster }) {
+const BotCard = memo(function BotCard({ bot, isSelected, onSelect, getRatingInfo, isGrandmaster, crowns = 0 }) {
   const ratingInfo = getRatingInfo(bot.rating)
   const isStockfish = bot.isStockfish
   const isCelebrity = bot.isCelebrity && !isGrandmaster
@@ -133,6 +171,7 @@ const BotCard = memo(function BotCard({ bot, isSelected, onSelect, getRatingInfo
             {bot.country && <CountryFlag code={bot.country} className="h-3 w-[18px]" />}
           </div>
           <p className="mt-1 line-clamp-1 text-xs text-komaru-textMuted">{bot.style || bot.blurb}</p>
+          {crowns > 0 && <CrownRow count={crowns} className="mt-1" />}
         </div>
       </div>
       {isSelected && <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-komaru-accent text-xs font-bold text-white">✓</span>}
@@ -140,7 +179,7 @@ const BotCard = memo(function BotCard({ bot, isSelected, onSelect, getRatingInfo
   )
 })
 
-const CategoryAccordion = memo(function CategoryAccordion({ category, isExpanded, onToggle, selectedBotId, onSelect, getRatingInfo }) {
+const CategoryAccordion = memo(function CategoryAccordion({ category, isExpanded, onToggle, selectedBotId, onSelect, getRatingInfo, crownsByBot }) {
   const ratingInfo = getRatingInfo(category.bots[0]?.rating || category.minElo)
   return (
     <div className="card overflow-hidden">
@@ -149,13 +188,13 @@ const CategoryAccordion = memo(function CategoryAccordion({ category, isExpanded
         <div className="flex items-center gap-3"><span className={`text-sm font-medium px-2 py-1 rounded-full ${ratingInfo.bg} ${ratingInfo.border} ${ratingInfo.color}`}>{ratingInfo.label}</span>{isExpanded ? <ChevronUp className="h-5 w-5 text-komaru-accent" /> : <ChevronDown className="h-5 w-5 text-komaru-textMuted" />}</div>
       </button>
       {isExpanded && <div className="p-4 border-t border-komaru-border bg-komaru-bg/30"><div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {category.bots.map(bot => <BotCard key={bot.id} bot={bot} isSelected={selectedBotId === bot.id} onSelect={onSelect} getRatingInfo={getRatingInfo} isGrandmaster={false} />)}
+        {category.bots.map(bot => <BotCard key={bot.id} bot={bot} crowns={crownsByBot?.[bot.id] || 0} isSelected={selectedBotId === bot.id} onSelect={onSelect} getRatingInfo={getRatingInfo} isGrandmaster={false} />)}
       </div></div>}
     </div>
   )
 })
 
-const GrandmasterBadge = memo(function GrandmasterBadge({ bot, isSelected, onSelect, getRatingInfo }) {
+const GrandmasterBadge = memo(function GrandmasterBadge({ bot, isSelected, onSelect, getRatingInfo, crowns = 0 }) {
   const ratingInfo = getRatingInfo(bot.rating)
   return (
     <button onClick={() => onSelect(bot)} className={`bot-select-card relative group flex flex-col items-center rounded-2xl border-2 p-3 transition-colors ${isSelected ? 'border-komaru-accent bg-komaru-accent/10 shadow-lg shadow-komaru-accent/25' : 'border-komaru-border bg-komaru-bg hover:border-komaru-accent/50 hover:bg-komaru-accent/5'}`}>
@@ -164,6 +203,7 @@ const GrandmasterBadge = memo(function GrandmasterBadge({ bot, isSelected, onSel
       <h4 className="mb-1 w-full truncate text-center font-bold text-komaru-text group-hover:text-komaru-accent">{bot.name}</h4>
       <span className="flex items-center gap-1.5"><span className={`text-lg font-bold ${ratingInfo.color}`}>{bot.rating}</span>{bot.country && <CountryFlag code={bot.country} className="h-3.5 w-5" />}</span>
       <p className="mt-1 line-clamp-1 text-center text-xs text-komaru-textMuted">{bot.style}</p>
+      {crowns > 0 && <CrownRow count={crowns} className="mt-1" />}
       {isSelected && <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-komaru-accent text-xs font-bold text-white">✓</span>}
       <div className="pointer-events-none absolute inset-0 rounded-xl border-2 border-komaru-accent/30 opacity-0 transition-opacity group-hover:opacity-100" />
       <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 w-56 -translate-x-1/2 opacity-0 transition-opacity group-hover:opacity-100"><div className="rounded-lg bg-komaru-accent/95 p-2 text-xs text-white">“{bot.quotes?.start || bot.blurb}”</div></div>
@@ -173,7 +213,7 @@ const GrandmasterBadge = memo(function GrandmasterBadge({ bot, isSelected, onSel
 
 export default function BotsView({ socket, user, onNavigate }) {
   const { updateUser } = useAuth()
-  const [selectedBot, setSelectedBot] = useState(null)
+  const [selectedBot, setSelectedBot] = useState(() => BOTS[0] || null)
   const [selectedTimeControl, setSelectedTimeControl] = useState(DEFAULT_TIME_CONTROL)
   const selectedRatingMode = getRatingMode(selectedTimeControl)
   const [timeControlsExpanded, setTimeControlsExpanded] = useState(false)
@@ -219,12 +259,20 @@ export default function BotsView({ socket, user, onNavigate }) {
   const [moveComments, setMoveComments] = useState([])
   const evaluateMoveRef = useRef(null)
   const sanLogRef = useRef([])
+  const { playGameStart } = useAudio()
+  const assistUsedRef = useRef({ undos: 0, hints: 0 })
+  const [assistCount, setAssistCount] = useState(0)
+  const [manualHint, setManualHint] = useState([])
+  const crownsKey = `komaru_bot_crowns_v1:${user?.id || 'guest'}`
+  const [crownsByBot, setCrownsByBot] = useState(() => readCrowns(crownsKey))
+  const [lastCrowns, setLastCrowns] = useState(0)
+  useEffect(() => { setCrownsByBot(readCrowns(crownsKey)) }, [crownsKey])
   const archiveInfoRef = useRef({ generation: -1, id: null })
   const [endgameReason, setEndgameReason] = useState(null)
   const [showEndgameModal, setShowEndgameModal] = useState(false)
   const gameGenerationRef = useRef(0)
   const [quote, setQuote] = useState('')
-  const [expandedCategories, setExpandedCategories] = useState(['beginner', 'novice', 'intermediate'])
+  const [expandedCategories, setExpandedCategories] = useState(['beginner', 'novice', 'intermediate', 'advanced', 'master', 'adaptive'])
   const [notifications, setNotifications] = useState([])
 
   const recordBotOutcome = useCallback((outcome) => {
@@ -235,9 +283,18 @@ export default function BotsView({ socket, user, onNavigate }) {
     if (!isDraw && !winner) return
     botOutcomeRecordedRef.current = true
     const won = !isDraw && winner === myColorRef.current
+    if (won) {
+      const earned = getCrownsForHelp(assistUsedRef.current.undos + assistUsedRef.current.hints)
+      setLastCrowns(earned)
+      setCrownsByBot(previous => {
+        const next = { ...previous, [selectedBot.id]: Math.max(Number(previous[selectedBot.id]) || 0, earned) }
+        try { localStorage.setItem(crownsKey, JSON.stringify(next)) } catch {}
+        return next
+      })
+    } else setLastCrowns(0)
     const progress = won ? recordPieceBotWin(user, selectedBot.rating) : getPieceProgress(user)
     const coinReward = won
-      ? awardKomaruCoins(user?.id || 'guest', 10, `bot-win:${gameGenerationRef.current}:${selectedBot.id}`, user || {})
+      ? awardKomaruCoins(user?.id || 'guest', getBotWinCoins(selectedBot.rating), `bot-win:${gameGenerationRef.current}:${selectedBot.id}`, user || {})
       : null
     const stats = user?.stats || {}
     updateUser({
@@ -253,7 +310,7 @@ export default function BotsView({ socket, user, onNavigate }) {
         lessonsCompleted: Math.max(Number(stats.lessonsCompleted) || 0, Number(user?.lessonsCompleted) || 0),
       },
     })
-  }, [selectedBot, updateUser, user])
+  }, [selectedBot, updateUser, user, crownsKey])
 
   useEffect(() => {
     const stored = Number(localStorage.getItem(`komaru_puzzles_solved:${user?.id || 'guest'}`)) || 0
@@ -330,7 +387,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       if (book) {
         quality = 'book'
         comment = `Теоретический ход (Книга): ${book.name}.`
-      } else if (quality === 'brilliant' && plyCount <= 12) {
+      } else if ((quality === 'brilliant' || quality === 'great') && plyCount <= 12) {
         quality = 'best' // quiet opening moves are never "brilliant"
       }
       setMoveQuality({ san: report.san, square, quality, loss: report.loss, comment, bestSan: report.bestSan })
@@ -391,6 +448,11 @@ export default function BotsView({ socket, user, onNavigate }) {
     gameGenerationRef.current += 1
     
     botOutcomeRecordedRef.current = false
+    assistUsedRef.current = { undos: 0, hints: 0 }
+    setAssistCount(0)
+    setManualHint([])
+    setLastCrowns(0)
+    playGameStart()
     // Resolve the player's color locally first - setMyColor is async, and the
     // first-move scheduling below must use this computed value, not stale state.
     const resolvedColor = selectedColor === 'random'
@@ -557,7 +619,7 @@ export default function BotsView({ socket, user, onNavigate }) {
     setThreatArrows([])
     setMoveQuality(null)
     setMoveComments([])
-    setSelectedBot(null)
+    setSelectedBot(BOTS[0] || null)
     setQuote('')
   }, [cancelPendingBotMove])
 
@@ -565,6 +627,9 @@ export default function BotsView({ socket, user, onNavigate }) {
     if (selectedBot) {
       gameGenerationRef.current += 1
         botOutcomeRecordedRef.current = false
+      assistUsedRef.current = { undos: 0, hints: 0 }
+      setAssistCount(0)
+      setManualHint([])
       // selectedColor uses 'white'/'black'/'random' - pass the full word, not 'w'/'b'
       const newColor = myColor === 'w' ? 'black' : 'white'
       setSelectedColor(newColor)
@@ -1027,7 +1092,7 @@ export default function BotsView({ socket, user, onNavigate }) {
           <div className="p-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               {GRANDMASTER_BOTS.map(bot => (
-                <GrandmasterBadge key={bot.id} bot={bot} isSelected={selectedBot?.id === bot.id} onSelect={handleSelectBot} getRatingInfo={getRatingInfo} />
+                <GrandmasterBadge key={bot.id} bot={bot} crowns={crownsByBot?.[bot.id] || 0} isSelected={selectedBot?.id === bot.id} onSelect={handleSelectBot} getRatingInfo={getRatingInfo} />
               ))}
             </div>
           </div>
@@ -1063,7 +1128,7 @@ export default function BotsView({ socket, user, onNavigate }) {
         {/* Accordion Categories */}
         <div className="space-y-3">
           {CATEGORIES.map(category => (
-            <CategoryAccordion key={category.id} category={category} isExpanded={expandedCategories.includes(category.id)} onToggle={toggleCategory} selectedBotId={selectedBot?.id} onSelect={handleSelectBot} getRatingInfo={getRatingInfo} />
+            <CategoryAccordion key={category.id} crownsByBot={crownsByBot} category={category} isExpanded={expandedCategories.includes(category.id)} onToggle={toggleCategory} selectedBotId={selectedBot?.id} onSelect={handleSelectBot} getRatingInfo={getRatingInfo} />
           ))}
         </div>
 
@@ -1101,24 +1166,9 @@ export default function BotsView({ socket, user, onNavigate }) {
           </div>
         </section>
 
-        {/* Empty State */}
-        {!selectedBot && !gameState && !gameOver && (
-          <div className="card flex flex-col items-center justify-center py-16">
-            <div className="w-20 h-20 rounded-full bg-komaru-bg border border-komaru-border flex items-center justify-center mb-6">
-              <Bot className="w-10 h-10 text-komaru-accent" />
-            </div>
-            <h3 className="text-xl font-bold text-komaru-text mb-2">Выбери бота для игры</h3>
-            <p className="text-komaru-textMuted text-center max-w-md mb-6">
-              Каждый бот имеет уникальный стиль и личность. Нажми на любого, чтобы увидеть его профиль и начать игру!
-            </p>
-            <p className="text-xs text-komaru-textDim text-center">
-              {socket ? 'Подключено к серверу' : 'Подключение...'}
-            </p>
-          </div>
-        )}
       </div>
     )
-  }, [gameState, gameOver, selectedBot, socket, handleSelectBot, getRatingInfo, toggleCategory, expandedCategories, CATEGORIES, GRANDMASTER_BOTS, CELEBRITY_BOTS, puzzlesSolved, unlockedExclusiveCount, selectedTimeControl, gameMode, setupPreviewGame, selectedColor])
+  }, [gameState, gameOver, selectedBot, socket, handleSelectBot, getRatingInfo, toggleCategory, expandedCategories, CATEGORIES, GRANDMASTER_BOTS, CELEBRITY_BOTS, puzzlesSolved, unlockedExclusiveCount, selectedTimeControl, gameMode, setupPreviewGame, selectedColor, crownsByBot])
 
   const activeGame = useMemo(() => {
     if (!gameState) return null
@@ -1128,6 +1178,55 @@ export default function BotsView({ socket, user, onNavigate }) {
     }
     return game.fen() === gameState ? game : createChessGame(gameState, { chess960: gameMode === 'chess960' })
   }, [gameState, selectedStartFen, gameMode, localBotEngine.game])
+
+  const startMoveNumber = Number(selectedStartFen.split(' ')[5]) || 1
+  const startPlyOffset = selectedStartFen.split(' ')[1] === 'b' ? 1 : 0
+  const plyOfEntry = useCallback((item) => (item.moveNumber - startMoveNumber) * 2 + (item.color === 'w' ? 0 : 1) - startPlyOffset, [startMoveNumber, startPlyOffset])
+  const openingName = useMemo(() => {
+    if (gameMode !== 'classic' || !activeGame) return ''
+    const sans = activeGame.history()
+    let name = ''
+    for (let count = 1; count <= Math.min(sans.length, 12); count += 1) {
+      const found = matchOpening(sans.slice(0, count))
+      if (!found) break
+      name = found.name
+    }
+    return name
+  }, [activeGame, gameMode])
+  const qualityByPly = useMemo(() => {
+    const map = {}
+    for (const item of moveComments) map[plyOfEntry(item)] = item.quality
+    return map
+  }, [moveComments, plyOfEntry])
+
+  useEffect(() => { setManualHint([]) }, [gameState, gameOver])
+
+  // "Отменить": takes back the bot's reply and the player's own move (or just the player's move while the bot is thinking).
+  const handleUndo = useCallback(() => {
+    if (!activeGame || gameOver) return
+    const sans = localBotEngine.game.history()
+    const remove = activeGame.turn() === myColor ? 2 : 1
+    if (sans.length < remove) return
+    const keep = sans.slice(0, sans.length - remove)
+    const replay = createChessGame(selectedStartFen, { chess960: gameMode === 'chess960' })
+    try { for (const san of keep) replay.move(san) } catch { return }
+    assistUsedRef.current.undos += 1
+    setAssistCount(assistUsedRef.current.undos + assistUsedRef.current.hints)
+    sanLogRef.current = keep
+    setMoveComments(list => list.filter(item => plyOfEntry(item) < keep.length))
+    setManualHint([])
+    handleBoardMove(null, replay.fen(), null, keep, selectedStartFen)
+  }, [activeGame, gameOver, localBotEngine, myColor, selectedStartFen, gameMode, plyOfEntry, handleBoardMove])
+
+  // "Показать подсказку": one engine move arrow for the player; every press counts against the crowns.
+  const handleHint = useCallback(() => {
+    if (!activeGame || gameOver || thinking || activeGame.turn() !== myColor || manualHint.length) return
+    const found = searchBotMove(activeGame, selectedBot, { maxDepth: 5, maxNodes: 120_000, maxTimeMs: 140, noiseCp: 0, randomMoves: false, disableOpeningBook: true, chess960: gameMode === 'chess960' })
+    if (!found?.move) return
+    assistUsedRef.current.hints += 1
+    setAssistCount(assistUsedRef.current.undos + assistUsedRef.current.hints)
+    setManualHint([{ from: found.move.from, to: found.move.to, color: '#22C55E' }])
+  }, [activeGame, gameOver, thinking, myColor, manualHint, selectedBot, gameMode])
 
   const finishedSanMoves = useMemo(() => (showEndgameModal && gameOver ? localBotEngine.game.history() : []), [showEndgameModal, gameOver, localBotEngine.game])
   const isDefaultStart = selectedStartFen === new Chess().fen()
@@ -1220,7 +1319,6 @@ export default function BotsView({ socket, user, onNavigate }) {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <button onClick={handleSwitchColor} disabled={gameOver || thinking} className="btn-outline text-sm"><RefreshCw className="mr-1 h-4 w-4" />Сменить цвет</button>
-            <button onClick={handleResign} disabled={gameOver} className="btn-danger text-sm"><X className="mr-1 h-4 w-4" />Сдаться</button>
           </div>
         </div>
         <div className="grid min-w-0 grid-cols-1 gap-6 xl:items-start">
@@ -1229,6 +1327,7 @@ export default function BotsView({ socket, user, onNavigate }) {
             initialFen={selectedStartFen}
             onMove={handleBoardMove}
             onGameEnd={handleGameEnd}
+            endState={gameOver && result ? { result, reason: endgameReason } : null}
             timeControl={selectedTimeControl}
             whiteTime={whiteTime}
             blackTime={blackTime}
@@ -1253,121 +1352,87 @@ export default function BotsView({ socket, user, onNavigate }) {
             evaluation={evaluation}
             showEvalBar={assistSettings.evaluation}
             threatArrows={assistSettings.threats ? threatArrows : []}
-            hintArrows={assistSettings.hints ? hintArrows : []}
+            hintArrows={[...(assistSettings.hints ? hintArrows : []), ...manualHint]}
             moveQualityBadge={assistSettings.moveLabels ? moveQuality : null}
           />
         </div>
         </section>
-        <aside data-testid="active-bot-panel" className="komaru-game-panel">
-          <div className="komaru-game-panel__scroll min-h-0 flex-1 space-y-4 pb-3">
-        {assistSettings.chat && quote && (
-          <div className="card flex items-start gap-3 border-l-4 border-komaru-accent p-4" data-testid="bot-chat">
-            <MessageCircle className="mt-0.5 h-5 w-5 shrink-0 text-komaru-accent" />
-            <div><p className="text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">Реплика бота</p><p className="mt-1 text-sm text-komaru-text">{quote}</p></div>
-          </div>
-        )}
-        {assistSettings.evaluation && evaluation && (
-          <div className="card flex items-center justify-between gap-3 p-4" data-testid="bot-evaluation">
-            <div><p className="text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">Оценка позиции</p><p className="mt-1 text-xl font-bold text-komaru-text">{evaluation.score >= 0 ? '+' : ''}{evaluation.score.toFixed(1)}</p></div>
-            <span className="rounded-full bg-komaru-bg px-3 py-1 text-xs text-komaru-textMuted">Глубина {evaluation.depth || 0}</span>
-          </div>
-        )}
-        {assistSettings.moveLabels && moveQuality && (
-          <div className="card space-y-2 p-4" data-testid="bot-move-quality">
-            <div className="flex items-center justify-between gap-3">
-              <div><p className="text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">Качество последнего хода</p><p className={`mt-1 font-bold ${getMoveQualityClass(moveQuality.quality)}`}>{MOVE_QUALITY_LABELS[moveQuality.quality] || moveQuality.quality} · {moveQuality.san}</p></div>
-              {Number.isFinite(moveQuality.loss) && <span className="text-xs text-komaru-textMuted" title="Потеря в пешках-эквивалентах">−{Math.max(0, moveQuality.loss).toFixed(2)}</span>}
-            </div>
-            {moveQuality.comment && <p data-testid="bot-move-comment" className="text-sm leading-snug text-komaru-text">{moveQuality.comment}</p>}
-          </div>
-        )}
-        {assistSettings.moveLabels && moveComments.length > 0 && (
-          <div className="card p-4" data-testid="bot-move-comments">
-            <h4 className="mb-2 font-semibold text-komaru-text">Комментарии к ходам</h4>
-            <ul className="scrollbar-thin max-h-60 space-y-2 overflow-y-auto pr-1">
-              {moveComments.map(entry => (
-                <li key={entry.id} className="rounded-lg bg-komaru-bg/60 px-3 py-2 text-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-semibold text-komaru-text">{entry.moveNumber}{entry.color === 'w' ? '.' : '…'} {entry.san}<span className="ml-2 font-sans text-xs font-normal text-komaru-textMuted">{entry.byBot ? selectedBot.name : 'Вы'}</span></span>
-                    <span className={`text-xs font-semibold ${getMoveQualityClass(entry.quality)}`}>{MOVE_QUALITY_LABELS[entry.quality] || ''}</span>
-                  </div>
-                  <p className="mt-1 text-komaru-textMuted">{entry.comment}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <div className="card p-4" data-testid="bot-move-list">
-          <div className="mb-2 flex items-center justify-between"><h4 className="font-semibold text-komaru-text">Ходы</h4><span className="text-xs text-komaru-textMuted">{moveHistory.length}</span></div>
-          {moveHistory.length ? <div className="max-h-56 space-y-1 overflow-y-auto">{moveHistory.map((san, index) => <div key={`${index}-${san}`} className="grid grid-cols-[2rem_1fr] gap-2 rounded px-2 py-1 text-sm even:bg-komaru-bg/60"><span className="text-komaru-textMuted">{index % 2 === 0 ? `${Math.floor(index / 2) + 1}.` : '…'}</span><span className="font-mono text-komaru-text">{san}</span></div>)}</div> : <p className="text-sm text-komaru-textMuted">Партия ещё не началась.</p>}
-        </div>
-        <div className="card sticky bottom-0 z-10 flex flex-col gap-4 bg-komaru-sbg/95 p-4 backdrop-blur md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-4 flex-wrap">
-            {gameOver ? (
-              <div className="flex items-center gap-3">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                  result === 'draw' ? 'bg-yellow-500/20' : (result === (myColor === 'w' ? 'white' : 'black')) ? 'bg-green-500/20' : 'bg-red-500/20'
-                }`}>
-                  {result === 'draw' ? (
-                    <Star className="w-5 h-5 text-yellow-400" />
-                  ) : (result === (myColor === 'w' ? 'white' : 'black')) ? (
-                    <Zap className="w-5 h-5 text-green-400" />
-                  ) : (
-                    <X className="w-5 h-5 text-red-400" />
-                  )}
+        <aside data-testid="active-bot-panel" className="komaru-game-panel gap-3">
+          <div className="card flex shrink-0 items-start gap-3 p-3" data-testid="bot-coach-header">
+            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full border-2 border-komaru-accent/40"><BotPortrait bot={selectedBot} /></div>
+            <div data-testid="bot-chat" className="relative min-w-0 flex-1 rounded-2xl rounded-tl-sm bg-white px-4 py-3 text-sm leading-snug text-slate-900 shadow-md">
+              <span aria-hidden="true" className="absolute -left-1.5 top-4 h-3 w-3 rotate-45 bg-white" />
+              <p className="break-words">{(assistSettings.chat && quote) || (thinking ? 'Думаю над ответом…' : playerToMove ? 'Твой ход!' : 'Жду хода.')}</p>
+              {assistSettings.moveLabels && moveQuality?.comment && (
+                <div className="mt-2 flex items-start gap-2 border-t border-slate-200 pt-2 text-xs text-slate-600">
+                  <MoveBadge quality={moveQuality.quality} size={18} />
+                  <p data-testid="bot-move-comment" className="min-w-0 break-words">{moveQuality.comment}</p>
                 </div>
-                <div>
-                  <p className="font-bold text-komaru-text">
-                    {result === 'draw' ? 'Ничья!' : (result === (myColor === 'w' ? 'white' : 'black')) ? 'Победа!' : 'Поражение'}
-                  </p>
-                  <p className="text-sm text-komaru-textMuted">
-                    vs {selectedBot.name} ({selectedBot.rating})
-                  </p>
+              )}
+            </div>
+          </div>
+          <div className="komaru-game-panel__scroll min-h-0 flex-1 space-y-3">
+            {assistSettings.evaluation && evaluation && (
+              <div className="card flex items-center justify-between gap-3 p-3" data-testid="bot-evaluation">
+                <div><p className="text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">Оценка позиции</p><p className="mt-0.5 text-lg font-bold text-komaru-text">{evaluation.score >= 0 ? '+' : ''}{evaluation.score.toFixed(1)}</p></div>
+                <span className="rounded-full bg-komaru-bg px-3 py-1 text-xs text-komaru-textMuted">Глубина {evaluation.depth || 0}</span>
+              </div>
+            )}
+            <div className="card p-3" data-testid="bot-move-list">
+              <div className="mb-2 flex items-start justify-between gap-3">
+                <h4 className="shrink-0 font-semibold text-komaru-text">Ходы</h4>
+                <span data-testid="bot-opening-name" className="min-w-0 text-right text-xs font-medium text-komaru-accent">{openingName || (gameMode === 'classic' ? 'Дебют ещё не определён' : 'Нестандартная позиция')}</span>
+              </div>
+              {moveHistory.length ? (
+                <div ref={(node) => { if (node) node.scrollTop = node.scrollHeight }} className="scrollbar-thin max-h-72 space-y-0.5 overflow-y-auto pr-1 lg:max-h-[28rem]">
+                  {Array.from({ length: Math.ceil(moveHistory.length / 2) }, (_, pairIndex) => (
+                    <div key={pairIndex} className="grid grid-cols-[2rem_1fr_1fr] items-center gap-1 rounded px-2 py-1 text-sm even:bg-komaru-bg/60">
+                      <span className="text-komaru-textMuted">{pairIndex + 1}.</span>
+                      {[0, 1].map(side => {
+                        const ply = pairIndex * 2 + side
+                        const san = moveHistory[ply]
+                        return <span key={side} className="flex items-center gap-1.5 font-mono text-komaru-text">{san}{san && qualityByPly[ply] && <MoveBadge quality={qualityByPly[ply]} size={16} />}</span>
+                      })}
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="text-sm text-komaru-textMuted">Партия ещё не началась.</p>}
+            </div>
+          </div>
+          <div className="card shrink-0 p-3" data-testid="bot-controls">
+            {gameOver ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className={`flex h-10 w-10 items-center justify-center rounded-full ${result === 'draw' ? 'bg-yellow-500/20' : result === (myColor === 'w' ? 'white' : 'black') ? 'bg-green-500/20' : 'bg-red-500/20'}`}>
+                    {result === 'draw' ? <Star className="h-5 w-5 text-yellow-400" /> : result === (myColor === 'w' ? 'white' : 'black') ? <Zap className="h-5 w-5 text-green-400" /> : <X className="h-5 w-5 text-red-400" />}
+                  </div>
+                  <div>
+                    <p className="font-bold text-komaru-text">{result === 'draw' ? 'Ничья!' : result === (myColor === 'w' ? 'white' : 'black') ? 'Победа!' : 'Поражение'}</p>
+                    <p className="text-sm text-komaru-textMuted">vs {selectedBot.name} ({selectedBot.rating})</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button onClick={handleNewGame} className="btn-primary flex items-center justify-center gap-2"><RefreshCw className="h-4 w-4" />Новая игра</button>
+                  <button onClick={handleChooseNewBot} className="btn-outline flex items-center justify-center gap-2"><Bot className="h-4 w-4" />Сменить бота</button>
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-3">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                  clockRunning && playerToMove && !thinking ? 'bg-komaru-accent/20' : 'bg-komaru-bg'
-                }`}>
-                  {clockRunning && playerToMove && !thinking ? (
-                    <Zap className="w-5 h-5 text-komaru-accent animate-pulse" />
-                  ) : thinking ? (
-                    <Bot className="w-5 h-5 text-komaru-accent animate-pulse" />
-                  ) : (
-                    <Zap className="w-5 h-5 text-komaru-textMuted" />
-                  )}
+              <>
+                <div className="grid grid-cols-3 gap-3">
+                  <PanelAction icon={Flag} tip="Сдаться" tone="danger" onClick={handleResign} testId="bot-resign" />
+                  <PanelAction icon={ArrowLeft} tip="Отменить" onClick={handleUndo} disabled={moveHistory.length < (playerToMove ? 2 : 1)} testId="bot-undo" />
+                  <PanelAction icon={Lightbulb} tip="Показать подсказку" onClick={handleHint} disabled={!playerToMove || thinking || manualHint.length > 0} testId="bot-hint" />
                 </div>
-                <div>
-                  <p className="font-medium text-komaru-text">
-                    {thinking ? 'Бот думает...' : playerToMove ? 'Ваш ход' : 'Ход бота'}
-                  </p>
-                  <p className="text-sm text-komaru-textMuted">
-                    {selectedTimeControl.label} • {selectedTimeControl.increment > 0 ? `+${selectedTimeControl.increment}с` : 'Без добавки'}
-                  </p>
-                </div>
-              </div>
+                <p data-testid="bot-crown-info" className="mt-2 flex items-center justify-center gap-1.5 text-xs text-komaru-textMuted">
+                  Награда за победу: <CrownRow count={getCrownsForHelp(assistCount)} />{assistCount > 0 ? ` · помощь: ${assistCount}` : ''}
+                </p>
+              </>
             )}
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={handleNewGame} className="btn-primary flex items-center gap-2">
-              <RefreshCw className="w-4 h-4" />
-              Новая игра
-            </button>
-            <button
-              onClick={handleChooseNewBot}
-              className="btn-outline flex items-center gap-2"
-            >
-              <Bot className="w-4 h-4" />
-              Сменить бота
-            </button>
-          </div>
-        </div>
           </div>
         </aside>
       </div>
     )
-  }, [gameState, gameOver, selectedBot, selectedTimeControl, whiteTime, blackTime, clockRunning, myColor, thinking, botMove, result, getRatingInfo, handleSwitchColor, handleResign, handleNewGame, handleChooseNewBot, handleBoardMove, handleTimeChange, handleGameEnd, localBotEngine, quote, assistSettings, gameMode, selectedStartFen, activeGame, moveQuality, moveComments, evaluation, hintArrows, threatArrows, user])
+  }, [gameState, gameOver, selectedBot, selectedTimeControl, whiteTime, blackTime, clockRunning, myColor, thinking, botMove, result, getRatingInfo, handleSwitchColor, handleResign, handleNewGame, handleChooseNewBot, handleBoardMove, handleTimeChange, handleGameEnd, localBotEngine, quote, assistSettings, gameMode, selectedStartFen, activeGame, moveQuality, moveComments, evaluation, hintArrows, threatArrows, user, manualHint, assistCount, openingName, qualityByPly, handleUndo, handleHint])
 
   return (
     <div className="flex h-full w-full max-w-7xl flex-col gap-6 px-4 py-6 mx-auto">
@@ -1379,8 +1444,8 @@ export default function BotsView({ socket, user, onNavigate }) {
       )}
 
       {showEndgameModal && gameOver && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="bot-endgame-title" data-testid="endgame-modal">
-          <div className="card w-full max-w-lg space-y-5 border border-komaru-border p-6 shadow-2xl animate-modal-in">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm komaru-endgame-backdrop" role="dialog" aria-modal="true" aria-labelledby="bot-endgame-title" data-testid="endgame-modal">
+          <div className="card w-full max-w-lg space-y-5 border border-komaru-border p-6 shadow-2xl komaru-endgame-card">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">{({ checkmate: 'Мат', stalemate: 'Пат', draw: 'Ничья', repetition: 'Повторение позиции', timeout: 'Время вышло', resignation: 'Сдача' })[endgameReason] || 'Партия завершена'}</p>
@@ -1390,6 +1455,7 @@ export default function BotsView({ socket, user, onNavigate }) {
               <button type="button" onClick={() => setShowEndgameModal(false)} className="btn-ghost p-2" aria-label="Закрыть итог партии"><X className="h-5 w-5" /></button>
             </div>
             {assistSettings.chat && quote && <p className="rounded-xl bg-komaru-bg px-4 py-3 text-sm italic text-komaru-text">«{quote}»</p>}
+            {lastCrowns > 0 && <div data-testid="earned-crowns" className="flex items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm font-semibold text-amber-300">Награда: <CrownRow count={lastCrowns} /></div>}
             {gameMode !== 'chess960' && <GameResultStats stats={gameStats.stats} progress={gameStats.progress} total={gameStats.total} playerColor={myColor} playerName={user?.username || 'Вы'} opponentName={selectedBot?.name || 'Бот'} />}
             <div className="grid gap-2 sm:grid-cols-3">
               <button type="button" data-testid="endgame-report" onClick={handleOpenAnalysis} className="btn-outline flex items-center justify-center gap-2 text-sm"><FileText className="h-4 w-4" />Отчёт о партии</button>

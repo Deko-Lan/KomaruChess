@@ -1,4 +1,5 @@
 import { STAT_ROWS } from '../utils/gameStats.js'
+import MoveBadge from './MoveBadge'
 
 // Per-player move-quality table shown in the end-of-game dialogs (bots and online games).
 export default function GameResultStats({ stats, progress = 0, total = 0, playerColor = 'w', playerName = 'Вы', opponentName = 'Соперник' }) {
@@ -33,7 +34,7 @@ export default function GameResultStats({ stats, progress = 0, total = 0, player
             <tr key={row.id} data-stat-row={row.id} className="border-b border-komaru-border/50 last:border-0">
               <td className="px-3 py-1.5">
                 <span className="inline-flex items-center gap-2 text-komaru-text">
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold" style={{ backgroundColor: row.color, color: '#0B1220' }}>{row.symbol}</span>
+                  <MoveBadge quality={row.id} size={20} />
                   {row.label}
                 </span>
               </td>

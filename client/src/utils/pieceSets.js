@@ -251,3 +251,11 @@ export function getPieceSetLabel(setId, language = 'en') {
   const pieceSet = getPieceSetDefinition(setId)
   return language === 'ru' || language === 'vi' ? pieceSet.label : pieceSet.labelEn || pieceSet.label
 }
+
+// <img onError> handler: a set image that fails to load falls back to the classic cburnett piece (tried once per image).
+export function handlePieceImageError(event, pieceKey) {
+  const image = event.currentTarget
+  if (!image || image.dataset.pieceFallback === '1') return
+  image.dataset.pieceFallback = '1'
+  image.src = getPieceAssetUrl('cburnett', pieceKey)
+}

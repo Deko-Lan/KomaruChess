@@ -2,13 +2,16 @@ import { Chess } from 'chess.js'
 import { matchOpening } from './openingBook.js'
 
 export const STAT_ROWS = [
-  { id: 'brilliant', symbol: '!!', label: 'Блестящие', color: '#14B8A6' },
-  { id: 'excellent', symbol: '!', label: 'Отличные', color: '#38BDF8' },
-  { id: 'best', symbol: '★', label: 'Лучшие', color: '#22C55E' },
-  { id: 'book', symbol: '📖', label: 'Теоретические', color: '#A78BFA' },
-  { id: 'inaccuracy', symbol: '?!', label: 'Неточности', color: '#FACC15' },
-  { id: 'mistake', symbol: '?', label: 'Ошибки', color: '#F97316' },
-  { id: 'blunder', symbol: '??', label: 'Зевки', color: '#EF4444' },
+  { id: 'brilliant', label: 'Блестящие' },
+  { id: 'great', label: 'Сильные' },
+  { id: 'best', label: 'Лучшие' },
+  { id: 'excellent', label: 'Отличные' },
+  { id: 'good', label: 'Хорошие' },
+  { id: 'book', label: 'Теоретические' },
+  { id: 'inaccuracy', label: 'Неточности' },
+  { id: 'mistake', label: 'Ошибки' },
+  { id: 'miss', label: 'Упущенные' },
+  { id: 'blunder', label: 'Зевки' },
 ]
 
 // Accuracy of one move from its loss (pawn units on the win-probability scale), shaped like Chess.com's 0–100 curve.
@@ -26,8 +29,7 @@ export function summarizeMoveQuality(entries = []) {
   for (const entry of entries) {
     const side = sides[entry.color]
     if (!side) continue
-    const key = entry.quality === 'good' ? 'excellent' : entry.quality
-    if (key in side.counts) side.counts[key] += 1
+    if (entry.quality in side.counts) side.counts[entry.quality] += 1
     side.moves += 1
     totals[entry.color] += entry.quality === 'book' ? 100 : moveAccuracy(entry.loss)
   }
@@ -56,7 +58,7 @@ export async function analyzeGameMoves({ startFen, sanMoves, evaluateMove, onPro
       if (report) {
         quality = report.quality
         loss = report.loss
-        if (quality === 'brilliant' && played.length <= 12) quality = 'best'
+        if ((quality === 'brilliant' || quality === 'great') && played.length <= 12) quality = 'best'
       }
     }
     entries.push({ color: move.color, san: move.san, quality, loss })

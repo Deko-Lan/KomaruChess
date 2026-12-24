@@ -80,6 +80,15 @@ const PUZZLE_RUSH_PUZZLES = [
 ]
 
 const puzzleProgressKey = (userId) => `komaru_solved_puzzles:${userId || 'guest'}`
+const puzzleIndexKey = (userId) => `komaru_puzzle_index:${userId || 'guest'}`
+const readPuzzleIndex = (userId) => {
+  try {
+    const stored = Math.floor(Number(localStorage.getItem(puzzleIndexKey(userId))))
+    return Number.isFinite(stored) ? Math.min(PUZZLES.length - 1, Math.max(0, stored)) : 0
+  } catch {
+    return 0
+  }
+}
 const puzzleCountKey = (userId) => `komaru_puzzles_solved:${userId || 'guest'}`
 const readSolvedPuzzleIds = (userId) => {
   try {
@@ -110,9 +119,9 @@ export default function PuzzlesView({ user, onNavigate }) {
       return 'practice'
     }
   })
-  const [currentPuzzleIndex, setCurrentPuzzleIndex] = useState(0)
-  const [game, setGame] = useState(() => new Chess(PUZZLES[0].fen))
-  const [puzzle, setPuzzle] = useState(PUZZLES[0])
+  const [currentPuzzleIndex, setCurrentPuzzleIndex] = useState(() => readPuzzleIndex(user?.id))
+  const [game, setGame] = useState(() => new Chess(PUZZLES[readPuzzleIndex(user?.id)].fen))
+  const [puzzle, setPuzzle] = useState(() => PUZZLES[readPuzzleIndex(user?.id)])
   const [moveIndex, setMoveIndex] = useState(0)
   const [solved, setSolved] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -216,6 +225,11 @@ export default function PuzzlesView({ user, onNavigate }) {
   useEffect(() => {
     if (rushActive && rushMode !== 'survival' && rushTime === 0) endRush(false)
   }, [rushActive, rushMode, rushTime, endRush])
+
+  // The practice position survives a page reload (F5): the index is stored per user.
+  useEffect(() => {
+    try { localStorage.setItem(puzzleIndexKey(user?.id), String(currentPuzzleIndex)) } catch {}
+  }, [currentPuzzleIndex, user?.id])
 
   const currentPracticePuzzle = useMemo(() => PUZZLES[currentPuzzleIndex], [currentPuzzleIndex])
   const currentRushPuzzle = useMemo(() => PUZZLE_RUSH_PUZZLES[rushPuzzleIndex], [rushPuzzleIndex])
@@ -546,6 +560,7 @@ export default function PuzzlesView({ user, onNavigate }) {
               </div>
 
               <ChessBoard
+                showEndEffect={false}
                 game={game}
                 onMove={handlePracticeMove}
                 onGameEnd={() => {}}
@@ -665,6 +680,7 @@ export default function PuzzlesView({ user, onNavigate }) {
               <div data-testid="rush-board-panel" className="komaru-game-layout__board komaru-puzzle-layout__board min-w-0">
                 <div className="card p-4">
                   <ChessBoard
+                    showEndEffect={false}
                     game={rushGame}
                     onMove={handleRushMove}
                     onGameEnd={() => {}}

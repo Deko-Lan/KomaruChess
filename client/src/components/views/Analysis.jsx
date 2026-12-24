@@ -1,31 +1,23 @@
-﻿import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
-import { Brain, Zap, RotateCw, Download, ChevronLeft, ChevronRight, Play, Pause, SkipBack, SkipForward, Settings, Search, X, Maximize, Minimize } from 'lucide-react'
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
+import { Brain, Zap, RotateCw, Download, SkipBack, SkipForward, ChevronLeft, ChevronRight, Play, Pause, Settings, Search, Maximize, Copy } from 'lucide-react'
 import ChessBoard from '../ChessBoard'
+import MoveBadge from '../MoveBadge'
 import { createChessGame } from '../../utils/chessVariant.js'
-import { formatTimeShort } from '../../utils/chess'
 import { getMoveQualityClass, getMoveQualityLabel } from '../../utils/chess'
-import { classifyMoveQuality, evaluateMoveQuality } from '../../utils/botSearch.js'
 import { useAudio } from '../../hooks/useAudio'
+import { useAnalysisEngine } from '../../hooks/useAnalysisEngine.js'
+import { useMoveEvaluator } from '../../hooks/useMoveEvaluator.js'
+import { matchOpening } from '../../utils/openingBook.js'
+import { analyzeGameMoves } from '../../utils/gameStats.js'
 
-// Mock Stockfish evaluation data for demo
-const MOCK_EVALUATIONS = [
-  { depth: 18, score: 0.12, lines: [
-    { move: 'e4', score: 0.12, pv: 'e4 e5 Nf3 Nc6 Bb5' },
-    { move: 'd4', score: 0.08, pv: 'd4 d5 c4 e6 Nc3' },
-    { move: 'Nf3', score: 0.05, pv: 'Nf3 d5 d4 Nf6 c4' },
-  ]},
-  { depth: 20, score: -0.25, lines: [
-    { move: 'e5', score: -0.25, pv: 'e5 Nf3 Nc6 Bb5 a6' },
-    { move: 'c5', score: -0.18, pv: 'c5 Nf3 d6 d4 cxd4' },
-    { move: 'e6', score: -0.15, pv: 'e6 d4 d5 Nc3 Nf6' },
-  ]},
-]
+const STANDARD_START_FEN = createChessGame().fen()
+const LINE_COLORS = ['#00B4D8', '#22C55E', '#F59E0B']
+const toMoveInput = (move) => ({ from: move.from, to: move.to, ...(move.promotion ? { promotion: move.promotion } : {}) })
 
 function loadBotAnalysisHandoff() {
-  const standardStartFen = createChessGame().fen()
-  if (typeof window === 'undefined') return { game: createChessGame(), chess960: false, startFen: standardStartFen }
+  if (typeof window === 'undefined') return { game: createChessGame(), chess960: false, startFen: STANDARD_START_FEN }
   const chess960 = sessionStorage.getItem('komaru_analysis_chess960') === 'true'
-  const startFen = sessionStorage.getItem('komaru_analysis_start_fen') || standardStartFen
+  const startFen = sessionStorage.getItem('komaru_analysis_start_fen') || STANDARD_START_FEN
   const pgn = sessionStorage.getItem('komaru_analysis_pgn')
   const fen = sessionStorage.getItem('komaru_analysis_fen')
   const game = createChessGame(startFen, { chess960 })
@@ -40,323 +32,299 @@ function loadBotAnalysisHandoff() {
   return { game, chess960, startFen }
 }
 
-export default function AnalysisView({ socket, user, onNavigate }) {
+const formatScore = (score, mate) => (mate !== null && mate !== undefined ? `Мат в ${Math.abs(mate)}` : `${score > 0 ? '+' : ''}${score.toFixed(2)}`)
+
+export default function AnalysisView() {
   const [handoff] = useState(loadBotAnalysisHandoff)
   const [game, setGame] = useState(() => handoff.game)
   const [analysisChess960, setAnalysisChess960] = useState(handoff.chess960)
   const [analysisStartFen, setAnalysisStartFen] = useState(handoff.startFen)
+  const [futureMoves, setFutureMoves] = useState([])
   const [evaluation, setEvaluation] = useState(null)
   const [bestLines, setBestLines] = useState([])
   const [arrows, setArrows] = useState([])
-  const [engineRunning, setEngineRunning] = useState(false)
+  const [engineEnabled, setEngineEnabled] = useState(true)
+  const [engineBusy, setEngineBusy] = useState(false)
   const [engineDepth, setEngineDepth] = useState(0)
-  const [currentLineIndex, setCurrentLineIndex] = useState(0)
   const [showEnginePanel, setShowEnginePanel] = useState(true)
   const [multiPv, setMultiPv] = useState(3)
   const [flipped, setFlipped] = useState(false)
-  const [moveClassifications, setMoveClassifications] = useState({})
-  const [lastMove, setLastMove] = useState(null)
+  const [classifications, setClassifications] = useState({})
+  const [lastMove, setLastMove] = useState(() => handoff.game.history({ verbose: true }).at(-1) || null)
+  const [playEngine, setPlayEngine] = useState(false)
+  const [engineReplying, setEngineReplying] = useState(false)
+  const [reviewProgress, setReviewProgress] = useState(null)
+  const generationRef = useRef(0)
+  const gameRef = useRef(game)
+  gameRef.current = game
+  const cancelAnalysisRef = useRef(null)
+  const { analyze, findReply } = useAnalysisEngine()
+  const evaluateMove = useMoveEvaluator()
+  const { playMove, playCapture, playCheck } = useAudio()
 
   useEffect(() => {
     if (typeof window === 'undefined') return
     for (const key of ['komaru_analysis_pgn', 'komaru_analysis_fen', 'komaru_analysis_start_fen', 'komaru_analysis_chess960']) sessionStorage.removeItem(key)
   }, [])
 
-  const { playMove, playCapture, playCheck, setEnabled: setAudioEnabled } = useAudio()
+  const historyMoves = useMemo(() => game.history({ verbose: true }), [game])
+  const fen = game.fen()
+  const isClassicStart = !analysisChess960 && analysisStartFen === STANDARD_START_FEN
 
-  // Simulate engine analysis
-  const analyzePosition = useCallback(async (fen) => {
-    setEngineRunning(true)
-    setEngineDepth(0)
+  const buildGame = useCallback((moves) => {
+    const rebuilt = createChessGame(analysisStartFen, { chess960: analysisChess960 })
+    for (const move of moves) rebuilt.move(toMoveInput(move))
+    return rebuilt
+  }, [analysisStartFen, analysisChess960])
 
-    // Simulate progressive depth
-    for (let d = 1; d <= 22; d++) {
-      await new Promise(r => setTimeout(r, 80))
-      setEngineDepth(d)
-      if (!engineRunning) break
-    }
-
-    if (engineRunning) {
-      // Pick a mock evaluation based on position
-      const mockEval = MOCK_EVALUATIONS[Math.floor(Math.random() * MOCK_EVALUATIONS.length)]
-      setEvaluation({
-        score: mockEval.score,
-        depth: mockEval.depth,
-        mate: null,
-      })
-      setBestLines(mockEval.lines.slice(0, multiPv))
-      setArrows(mockEval.lines.slice(0, 3).map((line, i) => ({
-        from: 'e2', // Simplified
-        to: 'e4',
-        color: i === 0 ? '#00B4D8' : i === 1 ? '#22C55E' : '#F59E0B',
-      })))
-    }
-    setEngineRunning(false)
-  }, [engineRunning, multiPv])
-
-  // Analyze on position change
+  // ---- engine analysis: Web Worker + 250 ms debounce, newer positions cancel the running search
   useEffect(() => {
-    const fen = game.fen()
-    analyzePosition(fen)
-  }, [game.fen(), analyzePosition])
+    if (!engineEnabled) {
+      setEngineBusy(false)
+      return undefined
+    }
+    setEngineBusy(true)
+    const turn = fen.split(' ')[1]
+    const timer = setTimeout(() => {
+      cancelAnalysisRef.current = analyze(fen, { lines: multiPv, depth: 10, chess960: analysisChess960 }, (update) => {
+        setEngineDepth(update.depth || 0)
+        if (update.terminal) {
+          setBestLines([])
+          setArrows([])
+          setEvaluation(update.terminal === 'checkmate' ? { score: turn === 'w' ? -99 : 99, mate: null, depth: 0, label: 'Мат' } : { score: 0, mate: null, depth: 0, label: 'Ничья' })
+        } else {
+          setBestLines(update.lines)
+          setArrows(update.lines.slice(0, 3).map((line, index) => ({ from: line.from, to: line.to, color: LINE_COLORS[index] })))
+          const top = update.lines[0]
+          setEvaluation(top ? { score: top.score, mate: top.mate, depth: update.depth } : null)
+        }
+        if (update.phase === 'final') setEngineBusy(false)
+      })
+    }, 250)
+    return () => {
+      clearTimeout(timer)
+      cancelAnalysisRef.current?.()
+      cancelAnalysisRef.current = null
+    }
+  }, [fen, engineEnabled, multiPv, analysisChess960, analyze])
 
-  const handleBoardMove = useCallback((move, fen, clockTimes, restoredHistory, restoredStartFen) => {
+  // ---- move quality (worker) with honest opening handling
+  const requestClassification = useCallback((beforeFen, move, ply, sansBefore) => {
+    const generation = generationRef.current
+    evaluateMove({ beforeFen, san: move.san, from: move.from, to: move.to, promotion: move.promotion, chess960: analysisChess960 }).then(report => {
+      if (!report || generation !== generationRef.current) return
+      const book = isClassicStart ? matchOpening([...sansBefore, move.san]) : null
+      let quality = report.quality
+      if (book) quality = 'book'
+      else if ((quality === 'brilliant' || quality === 'great') && ply < 12) quality = 'best'
+      setClassifications(previous => ({
+        ...previous,
+        [ply]: { quality, san: report.san, loss: report.loss, score: report.color === 'w' ? report.score : -report.score, comment: book ? `Теоретический ход (Книга): ${book.name}.` : report.comment },
+      }))
+    })
+  }, [evaluateMove, analysisChess960, isClassicStart])
+
+  const playSoundFor = useCallback((move, position) => {
+    if (move.flags?.includes('c') || move.flags?.includes('e')) playCapture()
+    else playMove()
+    if (position.inCheck()) playCheck()
+  }, [playCapture, playMove, playCheck])
+
+  const scheduleEngineReply = useCallback(async (position) => {
+    const generation = generationRef.current
+    const startFen = position.fen()
+    setEngineReplying(true)
+    const reply = await findReply(startFen, { chess960: analysisChess960 })
+    setEngineReplying(false)
+    if (!reply || generation !== generationRef.current || gameRef.current.fen() !== startFen) return
+    const before = gameRef.current.history({ verbose: true })
+    const next = buildGame([...before, reply])
+    const played = next.history({ verbose: true }).at(-1)
+    if (!played) return
+    setGame(next)
+    setLastMove(played)
+    setFutureMoves([])
+    requestClassification(startFen, played, before.length, before.map(item => item.san))
+    playSoundFor(played, next)
+  }, [findReply, analysisChess960, buildGame, requestClassification, playSoundFor])
+
+  const handleBoardMove = useCallback((move, fenAfter, clockTimes, restoredHistory, restoredStartFen) => {
     if (!move) {
+      generationRef.current += 1
       const resetGame = createChessGame(restoredStartFen || analysisStartFen, { chess960: analysisChess960 })
-      for (const historyMove of restoredHistory || []) resetGame.move({ from: historyMove.from, to: historyMove.to, ...(historyMove.promotion ? { promotion: historyMove.promotion } : {}) })
+      for (const item of restoredHistory || []) resetGame.move(toMoveInput(item))
       setGame(resetGame)
-      setMoveClassifications({})
+      setClassifications({})
+      setFutureMoves([])
       setLastMove(restoredHistory?.at(-1) || null)
       return
     }
-
-    const newGame = createChessGame(analysisStartFen, { chess960: analysisChess960 })
-    for (const historyMove of game.history({ verbose: true })) {
-      newGame.move({ from: historyMove.from, to: historyMove.to, ...(historyMove.promotion ? { promotion: historyMove.promotion } : {}) })
-    }
-    newGame.move({ from: move.from, to: move.to, ...(move.promotion ? { promotion: move.promotion } : {}) })
-    if (newGame.fen() !== fen) newGame.load(fen)
+    const before = game.history({ verbose: true })
+    const newGame = buildGame([...before, move])
+    if (newGame.fen() !== fenAfter) newGame.load(fenAfter)
     setGame(newGame)
     setLastMove(move)
+    setFutureMoves([])
+    // A new move after stepping back replaces the old continuation.
+    setClassifications(previous => Object.fromEntries(Object.entries(previous).filter(([ply]) => Number(ply) < before.length)))
+    requestClassification(game.fen(), move, before.length, before.map(item => item.san))
+    playSoundFor(move, newGame)
+    if (playEngine && !newGame.isGameOver()) scheduleEngineReply(newGame)
+  }, [game, analysisStartFen, analysisChess960, buildGame, requestClassification, playSoundFor, playEngine, scheduleEngineReply])
 
-    const moveEvaluation = evaluateMoveQuality(game, newGame, move, {}, { chess960: analysisChess960 })
-    const playedMove = move.san
-    const quality = classifyMoveQuality(moveEvaluation.loss, moveEvaluation)
-    const playedPly = game.history().length
-    const moveKey = Math.floor(playedPly / 2) + 1 + (move.color === 'b' ? 0.5 : 0)
-    setMoveClassifications(prev => ({
-      ...prev,
-      [moveKey]: {
-        move: playedMove,
-        quality,
-        evaluation: moveEvaluation.afterScore,
-        beforeScore: moveEvaluation.beforeScore,
-        afterScore: moveEvaluation.afterScore,
-        loss: moveEvaluation.loss,
-      }
-    }))
-
-    // Play sound
-    if (move.flags.includes('c') || move.flags.includes('e')) {
-      playCapture()
-    } else {
-      playMove()
-    }
-    if (newGame.inCheck()) playCheck()
-  }, [playMove, playCapture, playCheck, game, analysisStartFen, analysisChess960])
-
-  const handleUndo = useCallback(() => {
-    const history = game.history({ verbose: true })
-    if (!history.length) return
-    const undoneMove = history.at(-1)
-    const undonePly = history.length - 1
-    const undoneMoveKey = Math.floor(undonePly / 2) + 1 + (undoneMove.color === 'b' ? 0.5 : 0)
-    const remaining = history.slice(0, -1)
-    const nextGame = createChessGame(analysisStartFen, { chess960: analysisChess960 })
-    for (const move of remaining) nextGame.move({ from: move.from, to: move.to, ...(move.promotion ? { promotion: move.promotion } : {}) })
-    setGame(nextGame)
-    setMoveClassifications(prev => {
-      const next = { ...prev }
-      delete next[undoneMoveKey]
-      return next
-    })
-    setLastMove(remaining.at(-1) || null)
-  }, [game, analysisStartFen, analysisChess960])
+  const goToPly = useCallback((count) => {
+    const all = [...game.history({ verbose: true }), ...futureMoves]
+    const target = Math.max(0, Math.min(all.length, count))
+    generationRef.current += 1
+    setGame(buildGame(all.slice(0, target)))
+    setFutureMoves(all.slice(target))
+    setLastMove(all[target - 1] || null)
+  }, [game, futureMoves, buildGame])
 
   const handleReset = useCallback(() => {
+    generationRef.current += 1
     setGame(createChessGame(analysisStartFen, { chess960: analysisChess960 }))
-    setMoveClassifications({})
+    setClassifications({})
+    setFutureMoves([])
     setLastMove(null)
     setEvaluation(null)
     setBestLines([])
     setArrows([])
-    setEngineDepth(0)
+    setReviewProgress(null)
   }, [analysisStartFen, analysisChess960])
 
-  const handleFlip = useCallback(() => {
-    setFlipped(prev => !prev)
-  }, [])
-
-  const handlePgnLoad = useCallback((e) => {
-    const file = e.target.files[0]
+  const handlePgnLoad = useCallback((event) => {
+    const file = event.target.files[0]
     if (!file) return
     const reader = new FileReader()
-    reader.onload = (event) => {
-      const pgn = event.target.result
-      const loadedChess960 = String(pgn).toLowerCase().includes('[variant "chess960"]') || analysisChess960
+    reader.onload = (loadEvent) => {
+      const pgn = String(loadEvent.target.result)
+      const loadedChess960 = pgn.toLowerCase().includes('[variant "chess960"]') || analysisChess960
       const newGame = createChessGame(analysisStartFen, { chess960: loadedChess960 })
-      const success = newGame.loadPgn(pgn)
-      if (success) {
+      if (newGame.loadPgn(pgn)) {
+        generationRef.current += 1
         setGame(newGame)
         setAnalysisChess960(loadedChess960)
         setAnalysisStartFen(newGame.getHeaders?.().FEN || analysisStartFen)
-        setMoveClassifications({})
-        setLastMove(null)
+        setClassifications({})
+        setFutureMoves([])
+        setLastMove(newGame.history({ verbose: true }).at(-1) || null)
       }
     }
     reader.readAsText(file)
+    event.target.value = ''
   }, [analysisStartFen, analysisChess960])
 
   const handlePgnDownload = useCallback(() => {
-    const pgn = game.pgn()
-    const blob = new Blob([pgn], { type: 'application/x-chess-pgn' })
+    const blob = new Blob([game.pgn()], { type: 'application/x-chess-pgn' })
     const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `analysis-${Date.now()}.pgn`
-    a.click()
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `analysis-${Date.now()}.pgn`
+    link.click()
     URL.revokeObjectURL(url)
   }, [game])
 
-  const handleFenCopy = useCallback(() => {
-    navigator.clipboard.writeText(game.fen())
-  }, [game])
-
-  const handleEngineToggle = useCallback(() => {
-    setEngineRunning(prev => !prev)
-    if (!engineRunning) {
-      analyzePosition(game.fen())
+  // Judges every move of the current line one after another in the worker.
+  const handleReviewGame = useCallback(async () => {
+    const line = [...game.history({ verbose: true }), ...futureMoves]
+    if (!line.length || reviewProgress !== null) return
+    const generation = generationRef.current
+    setReviewProgress(0)
+    const entries = await analyzeGameMoves({
+      startFen: isClassicStart ? null : analysisStartFen,
+      sanMoves: line.map(item => item.san),
+      evaluateMove: (payload) => evaluateMove({ ...payload, chess960: analysisChess960 }),
+      onProgress: (done) => setReviewProgress(done),
+      isCancelled: () => generation !== generationRef.current,
+    })
+    if (generation === generationRef.current) {
+      setClassifications(Object.fromEntries(entries.map((entry, ply) => [ply, { quality: entry.quality, san: entry.san, loss: entry.loss, score: null, comment: '' }])))
     }
-  }, [engineRunning, analyzePosition, game.fen()])
+    setReviewProgress(null)
+  }, [game, futureMoves, reviewProgress, isClassicStart, analysisStartFen, evaluateMove, analysisChess960])
 
-  // Evaluation bar percentage
   const evalPercent = useMemo(() => {
     if (!evaluation) return 50
-    const score = evaluation.mate !== null
-      ? (evaluation.mate > 0 ? 100 : -100)
-      : evaluation.score
-    return Math.max(0, Math.min(100, 50 + score * 10))
+    if (evaluation.mate !== null && evaluation.mate !== undefined) return evaluation.mate > 0 ? 98 : 2
+    return Math.max(2, Math.min(98, 50 + 50 * Math.tanh(evaluation.score / 4)))
   }, [evaluation])
-
-  const isWhiteWinning = useMemo(() => {
-    if (!evaluation) return false
-    if (evaluation.mate !== null) return evaluation.mate > 0
-    return evaluation.score > 0.2
-  }, [evaluation])
-
-  const isBlackWinning = useMemo(() => {
-    if (!evaluation) return false
-    if (evaluation.mate !== null) return evaluation.mate < 0
-    return evaluation.score < -0.2
-  }, [evaluation])
+  const whiteAhead = evaluation && (evaluation.mate > 0 || (evaluation.mate === null || evaluation.mate === undefined) && evaluation.score > 0.2)
+  const blackAhead = evaluation && (evaluation.mate < 0 || (evaluation.mate === null || evaluation.mate === undefined) && evaluation.score < -0.2)
 
   const analysisMoveBadge = useMemo(() => {
-    const history = game.history({ verbose: true })
-    const last = history.at(-1)
-    if (!last) return null
-    const ply = history.length - 1
-    const moveKey = Math.floor(ply / 2) + 1 + (last.color === 'b' ? 0.5 : 0)
-    const classification = moveClassifications[moveKey]
+    const last = historyMoves.at(-1)
+    const classification = classifications[historyMoves.length - 1]
+    if (!last || !classification) return null
     const isCastle = last.flags.includes('k') || last.flags.includes('q')
-    const badgeSquare = analysisChess960 && isCastle ? `${last.flags.includes('k') ? 'g' : 'c'}${last.color === 'w' ? '1' : '8'}` : last.to
-    return classification ? { square: badgeSquare, quality: classification.quality } : null
-  }, [game, moveClassifications, analysisChess960])
+    const square = analysisChess960 && isCastle ? `${last.flags.includes('k') ? 'g' : 'c'}${last.color === 'w' ? '1' : '8'}` : last.to
+    return { square, quality: classification.quality, comment: classification.comment }
+  }, [historyMoves, classifications, analysisChess960])
+
+  const totalMoves = historyMoves.length + futureMoves.length
+  const rows = useMemo(() => {
+    const all = [...historyMoves, ...futureMoves]
+    const list = []
+    for (let index = 0; index < all.length; index += 2) list.push({ number: index / 2 + 1, white: all[index], black: all[index + 1], ply: index })
+    return list
+  }, [historyMoves, futureMoves])
+  const lastClassification = classifications[historyMoves.length - 1]
+
+  const MoveCell = ({ move, ply }) => {
+    if (!move) return <td className="px-3 py-1.5 text-komaru-textDim">—</td>
+    const quality = classifications[ply]?.quality
+    const isCurrent = ply === historyMoves.length - 1
+    return (
+      <td className="px-1 py-1">
+        <button type="button" onClick={() => goToPly(ply + 1)} className={`flex w-full items-center gap-1.5 rounded-md px-2 py-0.5 text-left font-mono text-sm transition-colors ${isCurrent ? 'bg-komaru-accent/20 text-komaru-text' : ply >= historyMoves.length ? 'text-komaru-textDim hover:bg-komaru-border/40' : 'text-komaru-text hover:bg-komaru-border/40'}`}>
+          {move.san}{quality && <MoveBadge quality={quality} size={16} />}
+        </button>
+      </td>
+    )
+  }
 
   return (
-    <div className="flex min-w-0 flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div className="flex items-center gap-4 flex-wrap">
-          <h1 className="text-2xl md:text-3xl font-bold text-komaru-text flex items-center gap-3">
-            <Brain className="w-7 h-7 text-komaru-accent" />
-            Analysis
-          </h1>
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-komaru-bg border border-komaru-border rounded-lg">
-            <Zap className="w-4 h-4 text-komaru-accent" />
-            <span className="text-sm font-medium text-komaru-text">Stockfish 16+</span>
+    <div className="mx-auto flex h-full w-full min-w-0 max-w-7xl flex-col gap-6 px-4 py-6">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-wrap items-center gap-4">
+          <h1 className="flex items-center gap-3 text-2xl font-bold text-komaru-text md:text-3xl"><Brain className="h-7 w-7 text-komaru-accent" />Анализ</h1>
+          <div className="hidden items-center gap-2 rounded-lg border border-komaru-border bg-komaru-bg px-3 py-1.5 sm:flex">
+            <Zap className="h-4 w-4 text-komaru-accent" />
+            <span className="text-sm font-medium text-komaru-text">Встроенный движок Komaru</span>
           </div>
         </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm text-komaru-textMuted">
-            <input
-              type="checkbox"
-              checked={showEnginePanel}
-              onChange={(e) => setShowEnginePanel(e.target.checked)}
-              className="w-4 h-4 rounded border-komaru-border bg-komaru-bg text-komaru-accent focus:ring-komaru-accent"
-            />
-            Engine Panel
+            <input type="checkbox" checked={showEnginePanel} onChange={(event) => setShowEnginePanel(event.target.checked)} className="h-4 w-4 rounded border-komaru-border bg-komaru-bg text-komaru-accent" />
+            Панель движка
           </label>
-          <button
-            onClick={() => navigator.clipboard.writeText(game.fen())}
-            className="btn-ghost text-sm flex items-center gap-1"
-            title="Copy FEN"
-          >
-            <Settings className="w-4 h-4" />
-            FEN
-          </button>
-          <input
-            type="file"
-            accept=".pgn"
-            onChange={handlePgnLoad}
-            className="hidden"
-            id="pgn-upload"
-          />
-          <label htmlFor="pgn-upload" className="btn-ghost text-sm flex items-center gap-1">
-            <Download className="w-4 h-4" />
-            Load PGN
-          </label>
-          <button onClick={handlePgnDownload} className="btn-ghost text-sm flex items-center gap-1">
-            <Download className="w-4 h-4" />
-            Save PGN
-          </button>
+          <button onClick={() => navigator.clipboard?.writeText(game.fen())} className="btn-ghost flex items-center gap-1 text-sm" title="Скопировать FEN"><Copy className="h-4 w-4" />FEN</button>
+          <input type="file" accept=".pgn" onChange={handlePgnLoad} className="hidden" id="pgn-upload" />
+          <label htmlFor="pgn-upload" className="btn-ghost flex cursor-pointer items-center gap-1 text-sm"><Download className="h-4 w-4" />Загрузить PGN</label>
+          <button onClick={handlePgnDownload} className="btn-ghost flex items-center gap-1 text-sm"><Download className="h-4 w-4" />Сохранить PGN</button>
         </div>
       </div>
 
-      {/* Main Layout: Board + Engine Panel */}
       <div data-testid="analysis-game-layout" className="komaru-game-layout" style={showEnginePanel ? undefined : { gridTemplateColumns: 'minmax(0, 1fr)' }}>
-        {/* Board Area */}
         <div className="komaru-game-layout__board flex min-w-0 flex-col gap-4">
-          {/* Evaluation Bar */}
-          <div className="card p-4">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-3">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center ${isWhiteWinning ? 'bg-white' : isBlackWinning ? 'bg-komaru-bg border border-komaru-border' : 'bg-komaru-accent/20'}`}>
-                  {isWhiteWinning ? (
-                    <span className="text-komaru-text font-bold text-sm">W</span>
-                  ) : isBlackWinning ? (
-                    <span className="text-white font-bold text-sm">B</span>
-                  ) : (
-                    <Brain className="w-4 h-4 text-komaru-accent" />
-                  )}
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-komaru-text">Evaluation</p>
-                  <p className="text-xs text-komaru-textMuted">Depth {engineDepth || evaluation?.depth || '—'}</p>
-                </div>
+          <div className="card p-4" data-testid="analysis-eval">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-komaru-text">Оценка позиции</p>
+                <p className="text-xs text-komaru-textMuted">Глубина {engineDepth || '—'}{engineEnabled ? '' : ' · движок выключен'}</p>
               </div>
               <div className="flex items-center gap-2">
-                {engineRunning ? (
-                  <span className="flex items-center gap-1 text-sm text-komaru-accent animate-pulse">
-                    <Zap className="w-4 h-4" />
-                    Analyzing...
-                  </span>
-                ) : evaluation && (
-                  <span className={`text-lg font-bold font-mono ${isWhiteWinning ? 'text-white' : isBlackWinning ? 'text-komaru-text' : 'text-komaru-accent'}`}>
-                    {evaluation.mate !== null
-                      ? `Mate ${Math.abs(evaluation.mate)}`
-                      : `${evaluation.score > 0 ? '+' : ''}${evaluation.score.toFixed(2)}`}
-                  </span>
-                )}
+                {engineBusy && engineEnabled && <span className="flex animate-pulse items-center gap-1 text-sm text-komaru-accent"><Zap className="h-4 w-4" />Считаю…</span>}
+                {evaluation && <span data-testid="analysis-score" className={`font-mono text-lg font-bold ${whiteAhead ? 'text-komaru-text' : blackAhead ? 'text-komaru-textMuted' : 'text-komaru-accent'}`}>{evaluation.label || formatScore(evaluation.score, evaluation.mate)}</span>}
               </div>
             </div>
-
-            <div className="relative h-3 bg-komaru-bg rounded-full overflow-hidden border border-komaru-border">
-              <div
-                className="absolute top-0 bottom-0 bg-gradient-to-r from-white via-komaru-accent to-komaru-bg rounded-full transition-all duration-500"
-                style={{ width: `${evalPercent}%` }}
-              />
-              <div className="absolute top-0 bottom-0 left-1/2 w-0.5 bg-komaru-border -translate-x-1/2" />
+            <div className="relative h-3 overflow-hidden rounded-full border border-komaru-border bg-slate-800" role="img" aria-label="Шкала оценки">
+              <div className="absolute inset-y-0 left-0 bg-white transition-[width] duration-500" style={{ width: `${evalPercent}%` }} />
+              <div className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-komaru-accent/70" />
             </div>
-
-            <div className="flex justify-between text-xs text-komaru-textDim mt-2 font-mono">
-              <span>Black winning</span>
-              <span>Equal</span>
-              <span>White winning</span>
-            </div>
+            <div className="mt-2 flex justify-between font-mono text-xs text-komaru-textDim"><span>Белые</span><span>Равно</span><span>Чёрные</span></div>
           </div>
 
-          {/* Chess Board */}
           <ChessBoard
             game={game}
             initialFen={analysisStartFen}
@@ -366,259 +334,114 @@ export default function AnalysisView({ socket, user, onNavigate }) {
             orientation={flipped ? 'black' : 'white'}
             flipped={flipped}
             showCoords={true}
-            enableSounds={true}
+            enableSounds={false}
             analysisMode={true}
             evaluation={evaluation}
             bestLines={bestLines}
-            arrows={arrows}
+            arrows={engineEnabled ? arrows : []}
             lastMove={lastMove}
             moveQualityBadge={analysisMoveBadge}
             check={game.inCheck()}
-            highlightSquares={bestLines.length > 0 ? [bestLines[0].move] : []}
           />
 
-          {/* Move List with Classifications */}
-          <div className="card">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-lg font-semibold text-komaru-text">Move List</h3>
-              <div className="flex items-center gap-2">
-                <button onClick={handleUndo} disabled={game.history().length === 0} className="btn-ghost p-2">
-                  <SkipBack className="w-5 h-5" />
-                </button>
-                <button onClick={handleReset} className="btn-ghost p-2">
-                  <RotateCw className="w-5 h-5" />
-                </button>
-                <button onClick={handleFlip} className="btn-ghost p-2">
-                  <Maximize className="w-5 h-5" />
-                </button>
-              </div>
+          <div className="card flex flex-wrap items-center justify-between gap-3 p-3">
+            <div className="flex items-center gap-1">
+              <button onClick={() => goToPly(0)} disabled={!historyMoves.length} className="btn-ghost p-2" aria-label="В начало"><SkipBack className="h-5 w-5" /></button>
+              <button onClick={() => goToPly(historyMoves.length - 1)} disabled={!historyMoves.length} className="btn-ghost p-2" aria-label="Ход назад" data-testid="analysis-back"><ChevronLeft className="h-5 w-5" /></button>
+              <button onClick={() => goToPly(historyMoves.length + 1)} disabled={!futureMoves.length} className="btn-ghost p-2" aria-label="Ход вперёд"><ChevronRight className="h-5 w-5" /></button>
+              <button onClick={() => goToPly(totalMoves)} disabled={!futureMoves.length} className="btn-ghost p-2" aria-label="В конец"><SkipForward className="h-5 w-5" /></button>
             </div>
-
-            <div className="max-h-96 overflow-y-auto scrollbar-thin">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-komaru-border text-komaru-textDim">
-                    <th className="text-left py-2 px-3 w-16">#</th>
-                    <th className="text-left py-2 px-3">White</th>
-                    <th className="text-left py-2 px-3">Black</th>
-                    <th className="text-right py-2 px-3 w-24">Eval</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(() => {
-                    const history = game.history({ verbose: true })
-                    const rows = []
-                    for (let i = 0; i < history.length; i += 2) {
-                      const moveNumber = Math.floor(i / 2) + 1
-                      const whiteMove = history[i]
-                      const blackMove = history[i + 1]
-                      const wClass = moveClassifications[moveNumber]?.quality
-                      const bClass = moveClassifications[moveNumber + (whiteMove && !blackMove ? 0 : 0.5)]?.quality
-
-                      rows.push(
-                        <tr key={moveNumber} className="border-b border-komaru-border/50 hover:bg-komaru-border/30">
-                          <td className="py-2 px-3 font-mono text-komaru-textDim">{moveNumber}.</td>
-                          <td className="py-2 px-3 font-mono text-komaru-text">
-                            {whiteMove ? whiteMove.san : '—'}
-                            {wClass && (
-                              <span className={`ml-2 text-xs ${getMoveQualityClass(wClass)}`}>
-                                {getMoveQualityLabel(wClass)}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2 px-3 font-mono text-komaru-text">
-                            {blackMove ? blackMove.san : '—'}
-                            {bClass && (
-                              <span className={`ml-2 text-xs ${getMoveQualityClass(bClass)}`}>
-                                {getMoveQualityLabel(bClass)}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono text-komaru-textMuted">
-                            {moveClassifications[moveNumber]?.evaluation !== undefined
-                              ? `${moveClassifications[moveNumber].evaluation > 0 ? '+' : ''}${moveClassifications[moveNumber].evaluation.toFixed(2)}`
-                              : '—'}
-                          </td>
-                        </tr>
-                      )
-                    }
-                    return rows
-                  })()}
-                  {game.history().length === 0 && (
-                    <tr>
-                      <td colSpan="4" className="text-center text-komaru-textDim py-8">
-                        Start a game or load a PGN to analyze
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+            <div className="flex items-center gap-1">
+              <button onClick={() => setFlipped(value => !value)} className="btn-ghost flex items-center gap-1 p-2 text-sm" aria-label="Перевернуть доску"><Maximize className="h-5 w-5" /><span className="hidden sm:inline">Перевернуть</span></button>
+              <button onClick={handleReset} className="btn-ghost flex items-center gap-1 p-2 text-sm" aria-label="Сбросить"><RotateCw className="h-5 w-5" /><span className="hidden sm:inline">Сбросить</span></button>
             </div>
           </div>
         </div>
 
-        {/* Engine Panel */}
         {showEnginePanel && (
           <aside data-testid="analysis-engine-panel" className="komaru-game-panel">
             <div className="komaru-game-panel__scroll flex min-w-0 flex-col gap-4">
-            {/* Top Lines */}
-            <div className="card flex-1 overflow-hidden">
-              <div className="p-4 border-b border-komaru-border flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-komaru-text flex items-center gap-2">
-                  <Brain className="w-5 h-5 text-komaru-accent" />
-                  Top {multiPv} Lines
-                </h3>
-                <select
-                  value={multiPv}
-                  onChange={(e) => setMultiPv(parseInt(e.target.value))}
-                  className="bg-komaru-bg border border-komaru-border rounded-lg px-2 py-1 text-komaru-text text-sm focus:outline-none focus:border-komaru-accent"
-                >
-                  <option value={1}>1 Line</option>
-                  <option value={2}>2 Lines</option>
-                  <option value={3}>3 Lines</option>
-                  <option value={4}>4 Lines</option>
-                  <option value={5}>5 Lines</option>
-                </select>
-              </div>
-
-              <div className="p-4 overflow-y-auto max-h-[400px]">
-                {bestLines.length === 0 ? (
-                  <div className="text-center text-komaru-textDim py-8">
-                    {engineRunning ? (
-                      <div className="flex flex-col items-center gap-3">
-                        <div className="w-8 h-8 border-2 border-komaru-accent border-t-transparent rounded-full animate-spin" />
-                        <span>Analyzing position...</span>
+              <div className="card overflow-hidden">
+                <div className="flex items-center justify-between border-b border-komaru-border p-4">
+                  <h3 className="flex items-center gap-2 text-lg font-semibold text-komaru-text"><Brain className="h-5 w-5 text-komaru-accent" />Лучшие линии</h3>
+                  <select value={multiPv} onChange={(event) => setMultiPv(parseInt(event.target.value, 10))} aria-label="Число линий" className="rounded-lg border border-komaru-border bg-komaru-bg px-2 py-1 text-sm text-komaru-text focus:border-komaru-accent focus:outline-none">
+                    {[1, 2, 3, 4, 5].map(count => <option key={count} value={count}>{count} {count === 1 ? 'линия' : count < 5 ? 'линии' : 'линий'}</option>)}
+                  </select>
+                </div>
+                <div className="max-h-[320px] overflow-y-auto p-4">
+                  {!engineEnabled ? <p className="py-6 text-center text-komaru-textDim">Движок выключен</p>
+                    : bestLines.length === 0 ? (
+                      <div className="py-6 text-center text-komaru-textDim">
+                        {engineBusy ? <div className="flex flex-col items-center gap-3"><div className="h-8 w-8 animate-spin rounded-full border-2 border-komaru-accent border-t-transparent" /><span>Анализирую позицию…</span></div> : <span>{game.isGameOver() ? 'Партия окончена' : 'Сделайте ход, чтобы увидеть линии'}</span>}
                       </div>
                     ) : (
-                      <span>Make a move to see engine lines</span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {bestLines.map((line, index) => (
-                      <div
-                        key={index}
-                        className={`p-3 rounded-lg border transition-all ${
-                          index === 0
-                            ? 'bg-komaru-accent/10 border-komaru-accent/30'
-                            : 'bg-komaru-bg border-komaru-border hover:border-komaru-accent/30'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3 mb-2">
-                          <span className={`font-bold text-sm ${index === 0 ? 'text-komaru-accent' : 'text-komaru-text'}`}>
-                            Line {index + 1}
-                          </span>
-                          <span className={`font-mono text-sm ${line.score > 0 ? 'text-green-400' : line.score < 0 ? 'text-red-400' : 'text-komaru-accent'}`}>
-                            {line.score > 0 ? '+' : ''}{line.score.toFixed(2)}
-                          </span>
-                          {index === 0 && (
-                            <span className="text-xs px-2 py-0.5 bg-komaru-accent/20 text-komaru-accent rounded-full">Best</span>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap gap-1 text-sm font-mono text-komaru-textMuted">
-                          {line.pv.split(' ').slice(0, 8).map((move, mi) => (
-                            <span key={mi} className={mi % 2 === 0 ? 'text-komaru-text' : 'text-komaru-textDim'}>
-                              {move}
-                            </span>
-                          ))}
-                        </div>
+                      <div className="space-y-3" data-testid="analysis-lines">
+                        {bestLines.map((line, index) => (
+                          <div key={`${line.san}-${index}`} data-testid="analysis-line" className={`rounded-lg border p-3 ${index === 0 ? 'border-komaru-accent/30 bg-komaru-accent/10' : 'border-komaru-border bg-komaru-bg'}`}>
+                            <div className="mb-2 flex items-center gap-3">
+                              <span className={`text-sm font-bold ${index === 0 ? 'text-komaru-accent' : 'text-komaru-text'}`}>Линия {index + 1}</span>
+                              <span className={`font-mono text-sm ${line.score > 0 ? 'text-green-400' : line.score < 0 ? 'text-red-400' : 'text-komaru-accent'}`}>{formatScore(line.score, line.mate)}</span>
+                              {index === 0 && <span className="rounded-full bg-komaru-accent/20 px-2 py-0.5 text-xs text-komaru-accent">Лучшая</span>}
+                            </div>
+                            <div className="flex flex-wrap gap-1 font-mono text-sm">
+                              {line.pv.split(' ').map((san, moveIndex) => <span key={moveIndex} className={moveIndex % 2 === 0 ? 'text-komaru-text' : 'text-komaru-textDim'}>{san}</span>)}
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                )}
+                    )}
+                </div>
               </div>
-            </div>
 
-            {/* Engine Controls */}
-            <div className="card p-4">
-              <h4 className="text-sm font-semibold text-komaru-text mb-3 flex items-center gap-2">
-                <Settings className="w-4 h-4 text-komaru-accent" />
-                Engine Settings
-              </h4>
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs text-komaru-textMuted block mb-1">Threads</label>
-                  <select className="w-full bg-komaru-bg border border-komaru-border rounded-lg px-3 py-2 text-komaru-text focus:outline-none focus:border-komaru-accent">
-                    <option value="1">1 Thread</option>
-                    <option value="2">2 Threads</option>
-                    <option value="4">4 Threads</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs text-komaru-textMuted block mb-1">Hash (MB)</label>
-                  <select className="w-full bg-komaru-bg border border-komaru-border rounded-lg px-3 py-2 text-komaru-text focus:outline-none focus:border-komaru-accent">
-                    <option value="128">128 MB</option>
-                    <option value="256">256 MB</option>
-                    <option value="512">512 MB</option>
-                    <option value="1024">1024 MB</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs text-komaru-textMuted block mb-1">MultiPV</label>
-                  <select
-                    value={multiPv}
-                    onChange={(e) => setMultiPv(parseInt(e.target.value))}
-                    className="w-full bg-komaru-bg border border-komaru-border rounded-lg px-3 py-2 text-komaru-text focus:outline-none focus:border-komaru-accent"
-                  >
-                    <option value={1}>1</option>
-                    <option value={2}>2</option>
-                    <option value={3}>3</option>
-                    <option value={4}>4</option>
-                    <option value={5}>5</option>
-                  </select>
-                </div>
-                <button
-                  onClick={handleEngineToggle}
-                  className={`w-full flex items-center justify-center gap-2 ${engineRunning ? 'btn-danger' : 'btn-primary'}`}
-                >
-                  {engineRunning ? (
-                    <>
-                      <Pause className="w-4 h-4" />
-                      Stop Engine
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-4 h-4" />
-                      Start Engine
-                    </>
-                  )}
+              <div className="card space-y-3 p-4">
+                <h4 className="flex items-center gap-2 text-sm font-semibold text-komaru-text"><Settings className="h-4 w-4 text-komaru-accent" />Движок</h4>
+                <button onClick={() => setEngineEnabled(value => !value)} data-testid="analysis-engine-toggle" className={`flex w-full items-center justify-center gap-2 ${engineEnabled ? 'btn-danger' : 'btn-primary'}`}>
+                  {engineEnabled ? <><Pause className="h-4 w-4" />Остановить движок</> : <><Play className="h-4 w-4" />Запустить движок</>}
+                </button>
+                <label className="flex items-center justify-between gap-3 text-sm text-komaru-text">
+                  <span>Играть против движка{engineReplying ? ' · думает…' : ''}</span>
+                  <input type="checkbox" data-testid="analysis-play-engine" checked={playEngine} onChange={(event) => setPlayEngine(event.target.checked)} className="h-4 w-4 rounded border-komaru-border bg-komaru-bg text-komaru-accent" />
+                </label>
+                <button onClick={handleReviewGame} disabled={!totalMoves || reviewProgress !== null} className="btn-outline w-full text-sm">
+                  {reviewProgress !== null ? `Оцениваю ходы: ${reviewProgress} / ${totalMoves}` : 'Оценить все ходы партии'}
                 </button>
               </div>
-            </div>
 
-            {/* Position Info */}
-            <div className="card p-4">
-              <h4 className="text-sm font-semibold text-komaru-text mb-3 flex items-center gap-2">
-                <Search className="w-4 h-4 text-komaru-accent" />
-                Position Info
-              </h4>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-komaru-textMuted">FEN</span>
-                  <span className="font-mono text-komaru-text truncate max-w-[150px]">{game.fen()}</span>
+              <div className="card p-4" data-testid="analysis-move-list">
+                <div className="mb-2 flex items-center justify-between">
+                  <h4 className="text-sm font-semibold text-komaru-text">Список ходов</h4>
+                  <span className="text-xs text-komaru-textMuted">{totalMoves}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-komaru-textMuted">Turn</span>
-                  <span className="font-medium text-komaru-text capitalize">{game.turn() === 'w' ? 'White' : 'Black'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-komaru-textMuted">Move</span>
-                  <span className="font-medium text-komaru-text">{game.moveNumber()}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-komaru-textMuted">In Check</span>
-                  <span className="font-medium text-komaru-text">{game.inCheck() ? 'Yes' : 'No'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-komaru-textMuted">Game Over</span>
-                  <span className="font-medium text-komaru-text">{game.isGameOver() ? 'Yes' : 'No'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-komaru-textMuted">Draw</span>
-                  <span className="font-medium text-komaru-text">{game.inDraw() ? 'Yes' : 'No'}</span>
+                {lastClassification && (
+                  <p className={`mb-2 text-xs ${getMoveQualityClass(lastClassification.quality)}`}>{getMoveQualityLabel(lastClassification.quality)}{lastClassification.score !== null && lastClassification.score !== undefined ? ` · оценка ${lastClassification.score > 0 ? '+' : ''}${lastClassification.score.toFixed(2)}` : ''}</p>
+                )}
+                <div className="scrollbar-thin max-h-72 overflow-y-auto">
+                  <table className="w-full table-fixed text-sm">
+                    <tbody>
+                      {rows.map(row => (
+                        <tr key={row.number} className="border-b border-komaru-border/40">
+                          <td className="w-10 px-2 py-1.5 font-mono text-komaru-textDim">{row.number}.</td>
+                          <MoveCell move={row.white} ply={row.ply} />
+                          <MoveCell move={row.black} ply={row.ply + 1} />
+                        </tr>
+                      ))}
+                      {!rows.length && <tr><td colSpan="3" className="py-6 text-center text-komaru-textDim">Сыграйте ход или загрузите PGN</td></tr>}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-            </div>
+
+              <div className="card p-4">
+                <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-komaru-text"><Search className="h-4 w-4 text-komaru-accent" />Позиция</h4>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between gap-3"><span className="text-komaru-textMuted">FEN</span><span className="max-w-[150px] truncate font-mono text-komaru-text" title={game.fen()}>{game.fen()}</span></div>
+                  <div className="flex justify-between"><span className="text-komaru-textMuted">Ход</span><span className="font-medium text-komaru-text">{game.turn() === 'w' ? 'Белых' : 'Чёрных'}</span></div>
+                  <div className="flex justify-between"><span className="text-komaru-textMuted">Номер хода</span><span className="font-medium text-komaru-text">{game.moveNumber()}</span></div>
+                  <div className="flex justify-between"><span className="text-komaru-textMuted">Шах</span><span className="font-medium text-komaru-text">{game.inCheck() ? 'Да' : 'Нет'}</span></div>
+                  <div className="flex justify-between"><span className="text-komaru-textMuted">Партия окончена</span><span className="font-medium text-komaru-text">{game.isGameOver() ? 'Да' : 'Нет'}</span></div>
+                  <div className="flex justify-between"><span className="text-komaru-textMuted">Ничья</span><span className="font-medium text-komaru-text">{game.isDraw() ? 'Да' : 'Нет'}</span></div>
+                </div>
+              </div>
             </div>
           </aside>
         )}

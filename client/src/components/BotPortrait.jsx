@@ -1,5 +1,4 @@
-import { memo, useId, useState } from 'react'
-import { PORTRAIT_PHOTOS } from '../utils/botPhotos'
+import { memo, useId } from 'react'
 
 // Flat vector portraits for bots. Every bot gets its own character: skin, hair, outfit, accessory and backdrop
 // are either set explicitly (named bots) or derived from the bot id, so a bot always looks the same.
@@ -8,7 +7,10 @@ const SKINS = ['#F2C9A5', '#E8B58E', '#D69A6B', '#B97A4F', '#8D5A3B', '#F6D7BE']
 const HAIRS = ['#1B1B1F', '#3A2A1E', '#6B4423', '#A66A2C', '#C9A227', '#8A8F98', '#B5301F', '#2B2D42']
 const OUTFITS = ['#27506B', '#3E2F5B', '#1F5F4A', '#7A2E3B', '#355070', '#6D597A', '#2F4858', '#5B3A29', '#26547C', '#4A4E69']
 const BACKDROPS = [['#1E4E73', '#0A1824'], ['#3B2A57', '#0E0A18'], ['#1D4D3F', '#08140F'], ['#58303F', '#150B11'], ['#27497A', '#0A1626'], ['#5A4522', '#15110A']]
-const HAIR_STYLES = ['short', 'side', 'curly', 'long', 'short', 'side', 'bald']
+const HAIR_STYLES = ['short', 'side', 'curly', 'short', 'side', 'bald', 'short']
+const FEMALE_HAIR_STYLES = ['long', 'bob', 'long', 'bob', 'curly']
+// Strict gender of every character: women get long/bob hair, lashes, lips and earrings; men never get long hair or lashes.
+export const FEMALE_BOT_IDS = new Set(['bot15', 'botez', 'beth', 'hou', 'assaubayeva'])
 const OUTFIT_STYLES = ['suit', 'suit', 'hoodie', 'tee']
 const MOODS = ['smile', 'smile', 'serious', 'grin']
 
@@ -29,10 +31,28 @@ const PORTRAIT_OVERRIDES = {
   hikaru: { skin: '#E8B58E', hair: '#1B1B1F', hairStyle: 'short', outfit: '#1F2937', outfitStyle: 'hoodie', accessory: 'headset', mood: 'grin', back: BACKDROPS[1] },
   alireza: { skin: '#D69A6B', hair: '#1B1B1F', hairStyle: 'curly', outfit: '#7A2E3B', outfitStyle: 'tee', beard: 'stubble', mood: 'serious', back: BACKDROPS[3] },
   kasparov: { skin: '#E8B58E', hair: '#3A2A1E', hairStyle: 'side', outfit: '#15202B', outfitStyle: 'suit', brows: 'strong', mood: 'serious', back: BACKDROPS[0] },
-  nepomniachtchi: { skin: '#F2C9A5', hair: '#3A2A1E', hairStyle: 'long', outfit: '#355070', outfitStyle: 'hoodie', glasses: true, mood: 'grin', back: BACKDROPS[2] },
+  nepomniachtchi: { skin: '#F2C9A5', hair: '#3A2A1E', hairStyle: 'side', outfit: '#355070', outfitStyle: 'hoodie', glasses: true, beard: 'stubble', mood: 'grin', back: BACKDROPS[2] },
   botez: { skin: '#F2C9A5', hair: '#6B4423', hairStyle: 'long', outfit: '#B06AB3', outfitStyle: 'tee', accessory: 'headset', mood: 'smile', back: BACKDROPS[1] },
   gotham: { skin: '#E8B58E', hair: '#1B1B1F', hairStyle: 'short', outfit: '#15202B', outfitStyle: 'suit', beard: 'stubble', mood: 'grin', back: BACKDROPS[4] },
   beth: { skin: '#F6D7BE', hair: '#B5301F', hairStyle: 'long', outfit: '#1D4D3F', outfitStyle: 'robe', mood: 'serious', back: BACKDROPS[2] },
+  bot15: { skin: '#F2C9A5', hair: '#8A8F98', hairStyle: 'bob', outfit: '#6D597A', outfitStyle: 'tee', glasses: true, mood: 'smile', back: BACKDROPS[3] },
+  bot21: { skin: '#E8B58E', hair: '#3A2A1E', hairStyle: 'short', outfit: '#1F2937', outfitStyle: 'suit', beard: 'stubble', accessory: 'whistle', mood: 'smile', back: BACKDROPS[0] },
+  hou: { skin: '#F2C9A5', hair: '#1B1B1F', hairStyle: 'long', outfit: '#7A2E3B', outfitStyle: 'suit', mood: 'smile', back: BACKDROPS[3] },
+  assaubayeva: { skin: '#F2C9A5', hair: '#1B1B1F', hairStyle: 'bob', outfit: '#355070', outfitStyle: 'tee', mood: 'smile', back: BACKDROPS[4] },
+  fabiano: { skin: '#F2C9A5', hair: '#3A2A1E', hairStyle: 'side', outfit: '#1F2937', outfitStyle: 'suit', mood: 'smile', back: BACKDROPS[0] },
+  ding: { skin: '#E8B58E', hair: '#1B1B1F', hairStyle: 'short', outfit: '#2F4858', outfitStyle: 'suit', glasses: true, mood: 'smile', back: BACKDROPS[2] },
+  gukesh: { skin: '#D69A6B', hair: '#1B1B1F', hairStyle: 'short', outfit: '#355070', outfitStyle: 'tee', mood: 'smile', back: BACKDROPS[4] },
+  nodirbek: { skin: '#E8B58E', hair: '#1B1B1F', hairStyle: 'short', outfit: '#1F5F4A', outfitStyle: 'hoodie', beard: 'stubble', mood: 'serious', back: BACKDROPS[2] },
+  aronian: { skin: '#E8B58E', hair: '#1B1B1F', hairStyle: 'curly', outfit: '#26547C', outfitStyle: 'suit', beard: 'stubble', mood: 'smile', back: BACKDROPS[0] },
+  mamedyarov: { skin: '#E8B58E', hair: '#1B1B1F', hairStyle: 'short', outfit: '#7A2E3B', outfitStyle: 'suit', beard: 'stubble', brows: 'strong', mood: 'serious', back: BACKDROPS[3] },
+  mvl: { skin: '#F2C9A5', hair: '#3A2A1E', hairStyle: 'side', outfit: '#264653', outfitStyle: 'suit', mood: 'smile', back: BACKDROPS[4] },
+  keymer: { skin: '#F6D7BE', hair: '#6B4423', hairStyle: 'short', outfit: '#3E2F5B', outfitStyle: 'hoodie', mood: 'smile', back: BACKDROPS[1] },
+  anand: { skin: '#B97A4F', hair: '#8A8F98', hairStyle: 'short', outfit: '#1F3A5F', outfitStyle: 'suit', beard: 'stubble', mood: 'smile', back: BACKDROPS[5] },
+  kramnik: { skin: '#F2C9A5', hair: '#8A8F98', hairStyle: 'short', outfit: '#15202B', outfitStyle: 'suit', mood: 'serious', back: BACKDROPS[0] },
+  fischer: { skin: '#F2C9A5', hair: '#3A2A1E', hairStyle: 'side', outfit: '#2B2D42', outfitStyle: 'suit', brows: 'strong', mood: 'serious', back: BACKDROPS[5] },
+  ivanchuk: { skin: '#F2C9A5', hair: '#8A8F98', hairStyle: 'side', outfit: '#5B3A29', outfitStyle: 'suit', glasses: true, beard: 'stubble', mood: 'smile', back: BACKDROPS[2] },
+  vallejo: { skin: '#E8B58E', hair: '#1B1B1F', hairStyle: 'short', outfit: '#7A2E3B', outfitStyle: 'suit', mood: 'smile', back: BACKDROPS[3] },
+  adams: { skin: '#F6D7BE', hair: '#C9A227', hairStyle: 'short', outfit: '#27506B', outfitStyle: 'suit', mood: 'serious', back: BACKDROPS[0] },
 }
 
 function hashString(text) {
@@ -59,14 +79,16 @@ export function getPortraitSpec(bot = {}) {
   const key = String(bot.id || bot.name || bot.avatar || 'bot')
   const rng = makeRng(hashString(key))
   const pick = list => list[Math.floor(rng() * list.length)]
+  const female = FEMALE_BOT_IDS.has(bot.id) || bot.gender === 'f'
   const generated = {
+    female,
     skin: pick(SKINS),
     hair: pick(HAIRS),
-    hairStyle: pick(HAIR_STYLES),
+    hairStyle: pick(female ? FEMALE_HAIR_STYLES : HAIR_STYLES),
     outfit: pick(OUTFITS),
     outfitStyle: pick(OUTFIT_STYLES),
     back: pick(BACKDROPS),
-    beard: rng() < 0.22 ? (rng() < 0.5 ? 'full' : 'stubble') : null,
+    beard: !female && rng() < 0.22 ? (rng() < 0.5 ? 'full' : 'stubble') : null,
     glasses: rng() < 0.28,
     accessory: rng() < 0.18 ? pick(['cap', 'headset']) : null,
     mood: pick(MOODS),
@@ -86,6 +108,7 @@ function Hair({ style, color }) {
     case 'short': return <path d="M30 42 C28 24 38 16 48 16 C58 16 68 24 66 42 C64 33 58 28 48 28 C38 28 32 33 30 42Z" fill={color} />
     case 'side': return <path d="M30 44 C27 22 40 14 52 16 C63 18 69 28 66 44 C63 34 55 27 43 28 C37 29 32 35 30 44Z" fill={color} />
     case 'curly': return <g fill={color}>{[[33, 31], [40, 23], [48, 20], [56, 23], [63, 31], [30, 40], [66, 40], [37, 28], [59, 28]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="7" />)}</g>
+    case 'bob': return <path d="M29 48 C27 25 38 16 48 16 C58 16 69 25 67 48 C64 34 57 27 48 27 C39 27 32 34 29 48Z" fill={color} />
     case 'long': return <path d="M31 40 C30 28 38 22 48 22 C58 22 66 28 65 40 C62 32 56 29 48 29 C40 29 34 32 31 40Z" fill={color} />
     default: return null
   }
@@ -103,6 +126,7 @@ function Accessory({ kind, spec }) {
     case 'cap': return <g><path d="M30 37 C29 22 39 17 48 17 C58 17 67 22 66 37Z" fill="#C8362C" stroke="#8A1F18" strokeWidth="1.2" /><path d="M63 34 L82 38 C82 41 66 41 63 39Z" fill="#8A1F18" /></g>
     case 'propeller': return <g><path d="M30 37 C29 23 39 18 48 18 C58 18 67 23 66 37Z" fill="#E0A526" stroke="#8A6A12" strokeWidth="1.2" /><rect x="46" y="12" width="4" height="7" fill="#C8362C" /><path d="M36 11 C42 8 46 10 48 12 C46 14 40 14 36 11Z M60 11 C54 8 50 10 48 12 C50 14 56 14 60 11Z" fill="#3F8FD6" /></g>
     case 'catears': return <g fill={spec.hair} stroke={darken(spec.hair)} strokeWidth="1"><path d="M31 32 L33 14 L44 24Z" /><path d="M65 32 L63 14 L52 24Z" /></g>
+    case 'whistle': return <g><path d="M40 72 Q48 84 56 72" fill="none" stroke="#9AA2AE" strokeWidth="1.4" /><rect x="44" y="80" width="9" height="5" rx="2.5" fill="#E7B93B" stroke="#8A6A12" strokeWidth=".8" /></g>
     case 'headset': return <g fill="none" stroke="#1F2937" strokeWidth="3" strokeLinecap="round"><path d="M30 46 C26 12 70 12 66 46" /><rect x="27" y="40" width="5" height="11" rx="2" fill="#1F2937" /><rect x="64" y="40" width="5" height="11" rx="2" fill="#1F2937" /><path d="M29 52 Q31 62 42 61" strokeWidth="2" /><circle cx="43" cy="61" r="2.4" fill="#1F2937" stroke="none" /></g>
     case 'hood': return <path d="M26 56 C22 22 38 12 48 12 C58 12 74 22 70 56 C68 36 60 26 48 26 C36 26 28 36 26 56Z" fill={darken(spec.outfit, 0.15)} />
     default: return null
@@ -122,12 +146,13 @@ function Outfit({ style, color }) {
 
 function Face({ spec }) {
   const skinShade = darken(spec.skin, 0.18)
-  const brow = spec.brows === 'strong' ? 2.6 : 1.8
+  const brow = spec.brows === 'strong' ? 2.6 : spec.female ? 1.3 : 1.8
+  const lip = spec.female ? '#C2415C' : '#7A2E2E'
   const mouth = spec.mood === 'serious'
-    ? <path d="M43 56 H53" stroke="#7A2E2E" strokeWidth="1.6" strokeLinecap="round" />
+    ? <path d="M43 56 H53" stroke={lip} strokeWidth="1.6" strokeLinecap="round" />
     : spec.mood === 'grin'
-      ? <path d="M41 54 Q48 62 55 54 Q48 57 41 54Z" fill="#FFFFFF" stroke="#7A2E2E" strokeWidth="1.3" strokeLinejoin="round" />
-      : <path d="M42 55 Q48 60 54 55" fill="none" stroke="#7A2E2E" strokeWidth="1.7" strokeLinecap="round" />
+      ? <path d="M41 54 Q48 62 55 54 Q48 57 41 54Z" fill="#FFFFFF" stroke={lip} strokeWidth="1.3" strokeLinejoin="round" />
+      : <path d="M42 55 Q48 60 54 55" fill="none" stroke={lip} strokeWidth="1.7" strokeLinecap="round" />
   return (
     <g>
       <ellipse cx="31" cy="44" rx="3" ry="4.5" fill={spec.skin} stroke={skinShade} strokeWidth=".8" />
@@ -138,6 +163,13 @@ function Face({ spec }) {
       <ellipse cx="55" cy="43" rx="2" ry="2.5" fill="#171717" />
       <circle cx="41.7" cy="42.2" r=".7" fill="#fff" />
       <circle cx="55.7" cy="42.2" r=".7" fill="#fff" />
+      {spec.female && (
+        <g>
+          <path d="M38.8 41.6 l-2.2 -1.4 M39 43 l-2.4 -.2 M57.2 41.6 l2.2 -1.4 M57 43 l2.4 -.2" fill="none" stroke="#171717" strokeWidth="1.1" strokeLinecap="round" />
+          <circle cx="37" cy="50" r="3" fill="#F28B9B" opacity=".28" /><circle cx="59" cy="50" r="3" fill="#F28B9B" opacity=".28" />
+          <circle cx="31" cy="50" r="1.7" fill="#E7B93B" /><circle cx="65" cy="50" r="1.7" fill="#E7B93B" />
+        </g>
+      )}
       <path d="M36.5 37.5 Q41 35 45.5 37.5 M50.5 37.5 Q55 35 59.5 37.5" fill="none" stroke={spec.hair} strokeWidth={brow} strokeLinecap="round" />
       <path d="M48 44 L46.4 50.5 Q48 52 49.8 50.5" fill="none" stroke={skinShade} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
       {mouth}
@@ -208,13 +240,13 @@ function VectorPortrait({ bot, className = '' }) {
       <rect width="96" height="96" fill={`url(#${gradientId}-glow)`} />
       <g opacity=".07" fill="#fff">{[0, 1, 2, 3].map(row => [0, 1, 2, 3].map(col => (row + col) % 2 === 0 ? <rect key={`${row}-${col}`} x={col * 8} y={64 + row * 8} width="8" height="8" /> : null))}</g>
       {spec.hairStyle === 'long' && <path d="M27 46 C23 18 40 12 48 12 C58 12 73 20 69 46 L72 78 L24 78Z" fill={spec.hair} />}
+      {spec.hairStyle === 'bob' && <path d="M27 48 C24 18 40 11 48 11 C58 11 72 18 69 48 L70 66 C62 71 34 71 26 66Z" fill={spec.hair} />}
       {spec.accessory === 'hood' && <Accessory kind="hood" spec={spec} />}
       <Outfit style={spec.outfitStyle} color={spec.outfit} />
       <rect x="42" y="58" width="12" height="14" rx="3" fill={darken(spec.skin, 0.14)} />
       <Face spec={spec} />
       <Beard kind={spec.beard} color={spec.hair} />
-      {spec.hairStyle !== 'long' && <Hair style={spec.hairStyle} color={spec.hair} />}
-      {spec.hairStyle === 'long' && <Hair style="long" color={spec.hair} />}
+      <Hair style={spec.hairStyle} color={spec.hair} />
       {spec.glasses && <Glasses />}
       {spec.accessory && spec.accessory !== 'hood' && <Accessory kind={spec.accessory} spec={spec} />}
     </svg>
@@ -223,24 +255,7 @@ function VectorPortrait({ bot, className = '' }) {
 
 
 
-// Offline / photo-less fallback for people: a tidy gradient badge with initials.
-function InitialsPortrait({ bot, className = '' }) {
-  const hue = hashString(bot?.id || bot?.name || '?') % 360
-  const initials = String(bot?.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()
-  return (
-    <div role="img" aria-label={`Портрет: ${bot?.name || 'бот'}`} data-portrait="initials" className={`flex h-full w-full items-center justify-center text-[clamp(14px,38%,40px)] font-bold text-white ${className}`} style={{ background: `linear-gradient(135deg, hsl(${hue} 65% 42%), hsl(${(hue + 40) % 360} 70% 28%))` }}>
-      {initials}
-    </div>
-  )
-}
-
 function BotPortrait({ bot, className = '' }) {
-  const photo = PORTRAIT_PHOTOS[bot?.id]
-  const [photoFailed, setPhotoFailed] = useState(false)
-  if (photo && !photoFailed) {
-    return <img src={`/portraits/${photo}`} alt={`Портрет: ${bot.name}`} data-portrait="photo" loading="lazy" decoding="async" draggable={false} onError={() => setPhotoFailed(true)} className={`h-full w-full object-cover ${className}`} style={{ objectPosition: '50% 18%' }} />
-  }
-  if (bot?.isCelebrity && !bot?.isStockfish) return <InitialsPortrait bot={bot} className={className} />
   return <VectorPortrait bot={bot} className={className} />
 }
 

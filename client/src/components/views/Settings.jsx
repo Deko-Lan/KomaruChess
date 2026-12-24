@@ -5,12 +5,12 @@ import { useTheme } from '../../context/ThemeContext'
 import { t, getCountryName, LANGUAGES } from '../../locales/translations'
 import CountryFlag, { LANGUAGE_FLAG_CODES } from '../CountryFlag'
 import { ColorPicker } from './ColorPicker'
-import { PIECE_SETS, FREE_PIECE_SETS, EXCLUSIVE_PIECE_SETS, applyBoardColors as setBoardColorScheme, getBoardColors, getSavedPieceSet, getPieceAssetUrl, getPieceSetDefinition, getPieceSetProgress, getPieceSetUnlockLabel, isPieceSetUnlocked, savePieceSet } from '../../utils/pieceSets'
+import { PIECE_SETS, FREE_PIECE_SETS, EXCLUSIVE_PIECE_SETS, applyBoardColors as setBoardColorScheme, getBoardColors, getSavedPieceSet, getPieceAssetUrl, handlePieceImageError, getPieceSetDefinition, getPieceSetProgress, getPieceSetUnlockLabel, isPieceSetUnlocked, savePieceSet } from '../../utils/pieceSets'
 import { getKomaruWallet } from '../../utils/komaruWallet.js'
 import { ANNOTATION_COLORS, getSavedAnnotationColor, saveAnnotationColor } from '../../utils/annotationColors'
-import { getSavedAudioEnabled, saveAudioEnabled } from '../../utils/audioSettings.js'
+import { getSavedAudioEnabled, saveAudioEnabled, getSavedAudioVolume, saveAudioVolume } from '../../utils/audioSettings.js'
 import Switch from '../Switch'
-import { readBoardPrefs, saveBoardPrefs } from '../../utils/boardPrefs'
+import { readBoardPrefs, saveBoardPrefs, readPageTransitions, savePageTransitions } from '../../utils/boardPrefs'
 
 
 // Board color schemes (default: blue-white, like Lichess)
@@ -47,6 +47,17 @@ const COUNTRY_CODES = [
 const PIECE_PAGE_SIZE = 24
 const PIECE_PREVIEW_KEYS = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP']
 
+// Compact segmented choice (used for instantly-applied personalisation options).
+function SegmentedChoice({ options, value, onChange, testId }) {
+  return (
+    <div role="group" data-testid={testId} className="inline-flex divide-x divide-komaru-border overflow-hidden rounded-lg border border-komaru-border">
+      {options.map(([optionValue, label]) => (
+        <button key={optionValue} type="button" aria-pressed={value === optionValue} onClick={() => onChange(optionValue)} className={`whitespace-nowrap px-3 py-1.5 text-sm font-medium transition-colors ${value === optionValue ? 'bg-komaru-accent/15 text-komaru-accent' : 'bg-komaru-bg text-komaru-textMuted hover:text-komaru-text'}`}>{label}</button>
+      ))}
+    </div>
+  )
+}
+
 const PIECE_THUMB_KEYS = ['wK', 'wN', 'bQ', 'bP']
 const PREVIEW_BACK_RANK = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R']
 const PREVIEW_FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
@@ -57,7 +68,7 @@ const PieceSetCard = memo(function PieceSetCard({ pieceSet, unlocked, selected, 
     <button type="button" data-piece-set-id={pieceSet.id} data-piece-set-locked={!unlocked} aria-pressed={selected} onClick={() => onPick(pieceSet, unlocked)} className="group min-w-0 text-left">
       <span className={`relative block aspect-square overflow-hidden rounded-xl border-2 bg-komaru-sbg/60 p-1.5 transition-colors ${selected ? 'border-komaru-accent' : unlocked ? 'border-komaru-border group-hover:border-komaru-accent/50' : 'border-komaru-border/70 group-hover:border-komaru-accent/40'}`}>
         <span className="grid h-full w-full grid-cols-2 grid-rows-2 gap-0.5" aria-hidden="true">
-          {PIECE_THUMB_KEYS.map(pieceKey => <img key={pieceKey} src={getPieceAssetUrl(pieceSet.id, pieceKey)} alt="" className="h-full w-full object-contain" loading="lazy" decoding="async" style={pieceSet.filter === 'none' ? undefined : { filter: pieceSet.filter }} />)}
+          {PIECE_THUMB_KEYS.map(pieceKey => <img key={pieceKey} src={getPieceAssetUrl(pieceSet.id, pieceKey)} alt="" onError={(event) => handlePieceImageError(event, pieceKey)} className="h-full w-full object-contain" loading="lazy" decoding="async" style={pieceSet.filter === 'none' ? undefined : { filter: pieceSet.filter }} />)}
         </span>
         {selected && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-green-500 text-white"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>}
         {!unlocked && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white"><Lock className="h-3 w-3" aria-hidden="true" /></span>}
@@ -137,6 +148,13 @@ function SettingsView({ user, onNavigate }) {
   const [savedBoardPrefs, setSavedBoardPrefs] = useState(readBoardPrefs)
   const [draftCoordsOutside, setDraftCoordsOutside] = useState(() => readBoardPrefs().coordsOutside)
   const [draftHighlight, setDraftHighlight] = useState(() => readBoardPrefs().highlightLast)
+  const [personal, setPersonal] = useState(() => {
+    const prefs = readBoardPrefs()
+    return { arrowWidth: prefs.arrowWidth, highlightStyle: prefs.highlightStyle, volume: getSavedAudioVolume(), transitions: readPageTransitions() }
+  })
+  const updateBoardPersonal = (patch) => { setPersonal(previous => ({ ...previous, ...patch })); saveBoardPrefs(patch) }
+  const updateVolume = (value) => { setPersonal(previous => ({ ...previous, volume: saveAudioVolume(value) })) }
+  const playVolumeSample = () => { try { const sample = new Audio('/sounds/chesss.mp3'); sample.volume = getSavedAudioVolume(); sample.play().catch(() => {}) } catch {} }
   const [customBoardColors, setCustomBoardColors] = useState(() => getBoardColors())
   const [pieceSetState, setPieceSetState] = useState(() => getSavedPieceSet(user))
   const [piecePreviewSet, setPiecePreviewSet] = useState(() => getSavedPieceSet(user))
@@ -785,6 +803,29 @@ function SettingsView({ user, onNavigate }) {
           </div>
         </div>
       </div>
+
+      <section className="card space-y-5 p-6" data-testid="personalization">
+        <div>
+          <h2 className="mb-1 text-lg font-semibold text-komaru-text">{lang === 'ru' ? 'Персонализация' : lang === 'vi' ? 'Cá nhân hóa' : 'Personalization'}</h2>
+          <p className="text-sm text-komaru-textMuted">{lang === 'ru' ? 'Эти настройки применяются сразу.' : lang === 'vi' ? 'Các cài đặt này áp dụng ngay.' : 'These options apply instantly.'}</p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Толщина стрелок' : lang === 'vi' ? 'Độ dày mũi tên' : 'Arrow thickness'}</span>
+          <SegmentedChoice testId="arrow-width" value={personal.arrowWidth} onChange={(value) => updateBoardPersonal({ arrowWidth: value })} options={[['thin', lang === 'ru' ? 'Тонкие' : 'Thin'], ['normal', lang === 'ru' ? 'Обычные' : 'Normal'], ['thick', lang === 'ru' ? 'Толстые' : 'Thick']]} />
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Подсветка последнего хода' : lang === 'vi' ? 'Kiểu làm nổi bật nước đi' : 'Last-move highlight style'}</span>
+          <SegmentedChoice testId="highlight-style" value={personal.highlightStyle} onChange={(value) => updateBoardPersonal({ highlightStyle: value })} options={[['fill', lang === 'ru' ? 'Заливка' : 'Fill'], ['outline', lang === 'ru' ? 'Рамка' : 'Outline']]} />
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <label htmlFor="sound-volume" className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Громкость звуков' : lang === 'vi' ? 'Âm lượng' : 'Sound volume'} · {Math.round(personal.volume * 100)}%</label>
+          <input id="sound-volume" data-testid="sound-volume" type="range" min="0" max="100" step="5" value={Math.round(personal.volume * 100)} onChange={(event) => updateVolume(Number(event.target.value) / 100)} onMouseUp={playVolumeSample} onTouchEnd={playVolumeSample} onKeyUp={playVolumeSample} className="w-full accent-[var(--komaru-accent)] sm:w-56" />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Плавные переходы между страницами' : lang === 'vi' ? 'Chuyển trang mượt mà' : 'Smooth page transitions'}</span>
+          <Switch checked={personal.transitions} onChange={(value) => setPersonal(previous => ({ ...previous, transitions: savePageTransitions(value) }))} label={lang === 'ru' ? 'Плавные переходы' : 'Page transitions'} testId="transitions-toggle" />
+        </div>
+      </section>
 
       <section className="card p-6">
         <h2 className="text-lg font-semibold text-komaru-text mb-1">{lang === 'ru' ? 'Цвет стрелок, выделений и свечения' : lang === 'vi' ? 'Màu mũi tên và hiệu ứng sáng' : 'Arrow, highlight and glow colors'}</h2>

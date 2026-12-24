@@ -306,14 +306,16 @@ function App() {
 
           {/* Content Area */}
           <main style={{ overflowX: 'clip' }} className={`min-w-0 flex-1 transition-[margin] duration-300 ${sidebarOpen ? (sidebarCollapsed ? 'lg:ml-[68px]' : 'lg:ml-[240px]') : 'lg:ml-0'}`}>
-            <ViewContent
-              currentView={currentView}
-              socket={socket}
-              user={user}
-              onNavigate={navigateTo}
-              addNotification={addNotification}
-              onlineCount={onlineCount}
-            />
+            <div key={currentView} className="komaru-page-enter min-h-full">
+              <ViewContent
+                currentView={currentView}
+                socket={socket}
+                user={user}
+                onNavigate={navigateTo}
+                addNotification={addNotification}
+                onlineCount={onlineCount}
+              />
+            </div>
           </main>
         </div>
 

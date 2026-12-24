@@ -493,8 +493,9 @@ export function getClockColor(time) {
 
 export function getMoveQualityClass(quality) {
   switch (quality) {
-    case 'book': return 'text-violet-400'
+    case 'book': return 'text-[#a88865]'
     case 'brilliant': return 'text-teal-400'
+    case 'miss': return 'text-red-300'
     case 'great': return 'text-sky-400'
     case 'best': return 'text-green-400'
     case 'excellent': return 'text-cyan-400'
@@ -510,19 +511,23 @@ export function getMoveQualityLabel(quality, language) {
   const activeLanguage = language || (typeof localStorage === 'undefined' ? 'ru' : localStorage.getItem('komaru_lang') || 'ru')
   const labels = activeLanguage === 'ru' ? {
     brilliant: '!! Блестящий ход',
-    great: '! Отличный ход',
+    great: '! Сильный ход',
     best: '★ Лучший ход',
-    excellent: '! Отличный ход',
-    good: 'Хороший ход',
+    excellent: 'Отличный ход',
+    good: '✓ Хороший ход',
+    book: 'Теоретический ход (Книга)',
+    miss: '✕ Упущенный шанс',
     inaccuracy: '?! Неточность',
     mistake: '? Ошибка',
     blunder: '?? Зевок',
   } : {
     brilliant: '!! Brilliant',
-    great: '! Excellent',
+    great: '! Great move',
     best: '★ Best',
-    excellent: '! Excellent',
-    good: 'Good',
+    excellent: 'Excellent',
+    good: '✓ Good',
+    book: 'Book move',
+    miss: '✕ Miss',
     inaccuracy: '?! Inaccuracy',
     mistake: '? Mistake',
     blunder: '?? Blunder',

@@ -11,10 +11,11 @@ function formatTime(seconds) {
     return `${hours}:${Math.floor((seconds % 3600) / 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`
   }
   const safeSeconds = Math.max(0, seconds)
-  const minutes = Math.floor(safeSeconds / 60)
-  const wholeSeconds = Math.floor(safeSeconds % 60)
-  const centiseconds = Math.floor((safeSeconds % 1) * 100)
-  return `${minutes.toString().padStart(2, '0')}:${wholeSeconds.toString().padStart(2, '0')}.${centiseconds.toString().padStart(2, '0')}`
+  // Strictly MM:SS, no fractions; the countdown rounds up so a fresh 3:00 clock reads 03:00 for its first second.
+  const totalSeconds = Math.ceil(safeSeconds - 1e-6)
+  const minutes = Math.floor(totalSeconds / 60)
+  const wholeSeconds = totalSeconds % 60
+  return `${minutes.toString().padStart(2, '0')}:${wholeSeconds.toString().padStart(2, '0')}`
 }
 
 function PlayerTimerCard({ label, time, isActive, increment, initialTime, className = '', boardStrip = false, avatar = null, flag = '', rating = null, material = 0, capturedPieces = [] }) {

@@ -768,6 +768,7 @@ export default function LearnView({ socket, user, onNavigate }) {
                 </div>
 
                 <ChessBoard
+                  showEndEffect={false}
                   game={game}
                   onMove={handleBoardMove}
                   onGameEnd={() => {}}

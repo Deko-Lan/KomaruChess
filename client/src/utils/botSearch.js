@@ -305,7 +305,9 @@ function measureMove(beforeFen, playedKey, chess960, limits) {
   const exact = last.results.filter(result => result.exact).sort((left, right) => right.score - left.score)
   const playedResult = last.results.find(result => result.move === played)
   if (!exact.length || !playedResult) return null
-  return { depth: last.depth, bestScore: exact[0].score, bestMove: exact[0].move, playedScore: playedResult.score, nodes: searcher.nodes, isTopMove: exact[0].move === played }
+  const others = last.results.filter(result => result.move !== exact[0].move)
+  const secondScore = others.length ? Math.max(...others.map(result => result.score)) : null
+  return { depth: last.depth, bestScore: exact[0].score, bestMove: exact[0].move, playedScore: playedResult.score, secondScore, nodes: searcher.nodes, isTopMove: exact[0].move === played }
 }
 
 function isMaterialSacrifice(move, afterGame) {
@@ -315,7 +317,15 @@ function isMaterialSacrifice(move, afterGame) {
   const offeredValue = PIECE_VALUES[offeredPiece.type]
   const capturedValue = move.captured ? PIECE_VALUES[move.captured] : 0
   if (capturedValue >= offeredValue - 50) return false
-  return afterGame.moves({ verbose: true }).some(reply => reply.to === move.to && reply.captured === offeredPiece.type)
+  // Only a real piece (knight or more) counts, never a pawn; the offered piece must really be capturable at a profit:
+  // either it is hanging, or the cheapest enemy attacker is worth clearly less than the piece.
+  if (offeredValue < 300) return false
+  const captures = afterGame.moves({ verbose: true }).filter(reply => reply.to === move.to && reply.captured === offeredPiece.type)
+  if (!captures.length) return false
+  const cheapestAttacker = Math.min(...captures.map(reply => PIECE_VALUES[reply.piece] || 0))
+  const enemy = move.color === 'w' ? 'b' : 'w'
+  const defended = typeof afterGame.isAttacked === 'function' ? afterGame.isAttacked(move.to, move.color) : false
+  return !defended || cheapestAttacker + 50 < offeredValue - capturedValue
 }
 
 // A capture that wins at least as much as it risks (free piece, or an even-or-better trade).
@@ -342,6 +352,8 @@ export function evaluateMoveQuality(beforeGame, afterGame, move, bot = {}, overr
     isTacticalImprovement: false,
     isMaterialSacrifice: false,
     retainsAdvantage: false,
+    secondBestGap: 0,
+    legalMoves: 0,
   }
   if (!beforeGame || !afterGame || !move) return empty
 
@@ -369,6 +381,7 @@ export function evaluateMoveQuality(beforeGame, afterGame, move, bot = {}, overr
   const tacticalGain = getTacticalMoveBonus(afterGame, moverColor) - getTacticalMoveBonus(beforeGame, moverColor)
   const sacrifice = isMaterialSacrifice(move, afterGame)
   const hasTacticalFeature = !!(move.captured || move.promotion || afterGame.inCheck() || tacticalGain > 0 || sacrifice)
+  const legalCount = beforeGame.moves().length
   const isTopMove = measurement.isTopMove || loss <= 0.02
   const bestMove = measurement.bestMove
   const bestVerbose = bestMove ? beforeGame.moves({ verbose: true }).find(candidate => sanKey(candidate) === moveKey(bestMove)) : null
@@ -385,22 +398,86 @@ export function evaluateMoveQuality(beforeGame, afterGame, move, bot = {}, overr
     verified,
     isTopMove,
     isTacticalImprovement: hasTacticalFeature && loss <= 0.12,
-    isMaterialSacrifice: sacrifice,
-    retainsAdvantage: measurement.playedScore > 0,
+    // A brilliant move needs: a real piece sacrificed, at least two alternatives, a position that stays clearly
+    // winning (>= +1.5 pawns) and a position that was not already completely won (< +4 pawns, unless the sacrifice leads to a forced mate).
+    isMaterialSacrifice: sacrifice && legalCount >= 3,
+    retainsAdvantage: measurement.playedScore >= 150 && (measurement.bestScore < 400 || measurement.bestScore >= MATE_BOUND),
+    secondBestGap: measurement.secondScore === null || measurement.secondScore === undefined ? 0 : Math.max(0, measurement.bestScore - measurement.secondScore) / 100,
+    legalMoves: legalCount,
   }
 }
 
 export function classifyMoveQuality(loss, details = {}) {
   if (!Number.isFinite(loss)) return 'good'
-  if (loss >= 2.5) return 'blunder'
-  if (loss >= 1) return 'mistake'
+  if (loss >= 1) {
+    // A clearly winning move was available, and the played one still keeps the game: a missed chance, not a blunder.
+    if (details.beforeScore >= 2 && details.afterScore >= -0.5) return 'miss'
+    return loss >= 2.5 ? 'blunder' : 'mistake'
+  }
   if (loss >= 0.4) return 'inaccuracy'
   if (loss <= 0.12 && (details.isTacticalImprovement || details.isTopMove)) {
     if (details.isTacticalImprovement && details.isMaterialSacrifice && details.retainsAdvantage) return 'brilliant'
+    // "Great": the best move, and every other move is clearly worse (the only good move in the position).
+    if (details.isTopMove && details.legalMoves >= 2 && details.secondBestGap >= 1.2 && details.beforeScore > -1.5 && details.beforeScore < 6) return 'great'
     return 'best'
   }
   if (loss <= 0.25) return 'excellent'
   return 'good'
+}
+
+// Multi-line analysis for the Analysis page: the best `lines` moves with real scores (white's point of view) and short
+// principal variations. Every line gets its own exact iterative-deepening search over the remaining root moves.
+export function analyzePositionLines(gameOrFen, { lines = 3, depth = 10, maxNodes = 900_000, maxTimeMs = 1_000, pvPlies = 6, chess960 = false } = {}) {
+  const game = typeof gameOrFen === 'string' ? createChessGame(gameOrFen, { chess960 }) : gameOrFen
+  const legal = game.moves({ verbose: true })
+  if (!legal.length || game.isGameOver()) return { depth: 0, lines: [], terminal: game.isCheckmate() ? 'checkmate' : 'draw' }
+  const board = FastBoard.fromFen(game.fen(), { castling: !chess960 })
+  const byKey = new Map(legal.map(move => [sanKey(move), move]))
+  let remaining = board.legalMoves().filter(move => byKey.has(moveKey(move)))
+  const lineCount = clamp(Math.floor(Number(lines) || 1), 1, 5)
+  const picked = []
+  for (let index = 0; index < lineCount && remaining.length; index += 1) {
+    const searcher = new Searcher(board, { maxNodes: Math.max(1, Math.floor(maxNodes / lineCount)), maxTimeMs: Math.max(30, Math.floor(maxTimeMs / lineCount)), maxQuiescenceDepth: 8 })
+    let ordered = orderRootMoves(board, remaining)
+    let best = null
+    let reached = 0
+    for (let current = 1; current <= depth && !searcher.stopped; current += 1) {
+      const iteration = searcher.searchRoot(current, ordered, { margin: 0 })
+      if (!iteration.completed) break
+      best = iteration
+      reached = current
+      ordered = sortByScore(iteration.results)
+      if (Math.abs(iteration.best) >= MATE_BOUND) break
+    }
+    if (!best) break
+    const top = best.results.filter(result => result.exact).sort((left, right) => right.score - left.score)[0]
+    if (!top) break
+    picked.push({ move: top.move, score: top.score, depth: reached })
+    remaining = remaining.filter(move => move !== top.move)
+  }
+  const whiteToMove = game.turn() === 'w'
+  const result = picked.map(entry => {
+    const verbose = byKey.get(moveKey(entry.move))
+    const whiteScore = whiteToMove ? entry.score : -entry.score
+    const isMate = Math.abs(entry.score) >= MATE_BOUND
+    const mateIn = isMate ? Math.max(1, Math.ceil((MATE_SCORE - Math.abs(entry.score)) / 2)) : null
+    const continuation = createChessGame(game.fen(), { chess960 })
+    continuation.move({ from: verbose.from, to: verbose.to, ...(verbose.promotion ? { promotion: verbose.promotion } : {}) })
+    const sans = [verbose.san]
+    for (let ply = 0; ply < pvPlies && !continuation.isGameOver(); ply += 1) {
+      const reply = searchBotMove(continuation, {}, { maxDepth: 4, maxNodes: 40_000, maxTimeMs: 40, noiseCp: 0, randomMoves: false, disableOpeningBook: true, chess960 })
+      if (!reply.move) break
+      sans.push(continuation.move({ from: reply.move.from, to: reply.move.to, ...(reply.move.promotion ? { promotion: reply.move.promotion } : {}) }).san)
+    }
+    return {
+      san: verbose.san, from: verbose.from, to: verbose.to, promotion: verbose.promotion || null,
+      score: whiteScore / 100,
+      mate: isMate ? (whiteScore > 0 ? mateIn : -mateIn) : null,
+      pv: sans.join(' '),
+      depth: entry.depth,
+    }
+  })
+  return { depth: picked.length ? Math.min(...picked.map(entry => entry.depth)) : 0, lines: result, terminal: null }
 }
 
 export function chooseLegalBotMove(game, bot, overrides = {}) {

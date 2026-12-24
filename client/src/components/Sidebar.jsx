@@ -24,7 +24,7 @@ const TabItem = ({ label, icon: Icon, onClick, isActive, collapsed, badge, secon
       }`}
     >
       <Icon className="w-4 h-4" />
-      {!collapsed && <span data-sidebar-label className="min-w-0 flex-1 truncate">{label}</span>}
+      <span data-sidebar-label aria-hidden={collapsed} className={`min-w-0 flex-1 truncate overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>{label}</span>
       {Number.isFinite(badge) && badge > 0 && <span title={collapsed ? 'Online players' : undefined} className={`${collapsed ? 'absolute -right-1 -top-1 min-w-4 px-1 text-[9px]' : 'ml-auto min-w-5 px-1.5 text-xs'} rounded-full bg-komaru-accent/15 text-center font-mono font-bold tabular-nums text-komaru-accent`}>{badge > 99 ? '99+' : badge}</span>}
       {Number.isFinite(secondaryBadge) && secondaryBadge > 0 && <span title={collapsed ? 'Open challenges' : undefined} className={`${collapsed ? 'absolute -bottom-1 -right-1 min-w-4 px-1 text-[9px]' : 'min-w-5 px-1.5 text-xs'} rounded-full bg-amber-500/15 text-center font-mono font-bold tabular-nums text-amber-400`}>{secondaryBadge > 99 ? '99+' : secondaryBadge}</span>}
     </button>
@@ -86,7 +86,7 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
       <div className={`flex border-b border-komaru-border ${collapsed ? 'flex-col items-center gap-1 px-2 py-1' : 'items-center gap-1 px-2 py-1'}`}>
         <button type="button" data-testid="sidebar-menu-toggle" onClick={() => onToggleSidebar?.()} className="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-sm font-semibold text-komaru-text transition-colors hover:bg-komaru-accent/10 hover:text-komaru-accent" aria-label={t('menu', lang)} title={t('menu', lang)}>
           <Menu className="h-5 w-5 shrink-0" />
-          {!collapsed && <span data-sidebar-label className="whitespace-nowrap">{t('menu', lang)}</span>}
+          <span data-sidebar-label aria-hidden={collapsed} className={`whitespace-nowrap overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>{t('menu', lang)}</span>
         </button>
       </div>
 
@@ -128,7 +128,7 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
       {/* More/Toggle Section */}
       <div className="p-2 border-t border-komaru-border">
         <button onClick={() => setIsMoreExpanded(value => !value)} title={collapsed ? 'Ещё' : undefined} aria-expanded={isMoreExpanded} aria-label={isMoreExpanded ? 'Скрыть ещё' : 'Показать ещё'} className={`w-full rounded-lg px-3 py-2 text-sm font-medium text-komaru-text transition-colors ${collapsed ? 'flex justify-center' : 'flex items-center justify-between text-left'} ${isMoreExpanded ? 'bg-komaru-accent/10 text-komaru-accent' : 'hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}>
-          {!collapsed && <span data-sidebar-label>{isMoreExpanded ? 'Меньше' : 'Ещё'}</span>}
+          <span data-sidebar-label aria-hidden={collapsed} className={` overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>{isMoreExpanded ? 'Меньше' : 'Ещё'}</span>
           <svg className={`h-4 w-4 transition-transform ${isMoreExpanded ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="currentColor"><path d="M9 5l7 7-7 7" /></svg>
         </button>
         {isMoreExpanded && (
@@ -145,7 +145,7 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
               }`}
             >
               <Users className="w-4 h-4" />
-              {!collapsed && <span data-sidebar-label>Играть с друзьями</span>}
+              <span data-sidebar-label aria-hidden={collapsed} className={` overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>Играть с друзьями</span>
             </button>
             <button
               title={collapsed ? 'Турниры' : undefined}
@@ -155,7 +155,7 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
               }`}
             >
               <Trophy className="w-4 h-4" />
-              {!collapsed && <span data-sidebar-label>Турниры</span>}
+              <span data-sidebar-label aria-hidden={collapsed} className={` overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>Турниры</span>
             </button>
             <button
               title={collapsed ? 'Смотреть за матчами' : undefined}
@@ -165,7 +165,7 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
               }`}
             >
               <Eye className="w-4 h-4" />
-              {!collapsed && <span data-sidebar-label>Смотреть за матчами</span>}
+              <span data-sidebar-label aria-hidden={collapsed} className={` overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>Смотреть за матчами</span>
             </button>
             <button
               title={collapsed ? 'Сообщество' : undefined}
@@ -175,24 +175,24 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
               }`}
             >
               <MessageCircle className="w-4 h-4" />
-              {!collapsed && <span data-sidebar-label>Сообщество</span>}
+              <span data-sidebar-label aria-hidden={collapsed} className={` overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>Сообщество</span>
             </button>
             <button type="button" data-testid="sidebar-shop" title={collapsed ? 'Магазин' : undefined} onClick={() => handleTabChange('shop')} className={`flex w-full items-center ${collapsed ? 'justify-center' : 'gap-2'} rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${isActive('shop') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}>
               <ShoppingBag className="h-4 w-4" />
-              {!collapsed && <span data-sidebar-label>Магазин</span>}
+              <span data-sidebar-label aria-hidden={collapsed} className={` overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>Магазин</span>
             </button>
             <div className="my-1 border-t border-komaru-border/70" aria-hidden="true" />
             <button type="button" data-testid="sidebar-learn-coach" title={collapsed ? 'Coach' : undefined} onClick={() => openLearnModule('coach')} className={`flex w-full items-center ${collapsed ? 'justify-center' : 'gap-2'} rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${isActive('learn') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}>
               <Bot className="h-4 w-4" />
-              {!collapsed && <span data-sidebar-label>Coach</span>}
+              <span data-sidebar-label aria-hidden={collapsed} className={` overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>Coach</span>
             </button>
             <button type="button" data-testid="sidebar-learn-rules" title={collapsed ? 'Правила' : undefined} onClick={() => openLearnModule('rules')} className={`flex w-full items-center ${collapsed ? 'justify-center' : 'gap-2'} rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${isActive('learn') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}>
               <Book className="h-4 w-4" />
-              {!collapsed && <span data-sidebar-label>Правила</span>}
+              <span data-sidebar-label aria-hidden={collapsed} className={` overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>Правила</span>
             </button>
             <button type="button" data-testid="sidebar-learn-glossary" title={collapsed ? 'Глоссарий' : undefined} onClick={() => openLearnModule('glossary')} className={`flex w-full items-center ${collapsed ? 'justify-center' : 'gap-2'} rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${isActive('learn') ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}>
               <MessageCircle className="h-4 w-4" />
-              {!collapsed && <span data-sidebar-label>Глоссарий</span>}
+              <span data-sidebar-label aria-hidden={collapsed} className={` overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>Глоссарий</span>
             </button>
           </div>
         )}

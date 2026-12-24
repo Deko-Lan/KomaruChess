@@ -1,4 +1,4 @@
-// Easy, clearly-worded tactics: mate in 1–2, forks, a pin and winning a piece. Every line is checked by scripts/audit-easy-puzzles.mjs.
+// 30 easy, clearly-worded tactics: mate in 1–2, forks, a pin and winning material. Every line is checked by scripts/audit-easy-puzzles.mjs.
 export const EASY_PUZZLES = [
   { id: 301, fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', solution: ['Rd8#'], rating: 400, themes: ['mate', 'oneMove'], title: 'Mate in 1: back rank', titleRu: 'Мат в 1 ход: тыловая линия' },
   { id: 302, fen: '6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1', solution: ['Nf7#'], rating: 500, themes: ['mate', 'oneMove'], title: 'Mate in 1: smothered mate', titleRu: 'Мат в 1 ход: мат конём' },
@@ -10,4 +10,24 @@ export const EASY_PUZZLES = [
   { id: 308, fen: '4k3/4n3/3P4/8/8/8/4R3/4K3 w - - 0 1', solution: ['dxe7'], rating: 500, themes: ['pin', 'capture'], title: 'Pin: win the pinned knight', titleRu: 'Связка: берём связанного коня' },
   { id: 309, fen: 'rnb1kbnr/pppp1ppp/8/4p3/4P2q/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', solution: ['Nxh4'], rating: 400, themes: ['queen', 'capture'], title: 'Win the queen', titleRu: 'Выигрыш ферзя: конь берёт' },
   { id: 310, fen: '4k3/8/8/8/3q4/8/8/3RK3 w - - 0 1', solution: ['Rxd4'], rating: 400, themes: ['queen', 'capture'], title: 'Win the queen: rook takes', titleRu: 'Выигрыш ферзя: ладья берёт' },
+  { id: 311, fen: '8/8/6p1/8/8/4K3/p2Q4/k7 w - - 0 1', solution: ['Qc1#'], rating: 340, themes: ['mate','oneMove'], title: 'Mate in 1: queen', titleRu: 'Мат в 1 ход: ферзём' },
+  { id: 312, fen: '6K1/8/4R3/8/8/8/7R/1k6 w - - 0 1', solution: ['Re1#'], rating: 380, themes: ['mate','oneMove'], title: 'Mate in 1: rook', titleRu: 'Мат в 1 ход: ладьёй' },
+  { id: 313, fen: 'k7/6K1/B7/8/3p4/8/8/1Q6 w - - 0 1', solution: ['Qb7#'], rating: 420, themes: ['mate','oneMove'], title: 'Mate in 1: queen', titleRu: 'Мат в 1 ход: ферзём' },
+  { id: 314, fen: '8/8/3R4/1K6/8/1B6/1p6/1k6 w - - 0 1', solution: ['Rd1#'], rating: 460, themes: ['mate','oneMove'], title: 'Mate in 1: rook', titleRu: 'Мат в 1 ход: ладьёй' },
+  { id: 315, fen: '2k5/8/3Q4/K2N4/8/8/8/8 w - - 0 1', solution: ['Qc7#'], rating: 500, themes: ['mate','oneMove'], title: 'Mate in 1: queen', titleRu: 'Мат в 1 ход: ферзём' },
+  { id: 316, fen: '3K4/8/8/8/8/5N2/4R3/7k w - - 0 1', solution: ['Rh2#'], rating: 540, themes: ['mate','oneMove'], title: 'Mate in 1: rook', titleRu: 'Мат в 1 ход: ладьёй' },
+  { id: 317, fen: '8/B2K4/2B5/k4p2/3R4/8/8/8 w - - 0 1', solution: ['Ra4#'], rating: 580, themes: ['mate','oneMove'], title: 'Mate in 1: rook', titleRu: 'Мат в 1 ход: ладьёй' },
+  { id: 318, fen: '4K2k/8/8/8/Q7/8/8/8 w - - 0 1', solution: ['Kf7','Kh7','Qh4#'], rating: 740, themes: ['mate','mateIn2'], title: 'Mate in 2 #1', titleRu: 'Мат в 2 хода №1' },
+  { id: 319, fen: '8/2R5/6R1/k7/8/8/6K1/8 w - - 0 1', solution: ['Rb7','Ka4','Ra6#'], rating: 780, themes: ['mate','mateIn2'], title: 'Mate in 2 #2', titleRu: 'Мат в 2 хода №2' },
+  { id: 320, fen: 'k2K4/2B5/8/8/8/8/3R4/8 w - - 0 1', solution: ['Kc8','Ka7','Ra2#'], rating: 820, themes: ['mate','mateIn2'], title: 'Mate in 2 #3', titleRu: 'Мат в 2 хода №3' },
+  { id: 321, fen: '3Q4/8/8/8/1pK5/8/8/k7 w - - 0 1', solution: ['Kb3','Kb1','Qd1#'], rating: 860, themes: ['mate','mateIn2'], title: 'Mate in 2 #4', titleRu: 'Мат в 2 хода №4' },
+  { id: 322, fen: '8/1R6/8/8/2pK4/8/2R5/k7 w - - 0 1', solution: ['Rxc4','Ka2','Ra4#'], rating: 900, themes: ['mate','mateIn2'], title: 'Mate in 2 #5', titleRu: 'Мат в 2 хода №5' },
+  { id: 323, fen: '8/4q2R/8/7P/3p4/7K/8/1k6 w - - 0 1', solution: ['Rxe7'], rating: 410, themes: ['queen','capture'], title: 'Win the queen: rook takes', titleRu: 'Выигрыш ферзя: ладья берёт' },
+  { id: 324, fen: '8/8/6KB/8/8/4q3/2k5/8 w - - 0 1', solution: ['Bxe3'], rating: 440, themes: ['queen','capture'], title: 'Win the queen: bishop takes', titleRu: 'Выигрыш ферзя: слон берёт' },
+  { id: 325, fen: '3K4/8/6q1/3k1p2/1P5N/8/8/8 w - - 0 1', solution: ['Nxg6'], rating: 470, themes: ['queen','capture'], title: 'Win the queen: knight takes', titleRu: 'Выигрыш ферзя: конь берёт' },
+  { id: 326, fen: '5R2/7K/5q2/8/8/8/8/k7 w - - 0 1', solution: ['Rxf6'], rating: 500, themes: ['queen','capture'], title: 'Win the queen: rook takes', titleRu: 'Выигрыш ферзя: ладья берёт' },
+  { id: 327, fen: '8/6N1/8/8/3k3K/4q3/8/8 w - - 0 1', solution: ['Nf5+','Ke4','Nxe3'], rating: 600, themes: ['fork'], title: 'Knight fork: king and queen', titleRu: 'Вилка конём: король и ферзь' },
+  { id: 328, fen: '8/8/8/3r4/8/8/8/1K1N1k2 w - - 0 1', solution: ['Ne3+','Kf2','Nxd5'], rating: 640, themes: ['fork'], title: 'Knight fork: king and rook', titleRu: 'Вилка конём: король и ладья' },
+  { id: 329, fen: '5K2/8/8/2k5/8/8/5N2/4q3 w - - 0 1', solution: ['Nd3+','Kd5','Nxe1'], rating: 680, themes: ['fork'], title: 'Knight fork: king and queen', titleRu: 'Вилка конём: король и ферзь' },
+  { id: 330, fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', solution: ['Qxf7#'], rating: 600, themes: ['mate', 'oneMove'], title: 'Mate in 1: Scholar\'s mate', titleRu: 'Мат в 1 ход: детский мат' },
 ]

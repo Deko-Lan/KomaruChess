@@ -8,7 +8,8 @@ import {
   squareToCoords, coordsToSquare
 } from '../utils/chess'
 import { useAudio } from '../hooks/useAudio'
-import { readBoardPrefs } from '../utils/boardPrefs'
+import { readBoardPrefs, ARROW_WIDTHS } from '../utils/boardPrefs'
+import MoveBadge, { MOVE_BADGE_META } from './MoveBadge'
 import { applyChessMoveWithHistory, replayChessHistory } from '../utils/chessHistory'
 import { getAnnotationColor, getSavedAnnotationColor } from '../utils/annotationColors'
 import {
@@ -20,16 +21,6 @@ import {
 } from '../utils/pieceSets.js'
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
-const MOVE_QUALITY_BADGES = {
-  book: { symbol: 'B', labelRu: 'Теоретический ход', labelEn: 'Book move', color: '#A78BFA', text: '#1E1B4B' },
-  brilliant: { symbol: '!!', labelRu: 'Блестящий ход', labelEn: 'Brilliant', color: '#14B8A6', text: '#042F2E' },
-  excellent: { symbol: '!', labelRu: 'Отличный ход', labelEn: 'Excellent', color: '#38BDF8', text: '#082F49' },
-  good: { symbol: '!', labelRu: 'Отличный ход', labelEn: 'Excellent', color: '#38BDF8', text: '#082F49' },
-  best: { symbol: '★', labelRu: 'Лучший ход', labelEn: 'Best', color: '#22C55E', text: '#052E16' },
-  inaccuracy: { symbol: '?!', labelRu: 'Неточность', labelEn: 'Inaccuracy', color: '#FACC15', text: '#422006' },
-  mistake: { symbol: '?', labelRu: 'Ошибка', labelEn: 'Mistake', color: '#F97316', text: '#431407' },
-  blunder: { symbol: '??', labelRu: 'Зевок', labelEn: 'Blunder', color: '#EF4444', text: '#FFFFFF' },
-}
 const CAPTURE_GLYPHS = {
   w: { p: '♙', n: '♘', b: '♗', r: '♖', q: '♕' },
   b: { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' },
@@ -79,19 +70,76 @@ function getAnnotationKey(mark) {
   return mark.type === 'circle' ? `circle:${mark.square}` : `arrow:${mark.from}:${mark.to}`
 }
 
-const BoardSquare = memo(function BoardSquare({ square, row, col, fillColor, filter, pieceType, pieceKey, pieceSvg, pieceFilter, pieceAnimation, isSelected, isLegal, isLast, isCheckSquare, isPremoveFrom, isPremoveTo, isPremoveLegalSquare, isDraggedSource, isDragTarget, qualityBadge, annotationColor, cursor, onSquareClick, onSquareContextMenu }) {
+const END_TONES = { win: '#81b64c', loss: '#ca3431', draw: '#8b8987' }
+const END_REASON_LABELS = { checkmate: 'Мат', resignation: 'Сдача', timeout: 'Время вышло' }
+
+// Which squares hold the kings and how each one ended the game (win / loss / draw).
+function getKingEndInfo(game, endState) {
+  if (!endState?.result || !game?.board) return []
+  const winner = endState.result === 'white' || endState.result === 'w' ? 'w' : endState.result === 'black' || endState.result === 'b' ? 'b' : null
+  return game.board().flat().filter(piece => piece && piece.type === 'k').map(king => ({ square: king.square, kind: !winner ? 'draw' : king.color === winner ? 'win' : 'loss' }))
+}
+
+function KingGlyph({ kind, reason, cx, cy, r }) {
+  const unit = (2 * r) / 24
+  const transform = `translate(${cx - r} ${cy - r}) scale(${unit})`
+  if (kind === 'draw') return <text x={cx} y={cy + r * 0.36} textAnchor="middle" fontSize={r * 1.25} fontWeight="900" fill="#fff" fontFamily="system-ui, sans-serif">½</text>
+  if (kind === 'win') return <g transform={transform}><path d="M4.6 17.5h14.8l1.3-8.6-4.7 3.6L12 5.6l-3.9 6.9-4.8-3.6z" fill="#fff" /><rect x="4.6" y="18.6" width="14.8" height="2.2" rx="1" fill="#fff" /></g>
+  if (reason === 'resignation') return <g transform={transform}><path d="M7 20.5V4.5" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" fill="none" /><path d="M7.5 5h10.5l-3 3.9 3 3.9H7.5z" fill="#fff" /></g>
+  if (reason === 'timeout') return <g transform={transform}><circle cx="12" cy="12" r="7.6" fill="none" stroke="#fff" strokeWidth="2.2" /><path d="M12 7.6v4.8l3.2 1.8" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></g>
+  return <text x={cx} y={cy + r * 0.42} textAnchor="middle" fontSize={r * 1.45} fontWeight="900" fill="#fff" fontFamily="system-ui, sans-serif">#</text>
+}
+
+const KingResultMarks = memo(function KingResultMarks({ kings, reason, flipped }) {
+  if (!kings.length) return null
+  const size = SQUARE_SIZE * 8
+  const places = kings.map(king => ({ ...king, ...squareToCoords(king.square, flipped) }))
+  const holes = places.map(place => `M${place.col * SQUARE_SIZE} ${place.row * SQUARE_SIZE}h${SQUARE_SIZE}v${SQUARE_SIZE}h${-SQUARE_SIZE}Z`).join('')
+  return (
+    <g data-testid="king-result-marks" style={{ pointerEvents: 'none' }}>
+      <path className="komaru-king-fade" fillRule="evenodd" fill="rgba(6, 9, 13, .26)" d={`M0 0H${size}V${size}H0Z${holes}`} />
+      {places.map(place => {
+        const tone = END_TONES[place.kind]
+        const radius = SQUARE_SIZE * 0.17
+        const cx = place.col * SQUARE_SIZE + SQUARE_SIZE - radius - 3
+        const cy = place.row * SQUARE_SIZE + radius + 3
+        const label = place.kind === 'win' ? 'Победа' : place.kind === 'loss' ? (END_REASON_LABELS[reason] || 'Мат') : null
+        const plateWidth = label ? label.length * 7.4 + 22 : 0
+        const plateX = Math.max(2, Math.min(size - plateWidth - 2, place.col * SQUARE_SIZE + SQUARE_SIZE / 2 - plateWidth / 2))
+        const plateY = place.row === 0 ? place.row * SQUARE_SIZE + SQUARE_SIZE + 5 : place.row * SQUARE_SIZE - 25
+        return (
+          <g key={place.square} data-king-result={place.kind} data-king-square={place.square}>
+            <g className="komaru-king-badge">
+              <circle cx={cx} cy={cy} r={radius} fill={tone} stroke="#fff" strokeWidth="2" />
+              <KingGlyph kind={place.kind} reason={reason} cx={cx} cy={cy} r={radius * 0.72} />
+            </g>
+            {label && (
+              <g className="komaru-king-plate" data-king-plate={label}>
+                <rect x={plateX} y={plateY} width={plateWidth} height="21" rx="10.5" fill={tone} stroke="#fff" strokeOpacity=".85" strokeWidth="1.2" />
+                <text x={plateX + plateWidth / 2} y={plateY + 14.5} textAnchor="middle" fontSize="12.5" fontWeight="800" fill="#fff" fontFamily="system-ui, sans-serif">{label}</text>
+              </g>
+            )}
+          </g>
+        )
+      })}
+    </g>
+  )
+})
+
+const BoardSquare = memo(function BoardSquare({ square, row, col, fillColor, filter, pieceType, pieceKey, pieceSvg, pieceFilter, pieceAnimation, isSelected, isLegal, isLast, isCheckSquare, endTone, lastMoveStyle, isPremoveFrom, isPremoveTo, isPremoveLegalSquare, isDraggedSource, isDragTarget, qualityBadge, annotationColor, cursor, onSquareClick, onSquareContextMenu }) {
   const cx = col * SQUARE_SIZE + SQUARE_SIZE / 2
   const cy = row * SQUARE_SIZE + SQUARE_SIZE / 2
   const legalDotColor = (row + col) % 2 === 0 ? 'rgba(0, 0, 0, 0.18)' : 'rgba(56, 189, 248, 0.35)'
   const pieceFilterValue = [pieceFilter !== 'none' ? pieceFilter : '', isSelected || isPremoveFrom ? 'url(#pieceGlow)' : ''].filter(Boolean).join(' ') || 'none'
-  const qualityBadgeStyle = qualityBadge ? MOVE_QUALITY_BADGES[qualityBadge.quality] : null
+  const qualityBadgeStyle = qualityBadge ? MOVE_BADGE_META[qualityBadge.quality] : null
   const badgeLanguage = typeof localStorage === 'undefined' ? 'ru' : (localStorage.getItem('komaru_lang') || 'ru')
   const qualityTitle = qualityBadgeStyle && (qualityBadge.label || (badgeLanguage === 'ru' ? qualityBadgeStyle.labelRu : qualityBadgeStyle.labelEn))
   const qualityLabel = qualityTitle && (qualityBadge.comment ? `${qualityTitle}. ${qualityBadge.comment}` : qualityTitle)
   return (
     <g filter={filter}>
       <rect data-square={square} data-drag-target={isDragTarget ? 'true' : undefined} x={col * SQUARE_SIZE} y={row * SQUARE_SIZE} width={SQUARE_SIZE} height={SQUARE_SIZE} fill={fillColor} fillOpacity={isCheckSquare ? 0.2 : isSelected || isPremoveFrom || isPremoveTo ? 0.35 : fillColor === 'transparent' ? 0 : 0.3} stroke={isDragTarget ? annotationColor : undefined} strokeOpacity={isDragTarget ? 0.38 : undefined} strokeWidth={isDragTarget ? 3 : undefined} title={qualityLabel || undefined} onClick={() => onSquareClick(square)} onContextMenu={(event) => onSquareContextMenu(event, square)} style={{ cursor, transition: 'fill .1s ease, filter .1s ease' }} />
-      {isLast && <rect data-last-move-square={square} x={col * SQUARE_SIZE} y={row * SQUARE_SIZE} width={SQUARE_SIZE} height={SQUARE_SIZE} fill="url(#lastMoveGradient)" stroke="#38BDF8" strokeOpacity=".3" strokeWidth="1.5" pointerEvents="none" style={{ animation: 'last-move-cyan 220ms ease-out' }} />}
+      {endTone && <rect data-end-tone={endTone} className="komaru-king-fade" x={col * SQUARE_SIZE} y={row * SQUARE_SIZE} width={SQUARE_SIZE} height={SQUARE_SIZE} fill={endTone} fillOpacity=".82" stroke={endTone} strokeWidth="3" pointerEvents="none" />}
+      {isLast && <rect data-last-move-square={square} x={col * SQUARE_SIZE + (lastMoveStyle === 'outline' ? 2 : 0)} y={row * SQUARE_SIZE + (lastMoveStyle === 'outline' ? 2 : 0)} width={SQUARE_SIZE - (lastMoveStyle === 'outline' ? 4 : 0)} height={SQUARE_SIZE - (lastMoveStyle === 'outline' ? 4 : 0)} fill={lastMoveStyle === 'outline' ? 'none' : 'url(#lastMoveGradient)'} stroke={lastMoveStyle === 'outline' ? '#FACC15' : '#38BDF8'} strokeOpacity={lastMoveStyle === 'outline' ? '.95' : '.3'} strokeWidth={lastMoveStyle === 'outline' ? '4' : '1.5'} pointerEvents="none" style={{ animation: 'last-move-cyan 220ms ease-out' }} />}
       {isLegal && !pieceType && !isSelected && !isPremoveFrom && !isPremoveTo && <circle data-legal-move={square} cx={cx} cy={cy} r={SQUARE_SIZE * .12} fill={legalDotColor} pointerEvents="none" />}
       {isLegal && pieceType && !isSelected && !isPremoveFrom && !isPremoveTo && <circle data-legal-move={square} cx={cx} cy={cy} r={SQUARE_SIZE * .38} fill="none" stroke="rgba(56, 189, 248, 0.55)" strokeWidth={SQUARE_SIZE * .055} pointerEvents="none" />}
       {isPremoveLegalSquare && !pieceType && <circle cx={cx} cy={cy} r={SQUARE_SIZE * .12} fill={annotationColor} opacity=".35" pointerEvents="none" />}
@@ -104,21 +152,20 @@ const BoardSquare = memo(function BoardSquare({ square, row, col, fillColor, fil
       {pieceKey && pieceSvg && <image key={`${pieceKey}-${pieceAnimation?.key || 'static'}`} data-piece-animation={pieceAnimation?.key || undefined} data-dragged-source={isDraggedSource ? square : undefined} x={col * SQUARE_SIZE + SQUARE_SIZE * .06} y={row * SQUARE_SIZE + SQUARE_SIZE * .06} width={SQUARE_SIZE * .88} height={SQUARE_SIZE * .88} href={pieceSvg} draggable={false} onDragStart={(event) => event.preventDefault()} style={{ pointerEvents: 'none', filter: pieceFilterValue, opacity: isDraggedSource ? .25 : isPremoveFrom ? .7 : 1, transformBox: 'fill-box', transformOrigin: 'center', animation: pieceAnimation ? 'piece-move-3d 220ms cubic-bezier(.22, 1, .36, 1) both' : 'none', '--piece-offset-x': `${((pieceAnimation?.dx || 0) / (SQUARE_SIZE * .88)) * 100}%`, '--piece-offset-y': `${((pieceAnimation?.dy || 0) / (SQUARE_SIZE * .88)) * 100}%` }} />}
       {qualityBadgeStyle && <g data-testid="move-quality-badge" data-move-quality={qualityBadge.quality} data-move-square={square} role="img" aria-label={qualityLabel} title={qualityLabel} style={{ pointerEvents: 'none' }}>
         <title>{qualityLabel}</title>
-        <circle cx={col * SQUARE_SIZE + SQUARE_SIZE * 0.8} cy={row * SQUARE_SIZE + SQUARE_SIZE * 0.2} r={SQUARE_SIZE * 0.16} fill={qualityBadgeStyle.color} stroke="rgba(255,255,255,.92)" strokeWidth="1.5" />
-        <text x={col * SQUARE_SIZE + SQUARE_SIZE * 0.8} y={row * SQUARE_SIZE + SQUARE_SIZE * 0.2 + (qualityBadgeStyle.symbol === '★' ? 4 : 3)} textAnchor="middle" fontSize={qualityBadgeStyle.symbol.length > 1 ? 7 : 11} fontWeight="900" fill={qualityBadgeStyle.text}>{qualityBadgeStyle.symbol}</text>
+        <MoveBadge quality={qualityBadge.quality} size={SQUARE_SIZE * 0.36} x={col * SQUARE_SIZE + SQUARE_SIZE * 0.8 - SQUARE_SIZE * 0.18} y={row * SQUARE_SIZE + SQUARE_SIZE * 0.2 - SQUARE_SIZE * 0.18} label={qualityLabel} />
       </g>}
     </g>
   )
 })
 
-const AnnotationMark = memo(function AnnotationMark({ mark, flipped, color }) {
+const AnnotationMark = memo(function AnnotationMark({ mark, flipped, color, widthScale = 1 }) {
   const faded = !!mark.fading
   if (mark.type === 'circle' || mark.from === mark.to) {
     const square = mark.square || mark.from
     const position = squareToCoords(square, flipped)
     const cx = position.col * SQUARE_SIZE + SQUARE_SIZE / 2
     const cy = position.row * SQUARE_SIZE + SQUARE_SIZE / 2
-    return <circle data-annotation-type="circle" data-annotation-square={square} cx={cx} cy={cy} r={SQUARE_SIZE * 0.34} fill="none" stroke={mark.color || color} strokeWidth={SQUARE_SIZE * 0.07} opacity={faded ? 0 : mark.preview ? 0.58 : 0.82} style={{ pointerEvents: 'none', transition: 'opacity 140ms ease-out', animation: mark.fading ? 'none' : 'annotation-mark-in 120ms ease-out', filter: 'drop-shadow(0 0 4px var(--komaru-highlight-glow-color, transparent))' }} />
+    return <circle data-annotation-type="circle" data-annotation-square={square} cx={cx} cy={cy} r={SQUARE_SIZE * 0.34} fill="none" stroke={mark.color || color} strokeWidth={SQUARE_SIZE * 0.07 * widthScale} opacity={faded ? 0 : mark.preview ? 0.58 : 0.82} style={{ pointerEvents: 'none', transition: 'opacity 140ms ease-out', animation: mark.fading ? 'none' : 'annotation-mark-in 120ms ease-out', filter: 'drop-shadow(0 0 4px var(--komaru-highlight-glow-color, transparent))' }} />
   }
   const from = squareToCoords(mark.from, flipped)
   const to = squareToCoords(mark.to, flipped)
@@ -130,8 +177,8 @@ const AnnotationMark = memo(function AnnotationMark({ mark, flipped, color }) {
   const head = SQUARE_SIZE * 0.32
   const endX = x2 - Math.cos(angle) * (SQUARE_SIZE * 0.24)
   const endY = y2 - Math.sin(angle) * (SQUARE_SIZE * 0.24)
-  return <g data-annotation-type="arrow" data-annotation-from={mark.from} data-annotation-to={mark.to} data-arrow-width={SQUARE_SIZE * 0.15} style={{ pointerEvents: 'none', opacity: faded ? 0 : mark.preview ? 0.58 : 0.82, transition: 'opacity 140ms ease-out', animation: faded ? 'none' : 'annotation-mark-in 120ms ease-out' }}>
-    <line x1={x1} y1={y1} x2={endX} y2={endY} stroke={mark.color || color} strokeWidth={SQUARE_SIZE * 0.15} strokeLinecap="round" style={{ transition: 'all 60ms linear' }} />
+  return <g data-annotation-type="arrow" data-annotation-from={mark.from} data-annotation-to={mark.to} data-arrow-width={SQUARE_SIZE * 0.15 * widthScale} style={{ pointerEvents: 'none', opacity: faded ? 0 : mark.preview ? 0.58 : 0.82, transition: 'opacity 140ms ease-out', animation: faded ? 'none' : 'annotation-mark-in 120ms ease-out' }}>
+    <line x1={x1} y1={y1} x2={endX} y2={endY} stroke={mark.color || color} strokeWidth={SQUARE_SIZE * 0.15 * widthScale} strokeLinecap="round" style={{ transition: 'all 60ms linear' }} />
     <polygon points={`${x2},${y2} ${x2 - head * Math.cos(angle - Math.PI / 6)},${y2 - head * Math.sin(angle - Math.PI / 6)} ${x2 - head * Math.cos(angle + Math.PI / 6)},${y2 - head * Math.sin(angle + Math.PI / 6)}`} fill={mark.color || color} style={{ transition: 'all 60ms linear' }} />
   </g>
 })
@@ -149,7 +196,7 @@ const EvaluationBar = memo(function EvaluationBar({ evaluation }) {
   )
 })
 
-const BoardArrow = memo(function BoardArrow({ arrow, flipped, kind, fallbackColor }) {
+const BoardArrow = memo(function BoardArrow({ arrow, flipped, kind, fallbackColor, widthScale = 1 }) {
   if (!arrow?.from || !arrow?.to || arrow.from === arrow.to) return null
   const from = squareToCoords(arrow.from, flipped)
   const to = squareToCoords(arrow.to, flipped)
@@ -163,8 +210,8 @@ const BoardArrow = memo(function BoardArrow({ arrow, flipped, kind, fallbackColo
   const lineEnd = headLength * 0.78
 
   return (
-    <g data-board-arrow data-arrow-kind={kind} data-arrow-from={arrow.from} data-arrow-to={arrow.to} data-arrow-width={SQUARE_SIZE * 0.15} data-arrow-head-length={headLength} className="board-arrow-enter" style={{ pointerEvents: 'none' }}>
-      <line x1={x1} y1={y1} x2={x2 - Math.cos(angle) * lineEnd} y2={y2 - Math.sin(angle) * lineEnd} stroke={color} strokeWidth={SQUARE_SIZE * 0.15} strokeLinecap="round" opacity=".9" />
+    <g data-board-arrow data-arrow-kind={kind} data-arrow-from={arrow.from} data-arrow-to={arrow.to} data-arrow-width={SQUARE_SIZE * 0.15 * widthScale} data-arrow-head-length={headLength} className="board-arrow-enter" style={{ pointerEvents: 'none' }}>
+      <line x1={x1} y1={y1} x2={x2 - Math.cos(angle) * lineEnd} y2={y2 - Math.sin(angle) * lineEnd} stroke={color} strokeWidth={SQUARE_SIZE * 0.15 * widthScale} strokeLinecap="round" opacity=".9" />
       <polygon points={`${x2},${y2} ${x2 - headLength * Math.cos(angle - Math.PI / 6)},${y2 - headLength * Math.sin(angle - Math.PI / 6)} ${x2 - headLength * Math.cos(angle + Math.PI / 6)},${y2 - headLength * Math.sin(angle + Math.PI / 6)}`} fill={color} opacity=".96" />
     </g>
   )
@@ -212,6 +259,8 @@ function ChessBoard({
   isOpponentTurn = false,
   rightClickArrows = [],
   onRightClick = null,
+  endState = null,
+  showEndEffect = true,
 } = {}) {
   const { playMove, playCapture, playCastle, playPremove, playCheck, playPromotion, playGameEnd, playDraw } = useAudio()
   const lastSoundedPlyRef = useRef(0)
@@ -221,6 +270,7 @@ function ChessBoard({
     window.addEventListener('komaru:board-prefs-change', sync)
     return () => window.removeEventListener('komaru:board-prefs-change', sync)
   }, [])
+  const arrowScale = ARROW_WIDTHS[boardPrefs.arrowWidth] || 1
   const [game, setGame] = useState(() => externalGame || createChessGame(undefined, { chess960 }))
   const [selectedSquare, setSelectedSquare] = useState(null)
   const [legalMoves, setLegalMoves] = useState([])
@@ -336,6 +386,7 @@ function ChessBoard({
     externalFenRef.current = fen
     variantRef.current = chess960
     const history = externalGame.history({ verbose: true })
+    lastSoundedPlyRef.current = Math.min(lastSoundedPlyRef.current, history.length)
     if (history.length === 0) {
       initialFenRef.current = fen
       moveHistoryRef.current = []
@@ -346,6 +397,8 @@ function ChessBoard({
       moveHistoryRef.current = history
     }
     setGame(externalGame)
+    // A new position from the parent (next puzzle, new game) must never inherit the previous game's end state.
+    if (!externalGame.isGameOver()) { setGameOver(false); setResult(null) }
     setMoveHistory(history.map(m => m.san))
     const latestMove = history.at(-1) || null
     if (enableSounds && !analysisMode && latestMove && history.length > previousPlyCount && history.length > lastSoundedPlyRef.current) {
@@ -645,19 +698,23 @@ function ChessBoard({
   }, [game, promotionSquare, completeMove, gameOver, gameDisabled, chess960, analysisMode])
 
   // Generate squares for rendering
+  const effectiveEnd = !showEndEffect ? null : endState || (gameOver && result && !analysisMode ? { result, reason: game.isCheckmate() ? 'checkmate' : result === 'draw' ? 'draw' : 'timeout' } : null)
+  const endResult = effectiveEnd?.result || null
+  const endReason = effectiveEnd?.reason || null
+  const kingEndInfo = useMemo(() => getKingEndInfo(game, endResult ? { result: endResult, reason: endReason } : null), [game, endResult, endReason])
+  const endTones = useMemo(() => Object.fromEntries(kingEndInfo.map(king => [king.square, END_TONES[king.kind]])), [kingEndInfo])
   const squares = useMemo(() => {
     const sqs = []
     for (let row = 0; row < 8; row++) {
       for (let col = 0; col < 8; col++) {
         // When NOT flipped: white at bottom (rank 1), a-file on left
         // When flipped: black at bottom (rank 8), h-file on left
-        // The SVG renders from top-left, so we need to map board coordinates to SVG coordinates
-        const displayRow = isFlipped ? 7 - row : row
-        const displayCol = isFlipped ? 7 - col : col
+        // (row, col) is the VISUAL position (0,0 = top-left). The square shown there follows coordsToSquare();
+        // the visual position must not be flipped a second time, otherwise the board never turns for black.
         const file = String.fromCharCode(97 + (isFlipped ? 7 - col : col))
         const rank = isFlipped ? row + 1 : 8 - row
         const square = `${file}${rank}`
-        sqs.push({ square, row: displayRow, col: displayCol, file, rank })
+        sqs.push({ square, row, col, file, rank })
       }
     }
     return sqs
@@ -1016,13 +1073,15 @@ function ChessBoard({
                 const filter = isSelected || isPremoveFrom || isPremoveTo || isHighlighted || isCheckSquare || isDragTarget ? 'url(#glow) drop-shadow(0 0 4px var(--komaru-highlight-glow-color, transparent))' : null
                 const activeColor = analysisMode ? game.turn() : playerColor
                 const cursor = piece && piece.color === activeColor && !gameOver && !gameDisabled ? 'grab' : 'default'
-                return <BoardSquare key={square} square={square} row={row} col={col} fillColor={fillColor} filter={filter} pieceType={piece?.type} pieceKey={pieceKey} pieceSvg={pieceKey ? loadedPieces[pieceKey] : null} pieceFilter={pieceSetStyle.filter} pieceAnimation={pieceAnimations[square]} isSelected={isSelected} isLegal={isLegal} isLast={isLast && boardPrefs.highlightLast} isCheckSquare={isCheckSquare} isPremoveFrom={isPremoveFrom} isPremoveTo={isPremoveTo} isPremoveLegalSquare={isPremoveLegalSquare} isDraggedSource={isDraggedSource} isDragTarget={isDragTarget} qualityBadge={squareQualityBadge} annotationColor={annotationColor} cursor={cursor} onSquareClick={handleSquareClick} onSquareContextMenu={handleSquareContextMenu} />
+                return <BoardSquare key={square} square={square} row={row} col={col} fillColor={fillColor} filter={filter} pieceType={piece?.type} pieceKey={pieceKey} pieceSvg={pieceKey ? loadedPieces[pieceKey] : null} pieceFilter={pieceSetStyle.filter} pieceAnimation={pieceAnimations[square]} isSelected={isSelected} isLegal={isLegal} isLast={isLast && boardPrefs.highlightLast} isCheckSquare={isCheckSquare} endTone={endTones[square]} lastMoveStyle={boardPrefs.highlightStyle} isPremoveFrom={isPremoveFrom} isPremoveTo={isPremoveTo} isPremoveLegalSquare={isPremoveLegalSquare} isDraggedSource={isDraggedSource} isDragTarget={isDragTarget} qualityBadge={squareQualityBadge} annotationColor={annotationColor} cursor={cursor} onSquareClick={handleSquareClick} onSquareContextMenu={handleSquareContextMenu} />
               })}
 
+              <KingResultMarks kings={kingEndInfo} reason={endReason} flipped={isFlipped} />
+
               {/* Analysis, hint, and threat arrows use distinct colors and data tags. */}
-              {arrows.map((arrow, index) => <BoardArrow key={`analysis-${arrow.id || index}-${arrow.from}-${arrow.to}`} arrow={arrow} flipped={isFlipped} kind="analysis" fallbackColor={annotationColor} />)}
-              {threatArrows.map((arrow, index) => <BoardArrow key={`threat-${arrow.id || index}-${arrow.from}-${arrow.to}`} arrow={arrow} flipped={isFlipped} kind="threat" fallbackColor="#F43F5E" />)}
-              {hintArrows.map((arrow, index) => <BoardArrow key={`hint-${arrow.id || index}-${arrow.from}-${arrow.to}`} arrow={arrow} flipped={isFlipped} kind="hint" fallbackColor="#22C55E" />)}
+              {arrows.map((arrow, index) => <BoardArrow key={`analysis-${arrow.id || index}-${arrow.from}-${arrow.to}`} arrow={arrow} flipped={isFlipped} widthScale={arrowScale} kind="analysis" fallbackColor={annotationColor} />)}
+              {threatArrows.map((arrow, index) => <BoardArrow key={`threat-${arrow.id || index}-${arrow.from}-${arrow.to}`} arrow={arrow} flipped={isFlipped} widthScale={arrowScale} kind="threat" fallbackColor="#F43F5E" />)}
+              {hintArrows.map((arrow, index) => <BoardArrow key={`hint-${arrow.id || index}-${arrow.from}-${arrow.to}`} arrow={arrow} flipped={isFlipped} widthScale={arrowScale} kind="hint" fallbackColor="#22C55E" />)}
 
               {/* Right-click arrows for analysis/navigation - SVG layer */}
               {rightClickArrows.map((arrow, i) => {
@@ -1052,8 +1111,8 @@ function ChessBoard({
                 )
               })}
 
-              {annotationMarks.map(mark => <AnnotationMark key={getAnnotationKey(mark)} mark={mark} flipped={isFlipped} color={annotationColor} />)}
-              {draftAnnotation && <AnnotationMark key="draft-annotation" mark={draftAnnotation} flipped={isFlipped} color={annotationColor} />}
+              {annotationMarks.map(mark => <AnnotationMark key={getAnnotationKey(mark)} mark={mark} flipped={isFlipped} color={annotationColor} widthScale={arrowScale} />)}
+              {draftAnnotation && <AnnotationMark key="draft-annotation" mark={draftAnnotation} flipped={isFlipped} color={annotationColor} widthScale={arrowScale} />}
 
               {/* Coordinates */}
               {showCoords && !boardPrefs.coordsOutside && [...Array(8)].map((_, i) => {

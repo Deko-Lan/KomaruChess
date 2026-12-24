@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getSavedAudioEnabled, saveAudioEnabled as saveAudioPreference } from '../utils/audioSettings.js'
+import { getSavedAudioEnabled, getSavedAudioVolume, saveAudioEnabled as saveAudioPreference } from '../utils/audioSettings.js'
 
 let audioContext = null
 let impactNoiseBuffer = null
@@ -23,6 +23,8 @@ function getImpactNoiseBuffer(ctx) {
 }
 
 function playTone(frequency, duration, type = 'sine', volume = 0.1, delay = 0) {
+  volume *= getSavedAudioVolume()
+  if (volume <= 0.0005) return
   try {
     const ctx = getAudioContext()
     if (ctx.state === 'suspended') ctx.resume()
@@ -41,6 +43,8 @@ function playTone(frequency, duration, type = 'sine', volume = 0.1, delay = 0) {
 }
 
 function playWoodKnock(frequency = 185, volume = 0.12, delay = 0) {
+  volume *= getSavedAudioVolume()
+  if (volume <= 0.0005) return
   try {
     const ctx = getAudioContext()
     if (ctx.state === 'suspended') ctx.resume()
@@ -99,7 +103,7 @@ function playSoundFile(name, fallback, volume = 0.85) {
     }
     // A fresh element per play lets fast consecutive moves overlap instead of cutting each other off.
     const instance = template.cloneNode(true)
-    instance.volume = volume
+    instance.volume = Math.min(1, volume * getSavedAudioVolume())
     const attempt = instance.play()
     if (attempt && typeof attempt.catch === 'function') attempt.catch(() => { if (brokenSoundFiles.has(source)) fallback() })
   } catch {
