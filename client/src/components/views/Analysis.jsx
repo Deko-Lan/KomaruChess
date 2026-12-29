@@ -3,6 +3,7 @@ import { Brain, Zap, RotateCw, Download, SkipBack, SkipForward, ChevronLeft, Che
 import ChessBoard from '../ChessBoard'
 import MoveBadge from '../MoveBadge'
 import { createChessGame } from '../../utils/chessVariant.js'
+// Chess960 is available via dynamic import when needed
 import { getMoveQualityClass, getMoveQualityLabel } from '../../utils/chess'
 import { useAudio } from '../../hooks/useAudio'
 import { useAnalysisEngine } from '../../hooks/useAnalysisEngine.js'

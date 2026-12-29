@@ -1,3 +1,9 @@
+/* ==========================
+   KomaruChess Design System
+   Modern minimalist interface
+   ========================== */
+
+/* Tailwind directives - must come first */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -66,75 +72,13 @@
   --accent-soft: #E0F2FE;
   --board-dark: #0284C7;
   --board-light: #E0F2FE;
+  /* Font family variable */
+  --font-family: 'Manrope', system-ui, -apple-system, sans-serif;
 }
 
-[data-theme="light"] {
-  --komaru-bg: #F1F5F9;
-  --komaru-bg-rgb: 241 245 249;
-  --komaru-sbg: #FFFFFF;
-  --komaru-card: #FFFFFF;
-  --komaru-card-rgb: 255 255 255;
-  --komaru-border: #E2E8F0;
-  --komaru-border-rgb: 226 232 240;
-  --komaru-accent: #00B4D8;
-  --komaru-accent-rgb: 0 180 216;
-  --komaru-accent-hover: #0284C7;
-  --komaru-accent-hover-rgb: 2 132 199;
-  --komaru-accent-light: #E0F2FE;
-  --komaru-accent-light-rgb: 224 242 254;
-  --komaru-accent-dark: #0369A1;
-  --komaru-accent-dark-rgb: 3 105 161;
-  --komaru-text: #0F172A;
-  --komaru-text-rgb: 15 23 42;
-  --komaru-text-muted: #64748B;
-  --komaru-text-muted-rgb: 100 116 139;
-  --komaru-text-dim: #94A3B8;
-  --komaru-text-dim-rgb: 148 163 184;
-  --komaru-text-on-accent: #FFFFFF;
-  --komaru-input-bg: #FFFFFF;
-  --komaru-hover-bg: #F1F5F9;
-  --komaru-shadow: rgba(0, 0, 0, 0.1);
-  --komaru-board-light: #E0F2FE;
-  --komaru-board-dark: #0284C7;
-  --komaru-btn-primary-bg: #00B4D8;
-  --komaru-btn-primary-hover: #0284C7;
-  --komaru-btn-primary-text: #FFFFFF;
-  --komaru-btn-secondary-bg: #F1F5F9;
-  --komaru-btn-secondary-hover: #E2E8F0;
-  --komaru-btn-secondary-text: #0F172A;
-  --komaru-btn-secondary-border: #E2E8F0;
-  --komaru-btn-outline-border: #00B4D8;
-  --komaru-btn-outline-text: #00B4D8;
-  --komaru-btn-outline-hover-bg: #E0F2FE;
-  --komaru-btn-ghost-text: #64748B;
-  --komaru-btn-ghost-hover-bg: #F1F5F9;
-  --komaru-btn-ghost-hover-text: #0F172A;
-  --komaru-badge-bg: #F1F5F9;
-  --komaru-badge-border: #E2E8F0;
-  --komaru-toast-bg: #FFFFFF;
-  --komaru-toast-border: #E2E8F0;
-  --komaru-modal-bg: #FFFFFF;
-  --komaru-modal-border: #E2E8F0;
-  --komaru-scrollbar-thumb: #CBD5E1;
-  --komaru-scrollbar-track: #F1F5F9;
-  --komaru-error-bg: #FEF2F2;
-  --komaru-error-border: #EF4444;
-  --komaru-success-bg: #ECFDF5;
-  --komaru-success-border: #10B981;
-  --komaru-warning-bg: #FFF8E1;
-  --komaru-warning-border: #F59E0B;
-  --komaru-info-bg: #EFF6FF;
-  --komaru-info-border: #3B82F6;
-  /* Color theme variables for light theme */
-  --accent-primary: #00B4D8;
-  --accent-hover: #0284C7;
-  --accent-soft: #E0F2FE;
-  --board-dark: #0284C7;
-  --board-light: #E0F2FE;
-}
-
+/* Body and base */
 body {
-  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-family);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--komaru-bg);
@@ -146,13 +90,21 @@ body {
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 
+/* Prevent text size adjustment on mobile */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body { min-height: 100vh; min-height: 100dvh; }
+#root { min-height: 100vh; min-height: 100dvh; }
+
+/* Font mono */
 .font-mono, code, kbd, samp {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 
-/* ---------- Light theme fixes ---------- */
-/* Hardcoded light text classes (text-white / gray-200 / gray-300) become dark navy,
-   except on colored buttons where white text must stay for contrast. */
+/* Light theme fixes */
 [data-theme="light"] .text-white,
 [data-theme="light"] .text-gray-200,
 [data-theme="light"] .text-gray-300 {
@@ -167,36 +119,16 @@ body {
 [data-theme="light"] .bg-\[\#00B4D8\] {
   color: #FFFFFF;
 }
-[data-theme="light"] .text-komaru-text {
-  color: #0F172A;
-}
-[data-theme="light"] .text-komaru-textMuted {
-  color: #64748B;
-}
-[data-theme="light"] .bg-komaru-card {
-  background-color: #FFFFFF;
-}
-[data-theme="light"] .bg-komaru-bg {
-  background-color: #F1F5F9;
-}
-[data-theme="light"] .bg-komaru-sbg {
-  background-color: #FFFFFF;
-}
-[data-theme="light"] .border-komaru-border {
-  border-color: #E2E8F0;
-}
-[data-theme="light"] .komaru-sidebar .text-komaru-accent {
-  color: #0369A1 !important;
-}
-[data-theme="light"] .komaru-sidebar .text-amber-400 {
-  color: #92400E !important;
-}
-[data-theme="light"] .komaru-sidebar .text-red-400 {
-  color: #B91C1C !important;
-}
-[data-theme="light"] .komaru-sidebar .hover\:text-red-300:hover {
-  color: #991B1B !important;
-}
+[data-theme="light"] .text-komaru-text { color: #0F172A; }
+[data-theme="light"] .text-komaru-textMuted { color: #64748B; }
+[data-theme="light"] .bg-komaru-card { background-color: #FFFFFF; }
+[data-theme="light"] .bg-komaru-bg { background-color: #F1F5F9; }
+[data-theme="light"] .bg-komaru-sbg { background-color: #FFFFFF; }
+[data-theme="light"] .border-komaru-border { border-color: #E2E8F0; }
+[data-theme="light"] .komaru-sidebar .text-komaru-accent { color: #0369A1 !important; }
+[data-theme="light"] .komaru-sidebar .text-amber-400 { color: #92400E !important; }
+[data-theme="light"] .komaru-sidebar .text-red-400 { color: #B91C1C !important; }
+[data-theme="light"] .komaru-sidebar .hover\:text-red-300:hover { color: #991B1B !important; }
 [data-theme="light"] .komaru-sidebar button:focus-visible {
   outline: 2px solid #0369A1;
   outline-offset: 2px;
@@ -221,7 +153,7 @@ body {
   color: #0F172A !important;
 }
 
-/* Compact profile row at the bottom of the sidebar: never spills out while the sidebar collapses. */
+/* Compact profile row at the bottom of the sidebar */
 .komaru-sidebar-profile {
   overflow: hidden;
   min-width: 0;
@@ -290,9 +222,7 @@ body {
     font-weight: 500;
     transition: all 0.2s ease-in-out;
   }
-  .btn-primary:hover {
-    background-color: var(--komaru-btn-primary-hover);
-  }
+  .btn-primary:hover { background-color: var(--komaru-btn-primary-hover); }
   .btn-primary:focus {
     outline: none;
     box-shadow: 0 0 0 2px var(--komaru-accent), 0 0 0 4px var(--komaru-bg);
@@ -306,9 +236,7 @@ body {
     border: 1px solid var(--komaru-btn-secondary-border);
     transition: all 0.2s ease-in-out;
   }
-  .btn-secondary:hover {
-    background-color: var(--komaru-btn-secondary-hover);
-  }
+  .btn-secondary:hover { background-color: var(--komaru-btn-secondary-hover); }
   .btn-secondary:focus {
     outline: none;
     box-shadow: 0 0 0 2px var(--komaru-accent), 0 0 0 4px var(--komaru-bg);
@@ -323,9 +251,7 @@ body {
     background-color: transparent;
     transition: all 0.2s ease-in-out;
   }
-  .btn-outline:hover {
-    background-color: var(--komaru-btn-outline-hover-bg);
-  }
+  .btn-outline:hover { background-color: var(--komaru-btn-outline-hover-bg); }
   .btn-outline:focus {
     outline: none;
     box-shadow: 0 0 0 2px var(--komaru-accent), 0 0 0 4px var(--komaru-bg);
@@ -353,9 +279,7 @@ body {
     color: var(--komaru-text);
     transition: all 0.2s;
   }
-  .input-field::placeholder {
-    color: var(--komaru-text-dim);
-  }
+  .input-field::placeholder { color: var(--komaru-text-dim); }
   .input-field:focus {
     outline: none;
     border-color: transparent;
@@ -370,7 +294,6 @@ body {
     box-shadow: 0 10px 15px -3px var(--komaru-shadow), 0 4px 6px -2px var(--komaru-shadow);
     transition: all 0.2s ease-in-out;
   }
-
   .card-hover {
     background-color: var(--komaru-card);
     border: 1px solid var(--komaru-border);
@@ -379,14 +302,11 @@ body {
     box-shadow: 0 10px 15px -3px var(--komaru-shadow), 0 4px 6px -2px var(--komaru-shadow);
     transition: all 0.2s;
   }
-  .card-hover:hover {
-    border-color: rgba(0, 180, 216, 0.5);
-  }
+  .card-hover:hover { border-color: rgba(0, 180, 216, 0.5); }
 
   .board-square-light {
     background-color: var(--komaru-board-light);
   }
-
   .board-square-dark {
     background-color: var(--komaru-board-dark);
   }
@@ -406,19 +326,16 @@ body {
     gap: 1.5rem;
     min-width: 0;
   }
-
   .komaru-game-layout__board,
   .komaru-game-panel {
     min-width: 0;
   }
-
   .komaru-game-panel {
     display: flex;
     flex-direction: column;
     width: 100%;
     min-height: 0;
   }
-
   .komaru-game-panel__scroll {
     min-height: 0;
   }
@@ -426,31 +343,22 @@ body {
   .komaru-puzzle-layout {
     grid-template-areas: "board" "panel";
   }
-
-  .komaru-puzzle-layout__board {
-    grid-area: board;
-  }
-
-  .komaru-puzzle-layout__panel {
-    grid-area: panel;
-  }
+  .komaru-puzzle-layout__board { grid-area: board; }
+  .komaru-puzzle-layout__panel { grid-area: panel; }
 
   @media (min-width: 1024px) {
     .komaru-game-layout {
       grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
     }
-
     .komaru-puzzle-layout {
       grid-template-areas: "board panel";
     }
-
     .komaru-game-panel {
       position: sticky;
       top: 72px;
       height: calc(100vh - 88px);
       overflow: hidden;
     }
-
     .komaru-game-panel__scroll {
       flex: 1 1 auto;
       height: 100%;
@@ -465,7 +373,6 @@ body {
       height: auto;
       overflow: visible;
     }
-
     .komaru-game-panel__scroll {
       height: auto;
       overflow: visible;
@@ -498,41 +405,20 @@ body {
     scrollbar-width: thin;
     scrollbar-color: var(--komaru-scrollbar-thumb) var(--komaru-scrollbar-track);
   }
-
   .scrollbar-thin::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
-
   .scrollbar-thin::-webkit-scrollbar-track {
     background: var(--komaru-scrollbar-track);
   }
-
   .scrollbar-thin::-webkit-scrollbar-thumb {
     background-color: var(--komaru-scrollbar-thumb);
     border-radius: 3px;
   }
-
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
     background-color: var(--komaru-accent);
   }
-}
-
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
-}
-
-.bot-select-card,
-.bot-select-card:hover,
-.bot-select-card:focus-visible {
-  opacity: 1 !important;
-  transform: none !important;
-  animation: none !important;
-}
-.bot-select-card:hover {
-  border-color: var(--komaru-accent);
 }
 
 /* ===== v12: page transitions, game-end effect, mobile safety ===== */
@@ -543,7 +429,6 @@ body { min-height: 100vh; min-height: 100dvh; background-color: var(--komaru-bg,
 .komaru-page-enter { animation: komaru-page-in 220ms ease-out both; }
 @keyframes komaru-king-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes komaru-king-badge { 0% { opacity: 0; transform: scale(.2); } 70% { opacity: 1; transform: scale(1.18); } 100% { opacity: 1; transform: scale(1); } }
-@keyframes komaru-king-plate { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 .komaru-king-fade { animation: komaru-king-fade 700ms ease-out both; }
 .komaru-king-badge { transform-box: fill-box; transform-origin: center; animation: komaru-king-badge 520ms cubic-bezier(.2, 1.2, .4, 1) 350ms both; }
 .komaru-king-plate { animation: komaru-king-plate 420ms ease-out 450ms both; }
@@ -551,6 +436,124 @@ body { min-height: 100vh; min-height: 100dvh; background-color: var(--komaru-bg,
 @keyframes komaru-endgame-card { from { opacity: 0; transform: translateY(36px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .komaru-endgame-backdrop { animation: komaru-endgame-backdrop 450ms ease-out 900ms both; }
 .komaru-endgame-card { animation: komaru-endgame-card 520ms cubic-bezier(.2, .9, .3, 1) 1000ms both; }
-@media (prefers-reduced-motion: reduce) { .komaru-page-enter, .komaru-king-fade, .komaru-king-badge, .komaru-king-plate, .komaru-endgame-backdrop, .komaru-endgame-card { animation-duration: 1ms; animation-delay: 0ms; } }
-
+@media (prefers-reduced-motion: reduce) {
+  .komaru-page-enter, .komaru-king-fade, .komaru-king-badge, .komaru-king-plate,
+  .komaru-endgame-backdrop, .komaru-endgame-card { animation-duration: 1ms; animation-delay: 0ms; }
+}
 .komaru-no-transitions .komaru-page-enter { animation: none; }
+
+/* ===== v13: streak flame widget ===== */
+@keyframes flame-stripe-1 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-2 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-3 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-4 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-5 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-6 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-7 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-8 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-9 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-10 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-11 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-12 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-13 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-14 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-15 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes flame-stripe-16 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+
+.streak-flame {
+  display: inline-block;
+  position: relative;
+  width: 32px;
+  height: 32px;
+}
+.streak-flame svg {
+  width: 100%;
+  height: 100%;
+}
+.streak-flame .flame-layer {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0;
+  animation: flame-stripe-1 550ms ease-out forwards;
+  transform-origin: center;
+}
+.streak-flame .flame-layer-2 { animation-delay: 70ms; }
+.streak-flame .flame-layer-3 { animation-delay: 140ms; }
+.streak-flame .flame-layer-4 { animation-delay: 210ms; }
+.streak-flame .flame-layer-5 { animation-delay: 280ms; }
+.streak-flame .flame-layer-6 { animation-delay: 350ms; }
+.streak-flame .flame-layer-7 { animation-delay: 420ms; }
+.streak-flame .flame-layer-8 { animation-delay: 490ms; }
+.streak-flame .flame-layer-9 { animation-delay: 560ms; }
+.streak-flame .flame-layer-10 { animation-delay: 630ms; }
+.streak-flame .flame-layer-11 { animation-delay: 700ms; }
+.streak-flame .flame-layer-12 { animation-delay: 770ms; }
+.streak-flame .flame-layer-13 { animation-delay: 840ms; }
+.streak-flame .flame-layer-14 { animation-delay: 910ms; }
+.streak-flame .flame-layer-15 { animation-delay: 980ms; }
+.streak-flame .flame-layer-16 { animation-delay: 1050ms; }
+.streak-flame .peaceful-pawn {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: white;
+  border-radius: 50%;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Streak colors - 16 stages */
+.streak-flame .stage-3 { fill: #FACC15; }     /* Yellow - 3 days */
+.streak-flame .stage-4 { fill: #F9A825; }     /* Peach - 4 days */
+.streak-flame .stage-5 { fill: #F97316; }     /* Orange - 5 days */
+.streak-flame .stage-6 { fill: #EA580C; }     /* Orange-red - 6 days */
+.streak-flame .stage-7 { fill: #DC2626; }     /* Red - 7 days */
+.streak-flame .stage-8 { fill: #991B1B; }     /* Bordo - 8 days */
+.streak-flame .stage-9 { fill: #7F1D1D; }     /* Dark red - 9 days */
+.streak-flame .stage-10 { fill: #06B6D4; }    /* Neon blue/purple - 700+ */
+.streak-flame .stage-11 { fill: #8B5CF6; }    /* Purple */
+.streak-flame .stage-12 { fill: #EC4899; }    /* Pink/mauve - 800+ */
+.streak-flame .stage-13 { fill: #14B8A6; }    /* Teal/mint - 900+ */
+.streak-flame .stage-14 { fill: #059669; }    /* Emerald green - 1000+ */
+.streak-flame .stage-15 { fill: #10B981; }    /* Green */
+.streak-flame .pewter { fill: #64748B; }      /* Default/low */
+
+/* Base layers */
+.streak-flame .layer-1 { fill: #FFED4A; }
+.streak-flame .layer-2 { fill: #FBBF24; }
+.streak-flame .layer-3 { fill: #F97316; }
+.streak-flame .layer-4 { fill: #EF4444; }
+.streak-flame .layer-5 { fill: #DC2626; }
+.streak-flame .layer-6 { fill: #BF1E45; }
+.streak-flame .layer-7 { fill: #EC4899; }
+.streak-flame .layer-8 { fill: #8B5CF6; }
+
+/* Tooltip for collapsed sidebar */
+.tooltip-text {
+  position: absolute;
+  left: 50%;
+  bottom: -32px;
+  transform: translateX(-50%);
+  background: var(--komaru-card);
+  border: 1px solid var(--komaru-border);
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.65rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  z-index: 100;
+}
+.tooltip-text.visible { opacity: 1; }
+
+/* Focus visible improvements */
+*:focus-visible { outline: 2px solid var(--komaru-accent); outline-offset: 2px; }
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .komaru-page-enter, .komaru-king-fade, .komaru-king-badge, .komaru-king-plate,
+  .komaru-endgame-backdrop, .komaru-endgame-card, .board-arrow-enter,
+  .animate-modal-in, .animate-fade-in { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 0ms !important; }
+}

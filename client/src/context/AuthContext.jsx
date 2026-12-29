@@ -13,7 +13,7 @@ export function normalizeRatingMap(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...DEFAULT_RATING_MAP }
   const rating = { ...DEFAULT_RATING_MAP, ...value }
   if (value.puzzle !== undefined && value.puzzles === undefined) rating.puzzles = value.puzzle
-  if (value.puzzles !== undefined && value.puzzle === undefined) rating.puzzle = value.puzzles
+  if (value.puzzles !== undefined && value.puzzle === undefined) rating.puzzles = value.puzzles
   for (const mode of RATING_MODES) {
     if (typeof rating[mode] !== 'number' || !Number.isFinite(rating[mode])) rating[mode] = 400
   }
@@ -26,7 +26,7 @@ export function applyRatingUpdate(userObj, update) {
   if (!userObj || !RATING_MODES.has(mode) || !Number.isSafeInteger(rating) || rating < 0) return userObj
   const currentRating = normalizeRatingMap(userObj.rating)
   if (currentRating[mode] === rating) return userObj
-  return sanitizeUser({ ...userObj, rating: { ...currentRating, [mode]: rating } })
+  return { ...userObj, rating: { ...currentRating, [mode]: rating } }
 }
 
 export function sanitizeUser(userObj) {
@@ -56,7 +56,7 @@ export function sanitizeUser(userObj) {
     bio: userObj.bio || '',
     country: userObj.country || 'RU',
     avatar: userObj.avatar || null,
-    isGuest: !!userObj.isGuest,
+    isGuest: false,
     anonymityEnabled,
     createdAt: userObj.createdAt || new Date().toISOString(),
     rating,
@@ -88,7 +88,7 @@ function getInitialAuthState() {
       return {
         user: parsed, // Keep raw parsed user with all local fields intact
         loading: !!token, // loading only if we need to validate token with backend
-        isGuest: !!parsed.isGuest,
+        isGuest: false, // Guest mode removed - all users have accounts
       }
     }
   } catch (e) {
@@ -102,7 +102,7 @@ function getInitialAuthState() {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => getInitialAuthState().user)
   const [loading, setLoading] = useState(() => getInitialAuthState().loading)
-  const [isGuest, setIsGuest] = useState(() => getInitialAuthState().isGuest)
+  // isGuest state removed - all users have accounts
   const [language, setLanguage] = useState(() => {
     // Synchronous: read stored language or default to 'ru' for first paint
     return getStoredLanguage() || localStorage.getItem('komaru_lang') || 'ru'
@@ -124,7 +124,7 @@ export function AuthProvider({ children }) {
         const cachedLang = getStoredLanguage()
         if (cachedCountry && !hasManualCountry) {
           setGeoCountry(cachedCountry)
-          // Update user country if user doesn't have a manual country
+          // Update user country if user doesn't have a manual set
           setUser(prev => {
             if (!prev || hasManualCountry) return prev
             if (prev.country === cachedCountry) return prev
@@ -184,7 +184,7 @@ export function AuthProvider({ children }) {
   const changeCountry = useCallback((countryCode) => {
     setGeoCountry(countryCode)
     localStorage.setItem('komaru_country_manual', '1')
-    // Set manual override in geoip to prevent auto-detection from overwriting ANON
+    // Set manual override in geoip to prevent auto-detection from overwriting
     setManualOverride(true)
     try {
       saveCountryAndLanguage(countryCode, language)
@@ -207,6 +207,7 @@ export function AuthProvider({ children }) {
     const rawUsers = localStorage.getItem('komaru_users')
     let users = []
     try { users = JSON.parse(rawUsers || '[]') } catch { users = [] }
+
     if (!Array.isArray(users)) users = []
 
     const sanitizedUsers = users.map(u => sanitizeUser(u)).filter(Boolean)
@@ -258,6 +259,101 @@ export function AuthProvider({ children }) {
     return true
   }, [])
 
+  const showNicknameModal = useRef(false)
+  const [nickname, setNickname] = useState('')
+  const [nicknameError, setNicknameError] = useState('')
+  const [nicknameSuccess, setNicknameSuccess] = useState(false)
+
+  // Nickname modal handling
+  const openNicknameModal = useCallback(() => {
+    showNicknameModal.current = true
+    setNickname('')
+    setNicknameError('')
+    setNicknameSuccess(false)
+  }, [])
+
+  const closeNicknameModal = useCallback(() => {
+    showNicknameModal.current = false
+    setNickname('')
+    setNicknameError('')
+    setNicknameSuccess(false)
+  }, [])
+
+  const handleNicknameChange = useCallback((value) => {
+    setNickname(value)
+    setNicknameError('')
+  }, [])
+
+  const validateNickname = useCallback(async (name) => {
+    if (!name || name.trim().length < 3) {
+      setNicknameError('Никнейм должен быть не короче 3 символов')
+      return false
+    }
+    if (name.trim().length > 20) {
+      setNicknameError('Никнейм не может быть длиннее 20 символов')
+      return false
+    }
+    // Check for invalid characters
+    const invalidChars = /[^a-zA-Z0-9а-яА-ЯёЁ0-9\s_-]/
+    if (invalidChars.test(name)) {
+      setNicknameError('Никнейм может содержать только буквы, цифры, пробелы, дефисы и подчеркивания')
+      return false
+    }
+    // Check uniqueness against current users
+    if (user?.id) {
+      const existing = data.users.find(u => u.username === name && u.id !== user.id)
+      if (existing) {
+        setNicknameError('Этот никнейм уже занят. Выберите другой.')
+        return false
+      }
+    }
+    return true
+  }, [user])
+
+  const saveNickname = useCallback(async () => {
+    if (!nickname.trim()) return
+
+    const isValid = await validateNickname(nickname)
+    if (!isValid) return
+
+    try {
+      // Save nickname to user profile
+      const updatedUser = sanitizeUser({
+        ...user,
+        username: nickname.trim()
+      })
+      setUser(updatedUser)
+      saveLocalUser(updatedUser)
+
+      // Also save to server if authenticated
+      const token = localStorage.getItem('komaru_token')
+      if (token && !token.startsWith('local_token_')) {
+        await api.updateProfile({ username: nickname.trim() })
+      }
+
+      setNicknameSuccess(true)
+      // Close modal after short delay
+      setTimeout(closeNicknameModal, 2000)
+    } catch (e) {
+      console.warn('Failed to save nickname:', e)
+      setNicknameError('Не удалось сохранить никнейм. Попробуйте еще раз.')
+    }
+  }, [user, validateNickname, closeNicknameModal, saveLocalUser])
+
+  // Auto-open nickname modal on first login if no nickname set
+  useEffect(() => {
+    // Check if user has a nickname (not default 'Игрок')
+    const hasNickname = user && user.username && user.username !== 'Игрок' && !user.username.startsWith('Гость_')
+    if (!hasNickname && user?.id && !nicknameSuccess) {
+      // Small delay to ensure user is fully loaded
+      const delay = user.id.includes('guest') ? 500 : 100
+      const timer = setTimeout(() => {
+        openNicknameModal()
+      }, delay)
+      return () => clearTimeout(timer)
+    }
+  }, [user, openNicknameModal, nicknameSuccess])
+
   const login = useCallback(async (email, password) => {
     try {
       const data = await api.login(email, password)
@@ -265,7 +361,8 @@ export function AuthProvider({ children }) {
       localStorage.setItem('komaru_token', data.token)
       const cleanUser = sanitizeUser(data.user)
       setUser(cleanUser)
-      setIsGuest(false)
+      setNicknameSuccess(false)
+      // Save user and open nickname modal if needed
       saveLocalUser(cleanUser)
       return { token: data.token, user: cleanUser }
     } catch (e) {
@@ -273,12 +370,11 @@ export function AuthProvider({ children }) {
       const rawUsers = localStorage.getItem('komaru_users')
       let users = []
       try { users = JSON.parse(rawUsers || '[]') } catch { users = [] }
-      if (!Array.isArray(users)) users = []
 
       const found = users.find(u => u && u.email === email)
       const userObj = sanitizeUser(found || {
         id: 'user_' + Date.now(),
-        username: email.split('@')[0],
+        username: email ? email.split('@')[0] : 'Игрок',
         email: email,
         rating: { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzle: 400 },
         stats: { games: 0, wins: 0, losses: 0, draws: 0 },
@@ -289,11 +385,12 @@ export function AuthProvider({ children }) {
       api.setToken(fakeToken)
       localStorage.setItem('komaru_token', fakeToken)
       setUser(userObj)
-      setIsGuest(false)
       saveLocalUser(userObj)
+      // Open nickname modal for new local accounts
+      setTimeout(() => openNicknameModal(), 500)
       return { token: fakeToken, user: userObj }
     }
-  }, [])
+  }, [openNicknameModal, saveLocalUser])
 
   const register = useCallback(async (username, email, password) => {
     try {
@@ -302,7 +399,8 @@ export function AuthProvider({ children }) {
       localStorage.setItem('komaru_token', data.token)
       const cleanUser = sanitizeUser(data.user)
       setUser(cleanUser)
-      setIsGuest(false)
+      setNicknameSuccess(false)
+      // Save user and open nickname modal if needed
       saveLocalUser(cleanUser)
       return { token: data.token, user: cleanUser }
     } catch (e) {
@@ -320,46 +418,28 @@ export function AuthProvider({ children }) {
       api.setToken(fakeToken)
       localStorage.setItem('komaru_token', fakeToken)
       setUser(newUser)
-      setIsGuest(false)
       saveLocalUser(newUser)
+      // Open nickname modal for new local accounts
+      setTimeout(() => openNicknameModal(), 500)
       return { token: fakeToken, user: newUser }
     }
-  }, [])
-
-  const guestLogin = useCallback(() => {
-    const guestUser = sanitizeUser({
-      id: 'guest_' + Date.now(),
-      username: 'Гость_' + Math.random().toString(36).slice(2, 6),
-      email: null,
-      rating: { bullet: 400, blitz: 400, rapid: 400, classical: 400, puzzle: 400 },
-      isGuest: true,
-      stats: { games: 0, wins: 0, losses: 0, draws: 0 },
-      history: [],
-      friends: []
-    })
-    setUser(guestUser)
-    setIsGuest(true)
-    api.setToken(null)
-    localStorage.removeItem('komaru_token')
-    saveLocalUser(guestUser)
-  }, [])
+  }, [openNicknameModal, saveLocalUser])
 
   const logout = useCallback(async () => {
-    if (!isGuest) {
-      try { await api.logout() } catch {}
-    }
+    try { await api.logout() } catch {}
     api.setToken(null)
     localStorage.removeItem('komaru_local_user')
     localStorage.removeItem('komaru_token')
     setUser(null)
     setIsGuest(false)
-  }, [isGuest])
+    setNicknameSuccess(false)
+  }, [])
 
   const resetCache = useCallback(() => {
     localStorage.clear()
     api.setToken(null)
     setUser(null)
-    setIsGuest(false)
+    setNicknameSuccess(false)
     window.location.hash = ''
     window.location.reload()
   }, [])
@@ -403,7 +483,6 @@ export function AuthProvider({ children }) {
           openedPacks: serverUser.openedPacks,
         }
         setUser(mergedUser)
-        setIsGuest(false)
         saveLocalUser(mergedUser)
       })
       .catch(e => {
@@ -433,17 +512,29 @@ export function AuthProvider({ children }) {
     loading,
     login,
     register,
-    guestLogin,
+    // guestLogin removed - no guest mode
     logout,
     resetCache,
     isAuthenticated: !!user,
-    isGuest,
+    isGuest: false, // Guest mode removed - always false
     language,
     changeLanguage,
     geoCountry,
     changeCountry,
     updateUser,
-    syncRating
+    syncRating,
+    // Nickname modal functions
+    showNicknameModal: showNicknameModal,
+    nickname,
+    setNickname: setNickname,
+    nicknameError,
+    setNicknameError: setNicknameError,
+    nicknameSuccess,
+    setNicknameSuccess: setNicknameSuccess,
+    openNicknameModal,
+    closeNicknameModal,
+    handleNicknameChange,
+    saveNickname
   }
 
   // Listen for external auth events (e.g., Google OAuth callback)
@@ -455,8 +546,8 @@ export function AuthProvider({ children }) {
         localStorage.setItem('komaru_token', token)
         const cleanUser = sanitizeUser(userData)
         setUser(cleanUser)
-        setIsGuest(false)
         saveLocalUser(cleanUser)
+        setNicknameSuccess(false)
       }
     }
     window.addEventListener('komaru:auth', handleAuthEvent)

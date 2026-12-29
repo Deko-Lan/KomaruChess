@@ -6,7 +6,7 @@ import { t } from '../locales/translations'
 import { BOTS, EXCLUSIVE_BOTS } from '../utils/chess'
 
 // Hash-based tab routing: all views use #play, #bots, #puzzles, etc.
-const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'profile', 'settings', 'shop']
+const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'profile', 'settings', 'shop']
 
 const TabItem = ({ label, icon: Icon, onClick, isActive, collapsed, badge, secondaryBadge }) => {
   const handleClick = (e) => {
@@ -31,7 +31,7 @@ const TabItem = ({ label, icon: Icon, onClick, isActive, collapsed, badge, secon
   )
 }
 
-function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed = false, onlineCount = 0, openChallengeCount = 0, onCollapsedChange, onClose, onToggleSidebar }) {
+function Sidebar({ currentView, onNavigate, user, open, collapsed = false, onlineCount = 0, openChallengeCount = 0, onCollapsedChange, onClose, onToggleSidebar }) {
   const { username, rating, role } = user || {}
   const { language, logout } = useAuth()
   const { toggleTheme, isDark } = useTheme()
@@ -47,12 +47,6 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
       onClose()
     }
   }, [onNavigate, onClose])
-
-  const openLearnModule = useCallback((moduleId) => {
-    try { sessionStorage.setItem('komaru_learn_module', moduleId) } catch {}
-    handleTabChange('learn')
-    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('komaru:learn-module', { detail: moduleId }))
-  }, [handleTabChange])
 
   const isActive = (viewId) => currentView === viewId
 
@@ -70,6 +64,7 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
       onCollapsedChange?.(true)
     }
   }
+
   const puzzlesSolved = Math.max(0, Number(user?.puzzlesSolved) || 0)
   const availableBots = BOTS.length + 20 + Math.min(EXCLUSIVE_BOTS.length, Math.floor(puzzlesSolved / 5))
 
@@ -77,7 +72,7 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
     <aside
       data-testid="sidebar"
       data-collapsed={collapsed}
-      className={`komaru-sidebar fixed left-0 top-16 bottom-0 ${collapsed ? 'w-[68px]' : 'w-[240px]'} overflow-hidden bg-[var(--komaru-sbg)] border-r border-komaru-border flex flex-col z-30 transition-[width,transform] duration-300 ease-in-out ${open ? 'translate-x-0' : '-translate-x-full'}`}
+      className={`komaru-sidebar fixed left-0 top-16 bottom-0 ${collapsed ? 'w-[68px]' : 'w-[240px]'} overflow-hidden bg-[var(--komaru-sbg)] border-r border-komaru-border flex flex-col z-30 transition-[width] duration-300 ease-in-out ${open ? 'translate-x-0' : '-translate-x-full'}`}
       aria-label={t('menu', lang)}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -90,14 +85,13 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
         </button>
       </div>
 
-      {/* Navigation Tabs */}
+      {/* Navigation Tabs - always visible, with label truncation on collapse */}
       <nav className="flex-1 flex flex-col gap-1 overflow-y-auto p-2">
         <TabItem
           label={t('play', lang)}
           icon={Home}
           isActive={isActive('play')}
           collapsed={collapsed}
-          onClick={() => handleTabChange('play')}
           badge={onlineCount}
           secondaryBadge={openChallengeCount}
         />
@@ -106,7 +100,6 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
           icon={Puzzle}
           isActive={isActive('puzzles')}
           collapsed={collapsed}
-          onClick={() => handleTabChange('puzzles')}
           badge={puzzlesSolved}
         />
         <TabItem
@@ -114,18 +107,16 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
           icon={Microscope}
           isActive={isActive('analysis')}
           collapsed={collapsed}
-          onClick={() => handleTabChange('analysis')}
         />
         <TabItem
           label={t('learn', lang)}
           icon={Book}
           isActive={isActive('learn')}
           collapsed={collapsed}
-          onClick={() => handleTabChange('learn')}
         />
       </nav>
 
-      {/* More/Toggle Section */}
+      {/* More/Toggle Section - expands on hover or click */}
       <div className="p-2 border-t border-komaru-border">
         <button onClick={() => setIsMoreExpanded(value => !value)} title={collapsed ? 'Ещё' : undefined} aria-expanded={isMoreExpanded} aria-label={isMoreExpanded ? 'Скрыть ещё' : 'Показать ещё'} className={`w-full rounded-lg px-3 py-2 text-sm font-medium text-komaru-text transition-colors ${collapsed ? 'flex justify-center' : 'flex items-center justify-between text-left'} ${isMoreExpanded ? 'bg-komaru-accent/10 text-komaru-accent' : 'hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}>
           <span data-sidebar-label aria-hidden={collapsed} className={` overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[180px] opacity-100'}`}>{isMoreExpanded ? 'Меньше' : 'Ещё'}</span>
@@ -196,9 +187,21 @@ function Sidebar({ currentView, onNavigate, onQuickPlay, user, open, collapsed =
             </button>
           </div>
         )}
+
+        {/* Quick links when expanded - show key actions */}
+        {isMoreExpanded && (
+          <div className="mt-4 pt-4 border-t border-komaru-border/70">
+            <button type="button" title="Найти друзей" onClick={() => onNavigate('friends')} className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors duration-150 text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent">
+              <Users className="w-3.5 h-3.5" />Найти друзей
+            </button>
+            <button type="button" title="Настройки" onClick={() => onNavigate('settings')} className="flex w-full items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors duration-150 text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent">
+              <SettingsIcon className="w-3.5 h-3.5" />Настройки
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Compact profile row (Chess.com style): avatar, nick, crown, theme / settings / logout */}
+      {/* Compact profile row (Chess.com style): avatar, nick, crown, theme / settings / logout - ALWAYS at bottom */}
       <div className="komaru-sidebar-profile mt-auto overflow-hidden border-t border-komaru-border p-2">
         {user ? (
           <div className={`flex min-w-0 items-center ${collapsed ? 'justify-center' : 'gap-1'}`}>

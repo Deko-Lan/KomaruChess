@@ -46,7 +46,7 @@ function Header({
         <div className="flex items-center gap-4">
           <button
             onClick={onToggleSidebar}
-            className="p-2 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors text-[var(--komaru-text)] lg:hidden"
+            className="p-2 rounded-lg hover:bg-[var(--kom-hover-bg)] transition-colors text-[var(--komaru-text)] lg:hidden"
             aria-label={t('menu', lang)}
             title={!sidebarOpen ? t('menu', lang) : undefined}
           >
@@ -99,7 +99,7 @@ function Header({
             )}
           </div>
 
-          {/* Theme Switcher */}
+          {/* Theme Switcher - compact, always visible */}
           <button
             onClick={toggleTheme}
             className="relative p-2 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors text-[var(--komaru-text)]"
@@ -113,7 +113,7 @@ function Header({
             )}
           </button>
 
-          {/* User Profile in Top-Right Corner */}
+          {/* User Profile in Top-Right Corner - compact, always visible on desktop */}
           {user && (
             <div className="flex items-center gap-2 px-3 py-1 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors">
               {user.avatar ? <img src={user.avatar} alt={user.username || 'Профиль'} className="w-8 h-8 rounded-full object-cover" /> : <span className="w-8 h-8 rounded-full bg-[var(--komaru-accent)]/15 text-[var(--komaru-accent)] flex items-center justify-center font-bold">{user.username?.[0]?.toUpperCase() || '?'}</span>}
