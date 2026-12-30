@@ -70,6 +70,9 @@
   --komaru-warning-border: #F59E0B;
   --komaru-info-bg: #1E3A5F;
   --komaru-info-border: #3B82F6;
+  /* Generic text tokens - kept high contrast regardless of accent color. */
+  --text-primary: #FFFFFF;
+  --text-secondary: #94A3B8;
   /* Color theme variables (can be overridden via inline styles) */
   --accent-primary: #00B4D8;
   --accent-hover: #90E0EF;
@@ -111,6 +114,10 @@ body { min-height: 100vh; min-height: 100dvh; }
 }
 
 /* Light theme fixes */
+[data-theme="light"] {
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+}
 [data-theme="light"] .text-white,
 [data-theme="light"] .text-gray-200,
 [data-theme="light"] .text-gray-300 {
@@ -420,7 +427,7 @@ body { min-height: 100vh; min-height: 100dvh; }
 
   /* Primary board frame: large, responsive, never causes layout jump. */
   .komaru-board-frame {
-    width: min(84vh, 780px, 100%);
+    width: min(88vh, 840px, 100%);
     max-width: 100%;
     aspect-ratio: 1 / 1;
     margin: 0 auto;
@@ -475,11 +482,7 @@ body { min-height: 100vh; min-height: 100dvh; }
   }
   .komaru-drawer-item:hover { transform: translateX(2px); }
   .komaru-sidebar-flyout {
-    animation: komaru-flyout 140ms ease-out both;
-  }
-  @keyframes komaru-flyout {
-    from { opacity: 0; transform: translate3d(-6px, 0, 0); }
-    to { opacity: 1; transform: translate3d(0, 0, 0); }
+    /* Flyout is animated via Tailwind transition utilities (opacity/transform). */
   }
 
   .scrollbar-thin {
@@ -506,7 +509,7 @@ body { min-height: 100vh; min-height: 100dvh; }
 html { background-color: var(--komaru-bg, #0b0d10); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { min-height: 100vh; min-height: 100dvh; background-color: var(--komaru-bg, #0b0d10); }
 #root { min-height: 100vh; min-height: 100dvh; }
-@keyframes komaru-page-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes komaru-page-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .komaru-page-enter { animation: komaru-page-in 220ms ease-out both; }
 @keyframes komaru-king-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes komaru-king-badge { 0% { opacity: 0; transform: scale(.2); } 70% { opacity: 1; transform: scale(1.18); } 100% { opacity: 1; transform: scale(1); } }

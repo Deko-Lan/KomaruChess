@@ -97,7 +97,10 @@ function getChatKey(userId) { return `komaru_chats_${userId || 'guest'}` }
 // ---------------------------------------------------------------------------
 function NavGroup({ group, collapsed, isActive, onNavigate, onAction, lang, onCollapsedChange }) {
   const [open, setOpen] = useState(false)
+  const [flyout, setFlyout] = useState(null)
   const closeTimer = useRef(null)
+  const wrapperRef = useRef(null)
+  const flyoutRef = useRef(null)
   const Icon = group.icon
   const label = lang === 'ru' ? group.ru : group.en
   const active = group.items.some(item => item.id === group.id) || (group.id === 'play' && isActive('bots'))
@@ -105,12 +108,25 @@ function NavGroup({ group, collapsed, isActive, onNavigate, onAction, lang, onCo
   const scheduleOpen = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current)
     setOpen(true)
+    if (wrapperRef.current) {
+      const rect = wrapperRef.current.getBoundingClientRect()
+      setFlyout({ left: rect.right + 8, top: rect.top })
+    }
   }
   const scheduleClose = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current)
-    closeTimer.current = setTimeout(() => setOpen(false), 140)
+    closeTimer.current = setTimeout(() => setOpen(false), 100)
   }
   useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current) }, [])
+  // First click anywhere on the page closes the flyout immediately.
+  useEffect(() => {
+    if (!open) return undefined
+    const handleDown = (event) => {
+      if (!wrapperRef.current?.contains(event.target) && !(flyoutRef.current?.contains(event.target))) setOpen(false)
+    }
+    document.addEventListener('mousedown', handleDown)
+    return () => document.removeEventListener('mousedown', handleDown)
+  }, [open])
 
   const runItem = (item) => {
     setOpen(false)
@@ -135,6 +151,7 @@ function NavGroup({ group, collapsed, isActive, onNavigate, onAction, lang, onCo
 
   return (
     <div
+      ref={wrapperRef}
       className="relative"
       onMouseEnter={scheduleOpen}
       onMouseLeave={scheduleClose}
@@ -159,10 +176,12 @@ function NavGroup({ group, collapsed, isActive, onNavigate, onAction, lang, onCo
         {collapsed && <span className="sr-only">{label}</span>}
       </button>
 
-      {open && (
+      {flyout && createPortal((
         <div
+          ref={flyoutRef}
           data-testid={`sidebar-submenu-${group.id}`}
-          className={`komaru-sidebar-flyout z-50 rounded-xl border border-komaru-border bg-[var(--komaru-card)] p-1.5 shadow-2xl ${collapsed ? 'absolute left-full top-0 ml-2 w-56' : 'mt-1 ml-2 border-l border-komaru-border pl-2'}`}
+          style={{ position: 'fixed', left: flyout.left, top: flyout.top, width: 224 }}
+          className={`komaru-sidebar-flyout pointer-events-auto z-50 rounded-xl border border-komaru-border/80 bg-[var(--komaru-card)] p-1.5 shadow-xl shadow-black/40 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${open ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-2.5 pointer-events-none'}`}
         >
           {group.items.map(item => {
             const ItemIcon = item.icon
@@ -171,7 +190,7 @@ function NavGroup({ group, collapsed, isActive, onNavigate, onAction, lang, onCo
                 key={`${item.id}-${item.tab || item.mode || item.module || 'main'}`}
                 type="button"
                 onClick={() => runItem(item)}
-                className="komaru-drawer-item flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent"
+                className="komaru-drawer-item flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-komaru-text transition-colors duration-150 hover:bg-komaru-accent/10 hover:text-komaru-accent"
               >
                 <ItemIcon className="h-3.5 w-3.5 shrink-0 opacity-80" />
                 <span className="truncate">{lang === 'ru' ? item.label : item.en}</span>
@@ -179,10 +198,11 @@ function NavGroup({ group, collapsed, isActive, onNavigate, onAction, lang, onCo
             )
           })}
         </div>
-      )}
+      ), document.body)}
     </div>
   )
 }
+
 
 // ---------------------------------------------------------------------------
 // Bottom profile row + 4 quick action icons with popovers

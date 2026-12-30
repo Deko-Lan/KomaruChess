@@ -310,6 +310,12 @@ function SettingsView({ user, onNavigate }) {
       root.style.setProperty('--komaru-btn-outline-hover-bg', adjustColorBrightness(color, 0.8))
     }
   }
+      // Keep the main text colors strict regardless of the accent color.
+      const isDarkModeNow = root.getAttribute('data-theme') === 'dark'
+      root.style.setProperty('--komaru-text', isDarkModeNow ? '#FFFFFF' : '#0F172A')
+      root.style.setProperty('--komaru-text-muted', isDarkModeNow ? '#94A3B8' : '#475569')
+      root.style.setProperty('--text-primary', isDarkModeNow ? '#FFFFFF' : '#0F172A')
+      root.style.setProperty('--text-secondary', isDarkModeNow ? '#94A3B8' : '#475569')
 
   // Apply saved color on mount and when theme changes
   useEffect(() => {
@@ -353,6 +359,13 @@ function SettingsView({ user, onNavigate }) {
         root.style.setProperty('--komaru-btn-outline-text', savedColor)
         root.style.setProperty('--komaru-btn-outline-hover-bg', adjustColorBrightness(savedColor, 0.8))
       }
+
+        // Keep the main text colors strict regardless of the accent color.
+        const isDarkModeNow2 = root.getAttribute('data-theme') === 'dark'
+        root.style.setProperty('--komaru-text', isDarkModeNow2 ? '#FFFFFF' : '#0F172A')
+        root.style.setProperty('--komaru-text-muted', isDarkModeNow2 ? '#94A3B8' : '#475569')
+        root.style.setProperty('--text-primary', isDarkModeNow2 ? '#FFFFFF' : '#0F172A')
+        root.style.setProperty('--text-secondary', isDarkModeNow2 ? '#94A3B8' : '#475569')
     }
   }, [theme]) // Re-apply when theme changes
 
@@ -390,6 +403,15 @@ function SettingsView({ user, onNavigate }) {
     else document.documentElement.style.removeProperty('--komaru-page-bg-image')
   }, [customBackgroundImage])
 
+  // Toast for the board & pieces "Save" button
+  const [saveToast, setSaveToast] = useState('')
+  const saveToastTimer = useRef(null)
+  const showSaveToast = useCallback((message) => {
+    setSaveToast(message)
+    if (saveToastTimer.current) clearTimeout(saveToastTimer.current)
+    saveToastTimer.current = setTimeout(() => setSaveToast(''), 2500)
+  }, [])
+
   const handleSaveBoard = () => {
     if (draftScheme !== boardScheme) {
       setBoardScheme(draftScheme)
@@ -400,6 +422,7 @@ function SettingsView({ user, onNavigate }) {
       document.documentElement.style.setProperty('--komaru-piece-set', piecePreviewSet)
     }
     setSavedBoardPrefs(saveBoardPrefs({ coordsPosition: draftCoordsPosition, highlightLast: draftHighlight }))
+    showSaveToast(lang === 'ru' ? 'Настройки доски и фигур сохранены!' : 'Board and pieces settings saved!')
   }
   const handleCancelBoard = () => {
     setDraftScheme(boardScheme)
@@ -418,6 +441,12 @@ function SettingsView({ user, onNavigate }) {
           <ShoppingBag className="h-4 w-4" aria-hidden="true" />{lang === 'ru' ? 'Магазин и коллекция' : lang === 'vi' ? 'Cửa hàng và bộ sưu tập' : 'Shop & collection'}
         </button>
       </div>
+
+      {saveToast && (
+        <div data-testid="settings-save-toast" role="status" className="rounded-xl border border-komaru-accent/40 bg-komaru-accent/10 px-4 py-3 text-sm font-medium text-komaru-accent shadow-xl">
+          {saveToast}
+        </div>
+      )}
 
       {/* Language */}
       <div className="card p-6">

@@ -15,6 +15,7 @@ import FriendsView from './components/views/FriendsView'
 import { CommunityView, SpectateView, TournamentView } from './components/views/MoreViews'
 import OtherHub from './components/views/OtherHub'
 import StreakFlame from './components/StreakFlame'
+import FriendInviteCard from './components/FriendInviteCard'
 import { useAuth } from './context/AuthContext'
 import { useSocket } from './hooks/useSocket'
 import { applyBoardColors, getBoardColors, getSavedPieceSet } from './utils/pieceSets.js'
@@ -316,6 +317,9 @@ function App() {
             </div>
           </main>
         </div>
+
+        {/* ?friend=<id> invite link handler */}
+        <FriendInviteCard user={user} />
 
         {/* Mobile sidebar overlay - always in DOM but hidden when closed to prevent click interception */}
         <div

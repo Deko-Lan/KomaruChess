@@ -54,6 +54,7 @@ export default function FriendsView({ user, onNavigate }) {
   const [searchNote, setSearchNote] = useState('')
   const [searching, setSearching] = useState(false)
   const [toast, setToast] = useState('')
+  const [inviteLinkOpen, setInviteLinkOpen] = useState(false)
   const [giftTarget, setGiftTarget] = useState(null)
   const [giftSent, setGiftSent] = useState('')
   const [loading, setLoading] = useState(true)
@@ -212,7 +213,7 @@ export default function FriendsView({ user, onNavigate }) {
 
       {/* 4 top cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <button type="button" data-testid="friends-card-link" onClick={copyFriendLink} className="komaru-mode-card group flex items-start gap-3 p-4 text-left">
+        <button type="button" data-testid="friends-card-link" onClick={() => setInviteLinkOpen(true)} className="komaru-mode-card group flex items-start gap-3 p-4 text-left">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-komaru-accent/15 text-komaru-accent"><Link2 className="h-5 w-5" /></span>
           <span><span className="block font-bold text-komaru-text">{isRu ? 'Ссылка другу' : 'Friend link'}</span><span className="mt-1 block text-xs text-komaru-textMuted">{isRu ? 'Автоматически скопировать приглашение' : 'Copies an invite automatically'}</span></span>
         </button>
@@ -344,6 +345,21 @@ export default function FriendsView({ user, onNavigate }) {
         </aside>
       </div>
 
+      {inviteLinkOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" onClick={() => setInviteLinkOpen(false)}>
+          <div className="modal-overlay w-full max-w-sm rounded-2xl p-6" onClick={(event) => event.stopPropagation()}>
+            <h3 className="flex items-center gap-2 text-lg font-bold text-komaru-text"><Link2 className="h-5 w-5 text-komaru-accent" />{isRu ? 'Ссылка для друга' : 'Friend link'}</h3>
+            <p className="mt-2 text-sm text-komaru-textMuted">{isRu ? 'Отправьте эту ссылку другу, чтобы он увидел вашу страницу.' : 'Share this link with a friend to open your page.'}</p>
+            <div className="mt-4 flex items-center gap-2">
+              <input readOnly value={inviteLink} onFocus={(event) => event.target.select()} className="input-field min-w-0 flex-1" aria-label="invite link" />
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button type="button" className="btn-primary flex-1" onClick={async () => { await copyText(inviteLink); flash(isRu ? 'Ссылка скопирована!' : 'Link copied!') }}>{isRu ? 'Копировать' : 'Copy'}</button>
+              <button type="button" className="btn-outline" onClick={() => setInviteLinkOpen(false)}>{isRu ? 'Закрыть' : 'Close'}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {giftTarget && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" onClick={() => setGiftTarget(null)}>
           <div className="modal-overlay w-full max-w-sm rounded-2xl p-6" onClick={event => event.stopPropagation()}>

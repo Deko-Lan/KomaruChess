@@ -816,6 +816,16 @@ export default function BotsView({ socket, user, onNavigate }) {
     </div>
   )
 
+  // Color Selector icons: white king, two-tone king (random), black king.
+  const WhiteKingIcon = () => (<span className="text-2xl leading-none" aria-hidden="true">♔</span>)
+  const BlackKingIcon = () => (<span className="text-2xl leading-none" aria-hidden="true">♚</span>)
+  const MixedKingIcon = () => (
+    <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden="true">
+      <rect x="4" y="4" width="16" height="16" rx="3" fill="#fff" stroke="#000" strokeWidth="1.5" />
+      <rect x="4" y="4" width="16" height="7" fill="#000" opacity="0.85" />
+    </svg>
+  )
+
   // Color Selector
   const ColorSelector = () => (
     <div className="card p-4">
@@ -825,9 +835,9 @@ export default function BotsView({ socket, user, onNavigate }) {
       </h4>
       <div className="flex gap-2">
         {[
-          { value: 'white', label: 'Белые', icon: '⬜' },
-          { value: 'random', label: 'Случайно', icon: '🎲' },
-          { value: 'black', label: 'Чёрные', icon: '⬛' },
+          { value: 'white', label: 'Белые', icon: <WhiteKingIcon /> },
+          { value: 'random', label: 'Случайно', icon: <MixedKingIcon /> },
+          { value: 'black', label: 'Чёрные', icon: <BlackKingIcon /> },
         ].map(c => (
           <button
             key={c.value}
@@ -840,7 +850,7 @@ export default function BotsView({ socket, user, onNavigate }) {
                 : 'bg-komaru-bg text-komaru-text border-komaru-border hover:border-komaru-accent/50 hover:bg-komaru-accent/5'
             }`}
           >
-            <span className="text-2xl">{c.icon}</span>
+            {c.icon}
             <span className="font-medium text-sm">{c.label}</span>
           </button>
         ))}

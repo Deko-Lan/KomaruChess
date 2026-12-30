@@ -228,7 +228,7 @@ export const translations = {
     noOpenChallenges: 'Открытых вызовов пока нет. Создайте вызов и поделитесь ссылкой.',
     playWithFriend: 'Игра с другом',
     search: 'Поиск',
-    customGame: 'Своя игра',
+    customGame: 'Офлайн игра',
     createInvite: 'Создать ссылку',
     gameChat: 'Чат партии',
     messagePlaceholder: 'Сообщение…',

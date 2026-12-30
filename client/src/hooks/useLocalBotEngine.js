@@ -203,8 +203,8 @@ export function useLocalBotEngine(initialFen, onMoveMade, onGameEnd, { chess960 
     movePendingRef.current = true
     const controlId = String(timeControl?.id || timeControl?.category || '').toLowerCase()
     const isFast = controlId.startsWith('bullet') || controlId.startsWith('blitz') || controlId === 'bullet' || controlId === 'blitz'
-    // Bullet/blitz bots think 1-2 s, rapid/classical/untimed 2-4 s.
-    const delay = isFast ? 1000 + Math.random() * 1000 : 2000 + Math.random() * 2000
+    // Bullet/blitz bots think 550-1200 ms, rapid/classical/untimed 1500-3000 ms.
+    const delay = isFast ? 550 + Math.random() * 650 : 1500 + Math.random() * 1500
 
     timeoutRef.current = setTimeout(() => {
       timeoutRef.current = null
