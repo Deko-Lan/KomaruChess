@@ -46,7 +46,7 @@ function CrownRow({ count, className = '' }) {
 function PanelAction({ icon: Icon, tip, onClick, disabled = false, tone = 'default', testId }) {
   return (
     <div className="group relative">
-      <button type="button" aria-label={tip} data-testid={testId} onClick={onClick} disabled={disabled} className={`flex h-14 w-full items-center justify-center rounded-xl border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${tone === 'danger' ? 'border-red-500/40 bg-red-500/10 text-red-400 hover:bg-red-500/20' : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/60'}`}>
+      <button type="button" aria-label={tip} data-testid={testId} onClick={onClick} disabled={disabled} className={`flex h-14 w-full items-center justify-center rounded-xl border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${tone === 'danger' ? 'border-red-500/40 bg-red-500/10 text-[#f8fafc] hover:bg-white/10' : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/60'}`}>
         <Icon className="h-7 w-7" aria-hidden="true" />
       </button>
       <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white opacity-0 shadow-xl ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
@@ -817,12 +817,20 @@ export default function BotsView({ socket, user, onNavigate }) {
   )
 
   // Color Selector icons: white king, two-tone king (random), black king.
-  const WhiteKingIcon = () => (<span className="text-2xl leading-none" aria-hidden="true">♔</span>)
-  const BlackKingIcon = () => (<span className="text-2xl leading-none" aria-hidden="true">♚</span>)
+  const WhiteKingIcon = () => (
+    <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" aria-hidden="true">
+      <path d="M12 6c0-.8.4-1.5 1-2s1-1.2 1-2c0-1-.4-2-1-2-.6 0-1.2.4-1.6 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2s-1-1.2-1-2c-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1s-.4 1-.4 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2C3 7 2 6.6 2 6s1-1 1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1s-.4 1-1 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2z" fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+  const BlackKingIcon = () => (
+    <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" aria-hidden="true">
+      <path d="M12 6c0-.8.4-1.5 1-2s1-1.2 1-2c0-1-.4-2-1-2-.6 0-1.2.4-1.6 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2s-1-1.2-1-2c-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1s-.4 1-.4 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1s-.4 1-1 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1s-.4 1-1 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1s-.4 1-1 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1s-.4 1-1 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2z" fill="#090d16" stroke="#e2e8f0" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
   const MixedKingIcon = () => (
-    <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden="true">
-      <rect x="4" y="4" width="16" height="16" rx="3" fill="#fff" stroke="#000" strokeWidth="1.5" />
-      <rect x="4" y="4" width="16" height="7" fill="#000" opacity="0.85" />
+    <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" aria-hidden="true">
+      <path d="M12 6c0-.8.4-1.5 1-2s1-1.2 1-2c0-1-.4-2-1-2-.6 0-1.2.4-1.6 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2s-1-1.2-1-2c-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1s-.4 1-.4 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2s-1-1.2-1-2c-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2z" fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="12" y="6" width="12" height="12" fill="#111827" stroke="#94a3b8" strokeWidth="1.8" />
     </svg>
   )
 
@@ -1327,7 +1335,7 @@ export default function BotsView({ socket, user, onNavigate }) {
     const moveHistory = activeGame?.history() || []
     const playerToMove = activeGame?.turn() === myColor
     return (
-      <div data-testid="active-bot-game" className="komaru-game-layout w-full game-screen">
+      <div data-testid="active-bot-game" className="komaru-game-layout--game w-full game-screen">
         <section className="komaru-game-layout__board min-w-0 space-y-4">
         {/* Bot info bar: fixed slots so the board never jumps when the "thinking" status appears */}
         <div className="card flex min-h-[84px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-l-4 border-komaru-accent p-3" data-testid="bot-info-bar">

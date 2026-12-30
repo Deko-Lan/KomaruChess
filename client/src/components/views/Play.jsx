@@ -956,7 +956,7 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
           </div>
         </div>
       ) : gameId ? (
-        <div className="komaru-game-layout game-screen" data-testid="play-active-layout">
+        <div className="komaru-game-layout--game game-screen" data-testid="play-active-layout">
           <section data-testid="play-board-panel" className="komaru-game-layout__board">
             <ChessBoard
               game={activeGame || undefined}

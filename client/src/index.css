@@ -93,6 +93,32 @@
   overflow: hidden;
 }
 
+/* Two-column game layout: board on the left, right panel strictly on the right. */
+.komaru-game-layout--game {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 24px;
+  align-items: start;
+  width: 100%;
+  max-width: 1360px;
+  margin: 0 auto;
+}
+
+/* Board size variants: full board height without vertical scroll. */
+.komaru-board-frame.komaru-board-size-large {
+  width: calc(100dvh - 125px);
+  max-width: 800px;
+}
+.komaru-board-frame.komaru-board-size-compact {
+  width: min(60vh, 560px, 100%);
+}
+.komaru-board-frame.komaru-board-size-standard {
+  width: min(74vh, 700px, 100%);
+}
+.komaru-board-frame.komaru-board-size-maximal {
+  width: min(92vh, 900px, 100%);
+}
+
 /* Body and base */
 body {
   font-family: var(--font-family);
