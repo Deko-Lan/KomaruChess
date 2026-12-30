@@ -70,7 +70,7 @@ const NAV_GROUPS = [
     ],
   },
   {
-    id: 'other', ru: '••• Другое', en: '••• More', icon: MoreHorizontal,
+    id: 'other', ru: 'Другое', en: 'More', icon: MoreHorizontal,
     items: [
       { id: 'other', label: 'Все разделы', en: 'All sections', icon: MoreHorizontal },
     ],
@@ -93,112 +93,44 @@ function readLocalJson(key, fallback) {
 function getChatKey(userId) { return `komaru_chats_${userId || 'guest'}` }
 
 // ---------------------------------------------------------------------------
-// Collapsible navigation group with hover / focus flyout submenu
+// Collapsible navigation group. The flyout itself is rendered exactly ONCE
+// by the Sidebar (single portal popup, never overlapping menus); this
+// component only reports hover / click on its own button.
 // ---------------------------------------------------------------------------
-function NavGroup({ group, collapsed, isActive, onNavigate, onAction, lang, onCollapsedChange }) {
-  const [open, setOpen] = useState(false)
-  const [flyout, setFlyout] = useState(null)
-  const closeTimer = useRef(null)
-  const wrapperRef = useRef(null)
-  const flyoutRef = useRef(null)
+function NavGroup({ group, collapsed, isActive, lang, hovered, onHover, onHoverEnd, onSelect }) {
+  const buttonRef = useRef(null)
   const Icon = group.icon
   const label = lang === 'ru' ? group.ru : group.en
   const active = group.items.some(item => item.id === group.id) || (group.id === 'play' && isActive('bots'))
 
-  const scheduleOpen = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current)
-    setOpen(true)
-    if (wrapperRef.current) {
-      const rect = wrapperRef.current.getBoundingClientRect()
-      setFlyout({ left: rect.right + 8, top: rect.top })
-    }
-  }
-  const scheduleClose = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current)
-    closeTimer.current = setTimeout(() => setOpen(false), 100)
-  }
-  useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current) }, [])
-  // First click anywhere on the page closes the flyout immediately.
-  useEffect(() => {
-    if (!open) return undefined
-    const handleDown = (event) => {
-      if (!wrapperRef.current?.contains(event.target) && !(flyoutRef.current?.contains(event.target))) setOpen(false)
-    }
-    document.addEventListener('mousedown', handleDown)
-    return () => document.removeEventListener('mousedown', handleDown)
-  }, [open])
-
-  const runItem = (item) => {
-    setOpen(false)
-    if (item.tab) {
-      try { sessionStorage.setItem('komaru_play_tab', item.tab) } catch {}
-      onNavigate?.('play')
-      window.dispatchEvent(new CustomEvent('komaru:select-play-tab', { detail: item.tab }))
-      return
-    }
-    if (item.mode && item.id === 'puzzles') {
-      try { sessionStorage.setItem('komaru_puzzles_mode', item.mode) } catch {}
-    }
-    if (item.mode && item.id === 'bots') {
-      try { sessionStorage.setItem('komaru_bot_mode', item.mode) } catch {}
-    }
-    if (item.module) {
-      onAction?.({ type: 'learn-module', module: item.module })
-      return
-    }
-    onNavigate?.(item.id)
+  const handleHover = () => {
+    const rect = buttonRef.current?.getBoundingClientRect()
+    if (rect) onHover(group.id, rect)
   }
 
   return (
-    <div
-      ref={wrapperRef}
-      className="relative"
-      onMouseEnter={scheduleOpen}
-      onMouseLeave={scheduleClose}
-      onFocus={scheduleOpen}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}
-    >
+    <div className="relative">
+      {/* Hover zone is strictly this button: empty space beside the
+          collapsed sidebar can never trigger the flyout. */}
       <button
+        ref={buttonRef}
         type="button"
         data-testid={`sidebar-group-${group.id}`}
         title={collapsed ? label : undefined}
         aria-haspopup="true"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(value => !value)
-          if (group.id === 'analysis' || group.id === 'shop' || group.id === 'friends') onNavigate?.(group.id)
-        }}
+        aria-expanded={hovered}
+        onMouseEnter={handleHover}
+        onMouseLeave={onHoverEnd}
+        onFocus={handleHover}
+        onBlur={onHoverEnd}
+        onClick={() => onSelect(group.id)}
         className={`relative flex w-full items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${collapsed ? 'justify-center' : 'gap-2 text-left'} ${active ? 'bg-komaru-accent/10 text-komaru-text' : 'text-komaru-text hover:bg-komaru-accent/10'}`}
       >
         <Icon className="h-4 w-4 shrink-0" />
         <span aria-hidden={collapsed} className={`min-w-0 flex-1 truncate overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[170px] opacity-100'}`}>{label}</span>
-        {!collapsed && <ChevronDown className={`h-3.5 w-3.5 shrink-0 opacity-60 transition-transform ${open ? 'rotate-180' : ''}`} />}
+        {!collapsed && <ChevronDown className={`h-3.5 w-3.5 shrink-0 opacity-60 transition-transform duration-200 ${hovered ? 'rotate-180' : ''}`} />}
         {collapsed && <span className="sr-only">{label}</span>}
       </button>
-
-      {flyout && createPortal((
-        <div
-          ref={flyoutRef}
-          data-testid={`sidebar-submenu-${group.id}`}
-          style={{ position: 'fixed', left: flyout.left, top: flyout.top, width: 224 }}
-          className={`komaru-sidebar-flyout pointer-events-auto z-50 rounded-xl border border-komaru-border/80 bg-[var(--komaru-card)] p-1.5 shadow-xl shadow-black/40 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${open ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-2.5 pointer-events-none'}`}
-        >
-          {group.items.map(item => {
-            const ItemIcon = item.icon
-            return (
-              <button
-                key={`${item.id}-${item.tab || item.mode || item.module || 'main'}`}
-                type="button"
-                onClick={() => runItem(item)}
-                className="komaru-drawer-item flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-komaru-text transition-colors duration-150 hover:bg-komaru-accent/10"
-              >
-                <ItemIcon className="h-3.5 w-3.5 shrink-0 opacity-80" />
-                <span className="truncate">{lang === 'ru' ? item.label : item.en}</span>
-              </button>
-            )
-          })}
-        </div>
-      ), document.body)}
     </div>
   )
 }
@@ -670,6 +602,12 @@ function Sidebar({ currentView, onNavigate, user, open, collapsed = false, onlin
   const lang = language || 'ru'
   const [moreExpanded, setMoreExpanded] = useState(false)
   const [hoverExpanded, setHoverExpanded] = useState(false)
+  // Single flyout state: which group is hovered + the hovered button's rect.
+  const [flyoutView, setFlyoutView] = useState(null)
+  const [flyoutOpen, setFlyoutOpen] = useState(false)
+  const flyoutCloseTimer = useRef(null)
+  const flyoutRef = useRef(null)
+  const sidebarRef = useRef(null)
 
   const isActive = (viewId) => currentView === viewId
 
@@ -687,9 +625,78 @@ function Sidebar({ currentView, onNavigate, user, open, collapsed = false, onlin
     }
   }, [handleNav])
 
+  // ---- Single flyout popup (rendered once via portal) ----------------------
+  const cancelFlyoutClose = useCallback(() => {
+    if (flyoutCloseTimer.current) { clearTimeout(flyoutCloseTimer.current); flyoutCloseTimer.current = null }
+  }, [])
+
+  const openFlyout = useCallback((key, rect) => {
+    cancelFlyoutClose()
+    setFlyoutView({ key, left: rect.right + 8, top: rect.top })
+    setFlyoutOpen(true)
+  }, [cancelFlyoutClose])
+
+  const scheduleFlyoutClose = useCallback(() => {
+    cancelFlyoutClose()
+    // 100ms buffer so moving the mouse from the menu into the flyout
+    // never closes it; leaving both hides it smoothly.
+    flyoutCloseTimer.current = setTimeout(() => setFlyoutOpen(false), 100)
+  }, [cancelFlyoutClose])
+
+  const closeFlyout = useCallback(() => {
+    cancelFlyoutClose()
+    setFlyoutOpen(false)
+  }, [cancelFlyoutClose])
+
+  useEffect(() => () => { if (flyoutCloseTimer.current) clearTimeout(flyoutCloseTimer.current) }, [])
+
+  // Collapsing the sidebar instantly hides the flyout.
+  useEffect(() => { if (collapsed) closeFlyout() }, [collapsed, closeFlyout])
+
+  // The first click outside the sidebar + flyout closes it immediately.
+  useEffect(() => {
+    if (!flyoutOpen) return undefined
+    const handleDown = (event) => {
+      const inFlyout = flyoutRef.current?.contains(event.target)
+      const inSidebar = sidebarRef.current?.contains(event.target)
+      if (!inFlyout && !inSidebar) setFlyoutOpen(false)
+    }
+    document.addEventListener('mousedown', handleDown)
+    return () => document.removeEventListener('mousedown', handleDown)
+  }, [flyoutOpen])
+
+  const runFlyoutItem = useCallback((item) => {
+    setFlyoutOpen(false)
+    if (item.tab) {
+      try { sessionStorage.setItem('komaru_play_tab', item.tab) } catch {}
+      handleNav('play')
+      window.dispatchEvent(new CustomEvent('komaru:select-play-tab', { detail: item.tab }))
+      return
+    }
+    if (item.mode && item.id === 'puzzles') {
+      try { sessionStorage.setItem('komaru_puzzles_mode', item.mode) } catch {}
+    }
+    if (item.mode && item.id === 'bots') {
+      try { sessionStorage.setItem('komaru_bot_mode', item.mode) } catch {}
+    }
+    if (item.module) {
+      handleAction({ type: 'learn-module', module: item.module })
+      return
+    }
+    handleNav(item.id)
+  }, [handleNav, handleAction])
+
+  // Clicking a main section always opens that page («Играть» -> play home).
+  const handleGroupSelect = useCallback((groupId) => {
+    closeFlyout()
+    handleNav(TAB_IDS.includes(groupId) ? groupId : 'play')
+  }, [closeFlyout, handleNav])
+
+  const flyoutGroup = flyoutView ? NAV_GROUPS.find(item => item.id === flyoutView.key) : null
 
   return (
     <aside
+      ref={sidebarRef}
       data-testid="sidebar"
       data-collapsed={collapsed}
       className={`komaru-sidebar fixed bottom-0 left-0 top-16 z-30 flex flex-col overflow-hidden border-r border-komaru-border bg-[var(--komaru-sbg)] transition-[width,transform] duration-300 ease-in-out ${collapsed ? 'w-[68px]' : 'w-[230px]'} ${open ? 'translate-x-0' : '-translate-x-full'}`}
@@ -719,9 +726,10 @@ function Sidebar({ currentView, onNavigate, user, open, collapsed = false, onlin
             collapsed={collapsed}
             isActive={isActive}
             lang={lang}
-            onNavigate={handleNav}
-            onAction={handleAction}
-            onCollapsedChange={onCollapsedChange}
+            hovered={flyoutOpen && flyoutView?.key === group.id}
+            onHover={openFlyout}
+            onHoverEnd={scheduleFlyoutClose}
+            onSelect={handleGroupSelect}
           />
         ))}
       </nav>
@@ -737,6 +745,33 @@ function Sidebar({ currentView, onNavigate, user, open, collapsed = false, onlin
         onNavigate={handleNav}
         onAction={handleAction}
       />
+
+      {/* The ONLY flyout popup: one portal, positioned by the hovered button. */}
+      {flyoutGroup && flyoutView && createPortal((
+        <div
+          ref={flyoutRef}
+          data-testid={`sidebar-submenu-${flyoutGroup.id}`}
+          style={{ position: 'fixed', left: flyoutView.left, top: flyoutView.top, width: 224 }}
+          onMouseEnter={cancelFlyoutClose}
+          onMouseLeave={scheduleFlyoutClose}
+          className={`komaru-sidebar-flyout pointer-events-auto z-50 rounded-xl border border-komaru-border/80 bg-[var(--komaru-card)] p-1.5 shadow-2xl shadow-black/50 transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${flyoutOpen ? 'opacity-100 translate-x-0 scale-100' : 'opacity-0 -translate-x-2.5 scale-[0.97] pointer-events-none'}`}
+        >
+          {flyoutGroup.items.map(item => {
+            const ItemIcon = item.icon
+            return (
+              <button
+                key={`${item.id}-${item.tab || item.mode || item.module || 'main'}`}
+                type="button"
+                onClick={() => runFlyoutItem(item)}
+                className="komaru-drawer-item flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-komaru-text transition-colors duration-150 hover:bg-komaru-accent/10"
+              >
+                <ItemIcon className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                <span className="truncate">{lang === 'ru' ? item.label : item.en}</span>
+              </button>
+            )
+          })}
+        </div>
+      ), document.body)}
     </aside>
   )
 }

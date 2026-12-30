@@ -93,30 +93,57 @@
   overflow: hidden;
 }
 
-/* Two-column game layout: board on the left, right panel strictly on the right. */
-.komaru-game-layout--game {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 24px;
-  align-items: start;
-  width: 100%;
-  max-width: 1360px;
-  margin: 0 auto;
+/* Hard page scroll lock while a game is running (body class is toggled
+   by Bots / Play / Puzzles while a game is active). */
+body.game-locked,
+body.game-locked .app-shell {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
 }
 
-/* Board size variants: full board height without vertical scroll. */
-.komaru-board-frame.komaru-board-size-large {
-  width: calc(100dvh - 125px);
-  max-width: 800px;
+/* Two-column game layout: board on the left, right panel strictly
+   right of the board — never overlapping the g/h files. */
+.komaru-game-layout--game {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1.5rem;
+  width: 100%;
+  margin: 0 auto;
 }
-.komaru-board-frame.komaru-board-size-compact {
-  width: min(60vh, 560px, 100%);
+@media (min-width: 1024px) {
+  .komaru-game-layout--game,
+  .komaru-puzzle-layout.game-screen {
+    display: grid;
+    grid-template-columns: auto minmax(360px, 410px);
+    justify-content: center;
+    align-items: center;
+    gap: 28px;
+    width: 100%;
+    max-width: 1320px;
+    margin: 0 auto;
+  }
 }
-.komaru-board-frame.komaru-board-size-standard {
-  width: min(74vh, 700px, 100%);
-}
-.komaru-board-frame.komaru-board-size-maximal {
-  width: min(92vh, 900px, 100%);
+
+/* Board size variants (used outside the locked game screens, e.g. analysis). */
+.komaru-board-frame.komaru-board-size-compact { width: min(60vh, 560px, 100%); }
+.komaru-board-frame.komaru-board-size-standard { width: min(74vh, 700px, 100%); }
+.komaru-board-frame.komaru-board-size-maximal { width: min(92vh, 900px, 100%); }
+
+/* Perfect board fit: the whole board (8th -> 1st rank plus both player
+   plates) always fits the window height — no bottom clip, no scroll.
+   Preview keeps the page header (~230px), active game only the plates
+   (~175px). Desktop only: mobile keeps the responsive base rule. */
+@media (min-width: 1024px) {
+  .komaru-bot-preview .komaru-board-frame {
+    width: min(calc(100dvh - 230px), calc(100vw - 540px), 660px) !important;
+    aspect-ratio: 1 / 1 !important;
+  }
+  .game-screen .komaru-board-frame {
+    width: min(calc(100dvh - 175px), calc(100vw - 540px), 710px) !important;
+    aspect-ratio: 1 / 1 !important;
+  }
 }
 
 /* Body and base */
@@ -607,3 +634,83 @@ body { min-height: 100vh; min-height: 100dvh; background-color: var(--komaru-bg,
 .komaru-board-frame.komaru-board-size-standard { width: min(74vh, 700px, 100%); }
 .komaru-board-frame.komaru-board-size-large { width: calc(100dvh - 118px); max-width: 840px; }
 .komaru-board-frame.komaru-board-size-maximal { width: min(92vh, 900px, 100%); }
+
+/* ==================================================================
+   v17 premium polish: layered ambient glow, matte glass cards, neon
+   accent buttons, spring 60fps motion, gradient logo, micro-interactions.
+   ================================================================== */
+:root {
+  /* Primary alias used by the logo gradient, the crown and the glow. */
+  --komaru-primary: var(--komaru-accent, #e11d48);
+}
+
+/* Layered ambient background: obsidian base + a soft radial glow in the
+   user's accent color. A custom background image (if set) stays as the
+   bottom layer, so the screen never shows empty black voids. */
+body {
+  background-color: var(--komaru-bg, #07090e);
+  background-image:
+    radial-gradient(58rem 42rem at 14% -12%, rgb(var(--komaru-accent-rgb, 0 180 216) / 0.12), transparent 62%),
+    radial-gradient(52rem 38rem at 108% 12%, rgb(var(--komaru-accent-rgb, 0 180 216) / 0.09), transparent 64%),
+    radial-gradient(48rem 36rem at 50% 118%, rgb(var(--komaru-accent-rgb, 0 180 216) / 0.07), transparent 66%),
+    var(--komaru-page-bg-image, none);
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+/* Gradient wordmark (KomaruChess in the header) and crown: accent -> white. */
+.komaru-logo-gradient {
+  background: linear-gradient(135deg, var(--komaru-primary, #e11d48) 0%, #ffffff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* Matte glass cards with a crisp top light edge (dark theme only,
+   so the light theme keeps its clean white surfaces). */
+[data-theme="dark"] .card,
+[data-theme="dark"] .card-hover,
+[data-theme="dark"] .komaru-mode-card {
+  background: rgba(18, 24, 38, 0.88);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Volumetric accent buttons with a soft neon glow on hover. */
+.btn-primary {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+}
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 30px -12px rgb(var(--komaru-accent-rgb, 0 180 216) / 0.6), 0 0 22px rgb(var(--komaru-accent-rgb, 0 180 216) / 0.35);
+}
+.btn-primary:active { transform: scale(0.98); }
+
+/* Card micro-interactions (GPU transforms only). */
+.card-hover,
+.komaru-mode-card {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+.card-hover:hover,
+.komaru-mode-card:hover { transform: translateY(-2px); }
+.card-hover:active,
+.komaru-mode-card:active { transform: scale(0.98); }
+
+/* Section transitions: fade + subtle slide, 260ms spring. */
+@keyframes komaru-page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.komaru-page-enter { animation: komaru-page-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Sidebar flyout: slide right + scale in, 220ms spring (GPU). */
+.komaru-sidebar-flyout { transform-origin: left center; will-change: transform, opacity; }
+
+/* Modals: springy entrance + smoothly blurred backdrop. */
+.animate-modal-in { animation: modal-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.bg-black\/60 { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.modal-overlay { border-top: 1px solid rgba(255, 255, 255, 0.12); }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary, .card-hover, .komaru-mode-card { transition: none !important; transform: none !important; }
+}

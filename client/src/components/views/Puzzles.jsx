@@ -273,6 +273,13 @@ export default function PuzzlesView({ user, onNavigate }) {
     if (rushActive && rushMode !== 'survival' && rushTime === 0) endRush(false)
   }, [rushActive, rushMode, rushTime, endRush])
 
+  // Lock the page scroll while a solving screen (practice / rush) is active.
+  useEffect(() => {
+    const solving = mode === 'practice' || mode === 'rush'
+    document.body.classList.toggle('game-locked', solving)
+    return () => document.body.classList.remove('game-locked')
+  }, [mode])
+
   // The practice position survives a page reload (F5): the index is stored per user.
   useEffect(() => {
     try { localStorage.setItem(puzzleIndexKey(user?.id), String(currentPuzzleIndex)) } catch {}
@@ -497,10 +504,14 @@ export default function PuzzlesView({ user, onNavigate }) {
   ]
   const selectedRushMode = rushModeOptions.find((option) => option.id === rushMode) || rushModeOptions[0]
   const lastRushModeLabel = rushModeOptions.find((option) => option.id === rushLastMode)?.label || rushModeOptions[0].label
+  // While a solving screen is active, the decorative header/stats are hidden
+  // so the board + panel fill the viewport (no scroll, nothing clipped).
+  const solvingMode = mode === 'practice' || mode === 'rush'
 
   return (
     <div className="flex flex-col h-full w-full max-w-7xl mx-auto px-4 py-6 gap-6">
       {/* Header */}
+      {!solvingMode && (
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-komaru-text flex items-center gap-3">
@@ -516,7 +527,9 @@ export default function PuzzlesView({ user, onNavigate }) {
           </div>
         </div>
       </div>
+      )}
 
+      {!solvingMode && (
       <div className="card p-4">
         <div className="flex items-center justify-between gap-3 text-sm">
           <span className="text-komaru-text">{isRussian ? 'Решено задач:' : 'Puzzles solved:'} <strong>{totalSolved}</strong></span>
@@ -529,6 +542,7 @@ export default function PuzzlesView({ user, onNavigate }) {
           <div className="h-full rounded-full bg-komaru-accent transition-[width] duration-300" style={{ width: `${(totalSolved % PUZZLES_PER_REWARD) * 100 / PUZZLES_PER_REWARD}%` }} />
         </div>
       </div>
+      )}
 
       {/* Unlock notification */}
       {unlockNotice && (
@@ -604,7 +618,7 @@ export default function PuzzlesView({ user, onNavigate }) {
 
       {/* Practice Mode */}
       {mode === 'practice' && (
-        <div data-testid="practice-puzzle-layout" className="komaru-game-layout komaru-puzzle-layout game-screen">
+        <div data-testid="practice-puzzle-layout" className="komaru-game-layout komaru-puzzle-layout flex-1 min-h-0">
           {/* Puzzle Sidebar */}
           <div data-testid="practice-puzzle-panel" className="komaru-game-panel komaru-puzzle-layout__panel">
             <div className="card komaru-game-panel__scroll p-4">

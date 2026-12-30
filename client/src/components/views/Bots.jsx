@@ -768,6 +768,27 @@ export default function BotsView({ socket, user, onNavigate }) {
   // Grandmaster bots (the 5 main GMs with crowns)
   const GRANDMASTER_BOTS = useMemo(() => CELEBRITY_BOTS.filter(b => b.rating >= 2700), [])
 
+  // Eval bar toggle: persisted in localStorage and synced with the board
+  // through the komaru:eval-bar-change event (no floating island on the board).
+  const [evalBarOn, setEvalBarOn] = useState(() => { try { return localStorage.getItem('komaru_eval_bar_enabled') === 'on' } catch { return false } })
+  useEffect(() => {
+    const syncEvalToggle = () => setEvalBarOn(() => { try { return localStorage.getItem('komaru_eval_bar_enabled') === 'on' } catch { return false } })
+    window.addEventListener('komaru:eval-bar-change', syncEvalToggle)
+    return () => window.removeEventListener('komaru:eval-bar-change', syncEvalToggle)
+  }, [])
+  const handleToggleEvalBar = useCallback(() => {
+    const next = !evalBarOn
+    setEvalBarOn(next)
+    try { localStorage.setItem('komaru_eval_bar_enabled', next ? 'on' : 'off') } catch {}
+    window.dispatchEvent(new CustomEvent('komaru:eval-bar-change'))
+  }, [evalBarOn])
+
+  // Lock the page scroll while a bot game is running.
+  useEffect(() => {
+    document.body.classList.toggle('game-locked', !!gameState && !gameOver)
+    return () => document.body.classList.remove('game-locked')
+  }, [gameState, gameOver])
+
   // Grouped time controls use one compact accordion and a vector bullet icon.
   const TimeControlGrid = () => (
     <div className="card p-3" data-testid="bot-time-controls">
@@ -816,21 +837,36 @@ export default function BotsView({ socket, user, onNavigate }) {
     </div>
   )
 
-  // Color Selector icons: white king, two-tone king (random), black king.
+  // Color Selector icons: large crisp white / split / black kings (36x36).
+  const KingCross = ({ stroke, width = 1.7 }) => (
+    <path d="M12 2.4v5.4M10.4 4.1h3.2" stroke={stroke} strokeWidth={width} strokeLinecap="round" fill="none" />
+  )
   const WhiteKingIcon = () => (
-    <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" aria-hidden="true">
-      <path d="M12 6c0-.8.4-1.5 1-2s1-1.2 1-2c0-1-.4-2-1-2-.6 0-1.2.4-1.6 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2s-1-1.2-1-2c-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1s-.4 1-.4 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2C3 7 2 6.6 2 6s1-1 1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1s-.4 1-1 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2z" fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" className="h-9 w-9" aria-hidden="true">
+      <KingCross stroke="#0f172a" />
+      <path d="M8.7 11.6c.5-2.1 1.7-3.6 3.3-3.6s2.8 1.5 3.3 3.6z" fill="#ffffff" stroke="#0f172a" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M12 8.6c-1.9 0-3.4 4-3.4 8.9h6.8c0-4.9-1.5-8.9-3.4-8.9z" fill="#ffffff" stroke="#0f172a" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M7.3 21h9.4l-.9-2.3H8.2z" fill="#ffffff" stroke="#0f172a" strokeWidth="1.4" strokeLinejoin="round" />
     </svg>
   )
   const BlackKingIcon = () => (
-    <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" aria-hidden="true">
-      <path d="M12 6c0-.8.4-1.5 1-2s1-1.2 1-2c0-1-.4-2-1-2-.6 0-1.2.4-1.6 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2s-1-1.2-1-2c-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1s-.4 1-.4 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1s-.4 1-1 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1s-.4 1-1 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1s-.4 1-1 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c0-.6.2-1.2.2-1.8s0-1.4-.4-2c-.4-.6-.4-1.4-.4-2s-.4-1-1-2c-.6 0-1 .4-1 1s-.4 1-1 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2z" fill="#090d16" stroke="#e2e8f0" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" className="h-9 w-9" aria-hidden="true">
+      <KingCross stroke="#e2e8f0" width={1.8} />
+      <path d="M8.7 11.6c.5-2.1 1.7-3.6 3.3-3.6s2.8 1.5 3.3 3.6z" fill="#090d16" stroke="#e2e8f0" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M12 8.6c-1.9 0-3.4 4-3.4 8.9h6.8c0-4.9-1.5-8.9-3.4-8.9z" fill="#090d16" stroke="#e2e8f0" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M7.3 21h9.4l-.9-2.3H8.2z" fill="#090d16" stroke="#e2e8f0" strokeWidth="1.8" strokeLinejoin="round" />
     </svg>
   )
   const MixedKingIcon = () => (
-    <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" aria-hidden="true">
-      <path d="M12 6c0-.8.4-1.5 1-2s1-1.2 1-2c0-1-.4-2-1-2-.6 0-1.2.4-1.6 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2s-1-1.2-1-2c-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1s-.4 1-.4 2c0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2l1 .2c.2-.6.2-1.2.2-1.8 0-.6 0-1.4-.4-2-.4-.6-.4-1.4-.4-2 0-.6-.4-1.2-1-2s-1-1.2-1-2c-.6 0-1 .4-1 1s-.4 1.2-1 2c-.4 0-.8.4-1.2 1-.4.6-.4 1.4-.4 2 0 .6 0 1.2.2 1.8l-1 .2c-.2 0-.4 0-.6.2s-.2.4-.2.6c0 .2 0 .4.2.6.2.2.4.2.6.2z" fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="12" y="6" width="12" height="12" fill="#111827" stroke="#94a3b8" strokeWidth="1.8" />
+    <svg viewBox="0 0 24 24" className="h-9 w-9" aria-hidden="true">
+      <path d="M12 2.4v5.4M10.4 4.1h3.2" stroke="#0f172a" strokeWidth="2.6" strokeLinecap="round" fill="none" />
+      <path d="M12 2.4v5.4M10.4 4.1h3.2" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+      <path d="M12 8c-1.6 0-2.8 1.5-3.3 3.6H12z" fill="#ffffff" stroke="#0f172a" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M12 8c1.6 0 2.8 1.5 3.3 3.6H12z" fill="#111827" stroke="#94a3b8" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M12 8.6c-1.9 0-3.4 4-3.4 8.9H12z" fill="#ffffff" stroke="#0f172a" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M12 8.6c1.9 0 3.4 4 3.4 8.9H12z" fill="#111827" stroke="#94a3b8" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M7.3 21l.9-2.3H12V21z" fill="#ffffff" stroke="#0f172a" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M16.7 21l-.9-2.3H12V21z" fill="#111827" stroke="#94a3b8" strokeWidth="1.3" strokeLinejoin="round" />
     </svg>
   )
 
@@ -1099,7 +1135,7 @@ export default function BotsView({ socket, user, onNavigate }) {
               </div>
               <button type="button" onClick={() => setSelectedBot(null)} className="btn-outline text-sm">Выбрать другого бота</button>
             </div>
-            <div className="pointer-events-none flex justify-center">
+            <div className="komaru-bot-preview pointer-events-none flex justify-center">
               <ChessBoard
                 game={setupPreviewGame}
                 initialFen={selectedStartFen}
@@ -1411,10 +1447,13 @@ export default function BotsView({ socket, user, onNavigate }) {
             </div>
           </div>
           <div className="komaru-game-panel__scroll min-h-0 flex-1 space-y-3">
-            {assistSettings.evaluation && evaluation && (
+            {assistSettings.evaluation && (
               <div className="card flex items-center justify-between gap-3 p-3" data-testid="bot-evaluation">
-                <div><p className="text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">Оценка позиции</p><p className="mt-0.5 text-lg font-bold text-komaru-text">{evaluation.score >= 0 ? '+' : ''}{evaluation.score.toFixed(1)}</p></div>
-                <span className="rounded-full bg-komaru-bg px-3 py-1 text-xs text-komaru-textMuted">Глубина {evaluation.depth || 0}</span>
+                <div><p className="text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">Оценка позиции</p><p className="mt-0.5 text-lg font-bold text-komaru-text">{evaluation ? `${evaluation.score >= 0 ? '+' : ''}${evaluation.score.toFixed(1)}` : '—'}</p></div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {evaluation && <span className="rounded-full bg-komaru-bg px-3 py-1 text-xs text-komaru-textMuted">Глубина {evaluation.depth || 0}</span>}
+                  <button type="button" data-testid="eval-bar-toggle" onClick={handleToggleEvalBar} aria-pressed={evalBarOn} title={evalBarOn ? 'Скрыть шкалу оценки' : 'Показать шкалу оценки'} className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${evalBarOn ? 'border-komaru-accent bg-komaru-accent/15 text-komaru-text' : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:text-komaru-text'}`}>{evalBarOn ? 'Шкала: вкл' : 'Шкала: выкл'}</button>
+                </div>
               </div>
             )}
             <div className="card p-3" data-testid="bot-move-list">

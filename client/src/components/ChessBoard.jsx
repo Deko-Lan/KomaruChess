@@ -1,4 +1,5 @@
 import { memo, useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { createChessGame } from '../utils/chessVariant.js'
 import { RotateCw, Undo2, RotateCcw, Volume2, VolumeX, Crown, Download } from 'lucide-react'
 import { PlayerTimer } from './PlayerTimer'
@@ -149,7 +150,7 @@ const BoardSquare = memo(function BoardSquare({ square, row, col, fillColor, fil
         <circle cx={cx} cy={cy} r={SQUARE_SIZE * .47} fill={`url(#check-gradient-${square})`} style={{ filter: 'url(#glow)' }} pointerEvents="none" />
         <circle cx={cx} cy={cy} r={SQUARE_SIZE * .42} fill="none" stroke="#EF4444" strokeWidth="1.5" opacity=".55" pointerEvents="none" />
       </>}
-      {pieceKey && pieceSvg && <image key={`${pieceKey}-${pieceAnimation?.key || 'static'}`} data-piece-animation={pieceAnimation?.key || undefined} data-dragged-source={isDraggedSource ? square : undefined} x={col * SQUARE_SIZE + SQUARE_SIZE * .06} y={row * SQUARE_SIZE + SQUARE_SIZE * .06} width={SQUARE_SIZE * .88} height={SQUARE_SIZE * .88} href={pieceSvg} draggable={false} onDragStart={(event) => event.preventDefault()} style={{ pointerEvents: 'none', filter: pieceFilterValue, opacity: isDraggedSource ? .25 : isPremoveFrom ? .7 : 1, transformBox: 'fill-box', transformOrigin: 'center', animation: pieceAnimation ? `piece-move-3d ${pieceAnimation?.duration || 220}ms cubic-bezier(.22, 1, .36, 1) both` : 'none', '--piece-offset-x': `${((pieceAnimation?.dx || 0) / (SQUARE_SIZE * .88)) * 100}%`, '--piece-offset-y': `${((pieceAnimation?.dy || 0) / (SQUARE_SIZE * .88)) * 100}%` }} />}
+      {pieceKey && pieceSvg && <image key={`${pieceKey}-${pieceAnimation?.key || 'static'}`} data-piece-animation={pieceAnimation?.key || undefined} data-dragged-source={isDraggedSource ? square : undefined} x={col * SQUARE_SIZE + SQUARE_SIZE * .06} y={row * SQUARE_SIZE + SQUARE_SIZE * .06} width={SQUARE_SIZE * .88} height={SQUARE_SIZE * .88} href={pieceSvg} draggable={false} onDragStart={(event) => event.preventDefault()} style={{ pointerEvents: 'none', filter: pieceFilterValue, opacity: isDraggedSource ? .25 : isPremoveFrom ? .7 : 1, transformBox: 'fill-box', transformOrigin: 'center', animation: pieceAnimation ? `piece-move-3d ${pieceAnimation?.duration || 200}ms cubic-bezier(.2, .9, .3, 1) both` : 'none', '--piece-offset-x': `${((pieceAnimation?.dx || 0) / (SQUARE_SIZE * .88)) * 100}%`, '--piece-offset-y': `${((pieceAnimation?.dy || 0) / (SQUARE_SIZE * .88)) * 100}%` }} />}
       {qualityBadgeStyle && <g data-testid="move-quality-badge" data-move-quality={qualityBadge.quality} data-move-square={square} role="img" aria-label={qualityLabel} title={qualityLabel} style={{ pointerEvents: 'none' }}>
         <title>{qualityLabel}</title>
         <MoveBadge quality={qualityBadge.quality} size={SQUARE_SIZE * 0.36} x={col * SQUARE_SIZE + SQUARE_SIZE * 0.8 - SQUARE_SIZE * 0.18} y={row * SQUARE_SIZE + SQUARE_SIZE * 0.2 - SQUARE_SIZE * 0.18} label={qualityLabel} />
@@ -277,13 +278,18 @@ function ChessBoard({
     return () => window.removeEventListener('komaru:board-size-change', syncSize)
   }, [])
   // Eval bar: disabled by default, persisted via localStorage key komaru_eval_bar_enabled.
+  // The toggle lives in the right panel "Оценка позиции" card; the board only
+  // syncs from storage via the komaru:eval-bar-change event.
   const [evalBarEnabled, setEvalBarEnabled] = useState(() => {
     try { return localStorage.getItem('komaru_eval_bar_enabled') === 'on' } catch { return false }
   })
   useEffect(() => {
-    try { localStorage.setItem('komaru_eval_bar_enabled', evalBarEnabled ? 'on' : 'off') } catch {}
-  }, [evalBarEnabled])
-  const toggleEvalBar = useCallback(() => setEvalBarEnabled(prev => !prev), [])
+    const syncEvalBar = () => setEvalBarEnabled(() => {
+      try { return localStorage.getItem('komaru_eval_bar_enabled') === 'on' } catch { return false }
+    })
+    window.addEventListener('komaru:eval-bar-change', syncEvalBar)
+    return () => window.removeEventListener('komaru:eval-bar-change', syncEvalBar)
+  }, [])
   const arrowScale = ARROW_WIDTHS[boardPrefs.arrowWidth] || 1
   const animationMs = ANIMATION_SPEEDS[boardPrefs.animationSpeed] || 220
   const [game, setGame] = useState(() => externalGame || createChessGame(undefined, { chess960 }))
@@ -1040,15 +1046,6 @@ function ChessBoard({
         flipped={isFlipped}
       >
         <div className={`komaru-board-frame relative min-w-0 komaru-board-size-${boardSize}`} style={{ aspectRatio: '1 / 1', marginBottom: showCoords && boardPrefs.coordsPosition === 'outside' ? 20 : 0, marginLeft: showCoords && boardPrefs.coordsPosition === 'outside' ? 'auto' : undefined }}>
-          {(showEvalBar || evalBarEnabled) && (
-            <button
-              type="button"
-              data-testid="eval-bar-toggle"
-              onClick={toggleEvalBar}
-              className="absolute top-2 right-2 z-40 rounded-lg border border-komaru-border bg-komaru-card/95 px-2 py-1 text-[10px] font-semibold text-komaru-text shadow-lg backdrop-blur"
-              title={evalBarEnabled ? 'Скрыть шкалу оценки' : 'Показать шкалу оценки'}
-            >{evalBarEnabled ? 'Оценка: вкл' : 'Оценка: выкл'}</button>
-          )}
           {pendingMove && (
             <div data-testid="move-confirm-bar" className="absolute left-1/2 top-2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-xl border border-komaru-accent/40 bg-komaru-card/95 px-2 py-1.5 shadow-xl backdrop-blur">
               <button type="button" data-testid="move-confirm-accept" onClick={() => { const move = pendingMove; setPendingMove(null); completeMove(move, { confirmed: true }) }} className="rounded-lg bg-komaru-accent px-3 py-1 text-xs font-bold text-white">{'Подтвердить ход'}</button>
@@ -1210,7 +1207,7 @@ function ChessBoard({
                 </div>
               </>
             )}
-            {draggedPiece && <img
+            {draggedPiece && createPortal(<img
               data-testid="piece-drag-overlay"
               data-drag-from={draggedPiece.from}
               data-drag-target={draggedPiece.targetSquare || ''}
@@ -1222,11 +1219,14 @@ function ChessBoard({
               className="pointer-events-none select-none"
               style={{
                 position: 'fixed',
-                left: draggedPiece.clientX,
-                top: draggedPiece.clientY,
+                left: 0,
+                top: 0,
                 width: draggedPiece.cellSize * 0.88,
                 height: draggedPiece.cellSize * 0.88,
-                transform: 'translate(-50%, -50%) scale(1.08)',
+                // Strictly under the cursor tip: pure GPU transform, no
+                // reliance on parent rects or ancestor CSS transforms
+                // (the overlay is portaled to <body> on purpose).
+                transform: `translate3d(${draggedPiece.clientX - (draggedPiece.cellSize * 0.88) / 2}px, ${draggedPiece.clientY - (draggedPiece.cellSize * 0.88) / 2}px, 0) scale(1.08)`,
                 pointerEvents: 'none',
                 userSelect: 'none',
                 WebkitUserDrag: 'none',
@@ -1234,7 +1234,7 @@ function ChessBoard({
                 objectFit: 'contain',
                 filter: draggedPiece.pieceFilter !== 'none' ? draggedPiece.pieceFilter : undefined,
               }}
-            />}
+            />, document.body)}
           </div>
           {promotionSquare && <div className="absolute inset-0 z-30 flex items-center justify-center rounded-lg bg-black/60" role="dialog" aria-label="Choose promotion piece" onClick={() => { setPromotionSquare(null); setSelectedSquare(null); setLegalMoves([]) }}>
             <div className="grid grid-cols-4 gap-2 rounded-xl border border-komaru-border bg-komaru-card p-3 shadow-2xl" onClick={(event) => event.stopPropagation()}>

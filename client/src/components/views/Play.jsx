@@ -323,6 +323,12 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     for (const san of gameMoves) game.move(san)
     return game.fen() === gameState ? game : new Chess(gameState)
   }, [gameState, gameMoves])
+
+  // Lock the page scroll while an online game is running.
+  useEffect(() => {
+    document.body.classList.toggle('game-locked', !!gameId)
+    return () => document.body.classList.remove('game-locked')
+  }, [gameId])
   const [whiteTime, setWhiteTime] = useState(selectedTimeControl.initial)
   const [blackTime, setBlackTime] = useState(selectedTimeControl.initial)
   const [clockRunning, setClockRunning] = useState(false)
