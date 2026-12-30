@@ -54,6 +54,8 @@ export function sanitizeUser(userObj) {
     username: userObj.username || 'Игрок',
     email: userObj.email || null,
     bio: userObj.bio || '',
+    status: typeof userObj.status === 'string' ? userObj.status : '',
+    role: userObj.role || 'user',
     country: userObj.country || 'RU',
     avatar: userObj.avatar || null,
     isGuest: false,

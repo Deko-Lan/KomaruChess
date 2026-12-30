@@ -8,7 +8,9 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import './index.css'
 import './utils/themeInit'
 import { applyPageTransitions } from './utils/boardPrefs'
+import { applyFont, getSavedFont } from './utils/fontSettings'
 applyPageTransitions()
+applyFont(getSavedFont())
 
 const appRoot = document.getElementById('root')
 if (!appRoot) {

@@ -1,4 +1,4 @@
-﻿import { useState, useCallback, useEffect, useMemo } from 'react'
+﻿import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { Puzzle, Zap, Star, RotateCw, SkipForward, X, Check, X as XIcon, Target, Flame, Brain, Trophy as TrophyIcon, CalendarDays, Crown } from 'lucide-react'
 import ChessBoard from '../ChessBoard'
 import DailyPuzzlePanel from '../puzzles/DailyPuzzlePanel'
@@ -168,6 +168,11 @@ export default function PuzzlesView({ user, onNavigate }) {
   const [failed, setFailed] = useState(false)
   const [showSolution, setShowSolution] = useState(false)
   const [solutionRevealed, setSolutionRevealed] = useState(false)
+  const [attemptsLeft, setAttemptsLeft] = useState(3)
+  const [failureNotice, setFailureNotice] = useState('')
+  const [solutionArrow, setSolutionArrow] = useState(null)
+  const [practiceLastMove, setPracticeLastMove] = useState(null)
+  const practiceTimersRef = useRef([])
   const [streak, setStreak] = useState(0)
   const [totalSolved, setTotalSolved] = useState(() => readPuzzleCount(user?.id, user?.puzzlesSolved))
   const [unlockNotice, setUnlockNotice] = useState(null)
@@ -276,7 +281,14 @@ export default function PuzzlesView({ user, onNavigate }) {
   const currentPracticePuzzle = useMemo(() => PUZZLES[currentPuzzleIndex], [currentPuzzleIndex])
   const currentRushPuzzle = useMemo(() => PUZZLE_RUSH_PUZZLES[rushPuzzleIndex], [rushPuzzleIndex])
 
+  const clearPracticeTimers = useCallback(() => {
+    practiceTimersRef.current.forEach(clearTimeout)
+    practiceTimersRef.current = []
+  }, [])
+  useEffect(() => () => { practiceTimersRef.current.forEach(clearTimeout); practiceTimersRef.current = [] }, [])
+
   const loadPracticePuzzle = useCallback((index) => {
+    clearPracticeTimers()
     const p = PUZZLES[index]
     setPuzzle(p)
     setGame(new Chess(p.fen))
@@ -285,7 +297,21 @@ export default function PuzzlesView({ user, onNavigate }) {
     setFailed(false)
     setShowSolution(false)
     setSolutionRevealed(false)
-  }, [])
+    setAttemptsLeft(3)
+    setFailureNotice('')
+    setSolutionArrow(null)
+    setPracticeLastMove(null)
+  }, [clearPracticeTimers])
+
+  const finishPracticeSolved = useCallback(() => {
+    setSolved(true)
+    setStreak(prev => prev + 1)
+    recordPuzzleSolve(puzzle.id, `puzzle:practice:${userId}:${puzzle.id}`)
+    setDailyCount(bumpDailyPuzzleCount(userId))
+    setRating(prev => prev + 12)
+    playGameEnd(true)
+    playNotification()
+  }, [puzzle, userId, recordPuzzleSolve, playGameEnd, playNotification])
 
   const loadRushPuzzle = useCallback((index) => {
     const puzzleIndex = (index + PUZZLE_RUSH_PUZZLES.length) % PUZZLE_RUSH_PUZZLES.length
@@ -296,46 +322,88 @@ export default function PuzzlesView({ user, onNavigate }) {
   }, [])
 
   const handlePracticeMove = useCallback((move) => {
-    if (!move || solved || failed || solutionRevealed) return
+    if (!move || solved || failed || solutionRevealed || attemptsLeft <= 0) return
 
-    const newGame = new Chess(game.fen())
+    const positionBefore = game.fen()
+    const newGame = new Chess(positionBefore)
     newGame.move({ from: move.from, to: move.to, promotion: move.promotion })
     const expectedMove = puzzle.solution[moveIndex]
 
     if (move.san !== expectedMove) {
-      setGame(newGame)
-      setFailed(true)
-      setStreak(0)
       playError()
+      const remaining = Math.max(0, attemptsLeft - 1)
+      setAttemptsLeft(remaining)
+      if (remaining > 0) {
+        // Show the wrong move briefly, then smoothly roll the position back for another try.
+        setGame(newGame)
+        setPracticeLastMove({ from: move.from, to: move.to })
+        setFailureNotice(isRussian
+          ? `Неверный ход — попробуйте ещё раз (осталось ${remaining} ${remaining === 1 ? 'попытка' : 'попытки'})`
+          : `Wrong move — try again (${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} left)`)
+        const timer = setTimeout(() => {
+          setGame(new Chess(positionBefore))
+          setPracticeLastMove(null)
+        }, 380)
+        practiceTimersRef.current.push(timer)
+        return
+      }
+      // Third mistake: roll back, reveal the solution and draw the correct-move arrow.
+      setGame(new Chess(positionBefore))
+      setPracticeLastMove(null)
+      setFailed(true)
+      setSolutionRevealed(true)
+      setStreak(0)
+      setFailureNotice(isRussian
+        ? 'Неверный ход — попытки закончились. Правильный ход показан стрелкой на доске.'
+        : 'Wrong move — no attempts left. The correct move is shown by the arrow.')
+      const expected = new Chess(positionBefore).moves({ verbose: true }).find(candidate => candidate.san === expectedMove)
+      setSolutionArrow(expected ? { from: expected.from, to: expected.to, color: '#22C55E' } : null)
       return
     }
 
+    setFailureNotice('')
     if (move.flags.includes('c') || move.flags.includes('e')) playCapture()
     else playMove()
     if (newGame.inCheck()) playCheck()
 
     let nextMoveIndex = moveIndex + 1
     const playerColor = puzzle.fen.split(' ')[1]
-    while (nextMoveIndex < puzzle.solution.length && newGame.turn() !== playerColor) {
-      const reply = newGame.move(puzzle.solution[nextMoveIndex])
-      nextMoveIndex += 1
-      if (reply.flags.includes('c') || reply.flags.includes('e')) playCapture()
-      else playMove()
-      if (newGame.inCheck()) playCheck()
+    setPracticeLastMove({ from: move.from, to: move.to })
+    setGame(newGame)
+
+    if (nextMoveIndex >= puzzle.solution.length) {
+      finishPracticeSolved()
+      return
     }
 
-    setGame(newGame)
-    setMoveIndex(nextMoveIndex)
-    if (nextMoveIndex >= puzzle.solution.length) {
-      setSolved(true)
-      setStreak(prev => prev + 1)
-      recordPuzzleSolve(puzzle.id, `puzzle:practice:${userId}:${puzzle.id}`)
-      setDailyCount(bumpDailyPuzzleCount(userId))
-      setRating(prev => prev + 12)
-      playGameEnd(true)
-      playNotification()
+    // Opponent replies only after the player's 220 ms move animation and a 700-1000 ms pause.
+    const playReply = (index, currentGame) => {
+      const replyGame = new Chess(currentGame.fen())
+      let reply
+      try { reply = replyGame.move(puzzle.solution[index]) } catch { reply = null }
+      if (!reply) return
+      setGame(replyGame)
+      setPracticeLastMove({ from: reply.from, to: reply.to })
+      if (reply.flags.includes('c') || reply.flags.includes('e')) playCapture()
+      else playMove()
+      if (replyGame.inCheck()) playCheck()
+      const following = index + 1
+      if (following >= puzzle.solution.length) {
+        finishPracticeSolved()
+        return
+      }
+      if (replyGame.turn() !== playerColor) {
+        const chainTimer = setTimeout(() => playReply(following, replyGame), 750 + Math.random() * 250)
+        practiceTimersRef.current.push(chainTimer)
+      } else {
+        setMoveIndex(following)
+      }
     }
-  }, [game, puzzle, moveIndex, solved, failed, solutionRevealed, playMove, playCapture, playCheck, playGameEnd, playError, playNotification, recordPuzzleSolve, userId])
+
+    // Roughly 220 ms slide first, then a human-like pause of 700-1000 ms before the reply.
+    const timer = setTimeout(() => playReply(nextMoveIndex, newGame), 220 + 700 + Math.random() * 300)
+    practiceTimersRef.current.push(timer)
+  }, [game, puzzle, moveIndex, solved, failed, solutionRevealed, attemptsLeft, isRussian, playMove, playCapture, playCheck, playError, finishPracticeSolved])
 
   const handleRushMove = useCallback((move) => {
     if (!move || rushSolved || !rushActive || !rushGame) return
@@ -394,8 +462,12 @@ export default function PuzzlesView({ user, onNavigate }) {
   const handleRevealSolution = useCallback(() => {
     if (solved) return
     setSolutionRevealed(true)
+    setFailed(true)
     setStreak(0)
-  }, [solved])
+    const expectedMove = puzzle.solution[moveIndex]
+    const expected = game.moves({ verbose: true }).find(candidate => candidate.san === expectedMove)
+    setSolutionArrow(expected ? { from: expected.from, to: expected.to, color: '#22C55E' } : null)
+  }, [solved, puzzle, moveIndex, game])
 
   const handleRetryPuzzle = useCallback(() => {
     loadPracticePuzzle(currentPuzzleIndex)
@@ -557,6 +629,9 @@ export default function PuzzlesView({ user, onNavigate }) {
                 <div className="flex items-center justify-between text-sm">
                   {t('solved')}: <span className="font-bold text-komaru-text">{totalSolved}</span>
                 </div>
+                <div className="flex items-center justify-between text-sm">
+                  {isRussian ? 'Попытки' : 'Attempts'}: <span data-testid="puzzle-attempts" className="font-bold text-komaru-accent">{attemptsLeft} / 3</span>
+                </div>
               </div>
 
               <div className="pt-4 border-t border-komaru-border space-y-1">
@@ -572,9 +647,9 @@ export default function PuzzlesView({ user, onNavigate }) {
 
               <div className="mt-6 space-y-2">
                 <button data-testid="puzzle-show-solution" onClick={handleRevealSolution} disabled={solved || solutionRevealed || dailyLimitReached} className="w-full btn-outline">
-                  {isRussian ? 'Показать решение' : 'Show solution'}
+                  {isRussian ? 'Подсказка' : 'Hint'}
                 </button>
-                <button onClick={handleRetryPuzzle} disabled={!failed} className="w-full btn-outline">
+                <button onClick={handleRetryPuzzle} disabled={solved || (attemptsLeft === 3 && !failed && !solutionRevealed)} className="w-full btn-outline">
                   <RotateCw className="w-4 h-4 mr-1" />
                   {t('retry')}
                 </button>
@@ -620,13 +695,19 @@ export default function PuzzlesView({ user, onNavigate }) {
                 flipped={puzzle.fen.split(' ')[1] === 'b'}
                 showCoords={true}
                 enableSounds={true}
-                lastMove={null}
+                lastMove={practiceLastMove}
                 check={game.inCheck()}
+                arrows={solutionArrow ? [solutionArrow] : []}
               />
+              {failureNotice && !solved && (
+                <p data-testid="puzzle-attempts-notice" role="status" className={`mt-3 rounded-lg border px-3 py-2 text-sm font-medium ${failed ? 'border-red-500/30 bg-red-500/10 text-red-400' : 'border-amber-500/30 bg-amber-500/10 text-amber-300'}`}>
+                  {failureNotice}
+                </p>
+              )}
 
               {failed && (
-                <div className="mt-4 p-4 bg-red-500/10 border border-red-500/30 rounded-lg">
-                  <p className="text-red-400 font-medium">{isRussian ? 'Неверный ход. Решение:' : 'Incorrect move. The solution was:'} <span className="font-mono">{puzzle.solution.join(' ')}</span></p>
+                <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4">
+                  <p className="font-medium text-red-400">{isRussian ? 'Решение (правильный ход показан стрелкой):' : 'Solution (the correct move is shown by the arrow):'} <span className="font-mono">{puzzle.solution.slice(moveIndex).join(' ')}</span></p>
                   <button onClick={handleRetryPuzzle} className="mt-2 btn-primary text-sm">{isRussian ? 'Попробовать снова' : 'Try again'}</button>
                 </div>
               )}

@@ -275,13 +275,14 @@ export function searchBotMove(gameOrFen, bot = {}, overrides = {}) {
 // ---------------------------------------------------------------------------
 // Move quality: one consistent search per move
 // ---------------------------------------------------------------------------
-const QUICK_SEARCH = Object.freeze({ depth: 4, maxNodes: 150_000, maxTimeMs: 260 })
-const VERIFY_SEARCH = Object.freeze({ depth: 9, maxNodes: 1_200_000, maxTimeMs: 1_100 })
+// Honest move review: 4 plies in the quick pass, 6 plies for suspected mistakes, quiescence at every leaf.
+const QUICK_SEARCH = Object.freeze({ depth: 4, maxNodes: 220_000, maxTimeMs: 550 })
+const VERIFY_SEARCH = Object.freeze({ depth: 6, maxNodes: 900_000, maxTimeMs: 1_200 })
 const VERIFY_LOSS = 0.8
 // Loss is measured in win probability (logistic, 220 cp scale) and reported in "pawn equivalents":
 // at an equal position 1.0 is one pawn, while differences between already winning moves shrink to ~0.
 const WIN_SCALE = 220
-const PAWN_UNIT = 0.25 / WIN_SCALE * 100
+const PAWN_UNIT = 0.15 / WIN_SCALE * 100
 const winProbability = centipawns => 1 / (1 + Math.exp(-clamp(centipawns, -3_000, 3_000) / WIN_SCALE))
 const lossUnits = (bestCp, playedCp) => Math.max(0, (winProbability(bestCp) - winProbability(playedCp)) / PAWN_UNIT)
 
@@ -365,18 +366,16 @@ export function evaluateMoveQuality(beforeGame, afterGame, move, bot = {}, overr
   let measurement = measureMove(beforeFen, playedKey, chess960, QUICK_SEARCH)
   if (!measurement) return empty
   let loss = lossUnits(measurement.bestScore, measurement.playedScore)
-  let verified = measurement.depth >= 2
+  let verified = measurement.depth >= 4
   if (loss >= VERIFY_LOSS) {
-    // A suspected mistake must survive a deeper search before it is reported.
+    // A suspected mistake must survive a deeper 6-ply search before it is reported.
     const deeper = measureMove(beforeFen, playedKey, chess960, VERIFY_SEARCH)
-    if (deeper && deeper.depth > measurement.depth) {
+    if (deeper && deeper.depth >= Math.min(4, measurement.depth)) {
       measurement = deeper
       loss = lossUnits(deeper.bestScore, deeper.playedScore)
-      verified = true
-    } else verified = false
+      verified = deeper.depth >= 4
+    }
   }
-  if (!verified && loss >= VERIFY_LOSS) loss = VERIFY_LOSS - 0.01
-  if (move.captured && !verified && isSoundCapture(afterGame, move)) loss = Math.min(loss, 0.35)
 
   const tacticalGain = getTacticalMoveBonus(afterGame, moverColor) - getTacticalMoveBonus(beforeGame, moverColor)
   const sacrifice = isMaterialSacrifice(move, afterGame)

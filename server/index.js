@@ -269,7 +269,7 @@ app.post('/api/auth/login', async (req, res) => {
     saveData(data)
 
     const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '7d' })
-    res.json({ token, user: { id: user.id, username: user.username, email: user.email, rating: user.rating, stats: user.stats, komaruCoins: user.komaruCoins || 0, shopInventory: user.shopInventory || [], isCreator: user.isCreator, isCrownAdmin: user.isCrownAdmin } })
+    res.json({ token, user: { id: user.id, username: user.username, email: user.email, rating: user.rating, stats: user.stats, bio: user.bio || null, status: user.status || null, role: user.role || 'user', country: user.country || null, avatar: user.avatar || null, createdAt: user.createdAt, komaruCoins: user.komaruCoins || 0, shopInventory: user.shopInventory || [], isCreator: user.isCreator, isCrownAdmin: user.isCrownAdmin } })
   } catch (e) {
     res.status(500).json({ error: 'Login failed' })
   }
@@ -290,6 +290,8 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
       stats: user.stats,
       createdAt: user.createdAt,
       bio: user.bio || null,
+      status: user.status || null,
+      role: user.role || 'user',
       country: user.country || null,
       avatar: user.avatar || null,
       anonymityEnabled: !!user.anonymityEnabled,
@@ -312,7 +314,7 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
   const user = data.users.find(u => u.id === req.user.id)
   if (!user) return res.status(404).json({ error: 'User not found' })
 
-  const { username, bio, country, avatar, openedPacks, anonymityEnabled, puzzlesSolved, lessonsCompleted, botWins, botWins1000Plus, komaruCoins, shopInventory } = req.body || {}
+  const { username, bio, status, country, avatar, openedPacks, anonymityEnabled, puzzlesSolved, lessonsCompleted, botWins, botWins1000Plus, komaruCoins, shopInventory } = req.body || {}
 
   if (username !== undefined) {
     if (typeof username !== 'string' || username.length < 3 || username.length > 20) {
@@ -323,6 +325,7 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
     user.username = username
   }
   if (bio !== undefined) user.bio = typeof bio === 'string' ? bio.slice(0, 500) : ''
+  if (status !== undefined) user.status = typeof status === 'string' ? status.slice(0, 80) : ''
   if (country !== undefined) {
     user.country = typeof country === 'string' ? country.slice(0, 10).toUpperCase() : user.country
   }
@@ -392,6 +395,8 @@ app.put('/api/auth/me', authenticateToken, (req, res) => {
       stats: user.stats,
       createdAt: user.createdAt,
       bio: user.bio || null,
+      status: user.status || null,
+      role: user.role || 'user',
       country: user.country || null,
       avatar: user.avatar || null,
       anonymityEnabled: !!user.anonymityEnabled,
@@ -638,6 +643,38 @@ app.post('/api/friends/request/:id/reject', authenticateToken, (req, res) => {
   request.status = 'rejected'
   saveData(data)
   res.json({ success: true })
+})
+
+// Remove friend
+app.delete('/api/friends/:id', authenticateToken, (req, res) => {
+  const friendId = req.params.id
+  const before = data.friends.length
+  data.friends = data.friends.filter(f => !(
+    (f.userId === req.user.id && f.friendId === friendId) ||
+    (f.userId === friendId && f.friendId === req.user.id)
+  ))
+  if (data.friends.length === before) return res.status(404).json({ error: 'Friendship not found' })
+  saveData(data)
+  res.json({ success: true })
+})
+
+// Community leaderboard by rating category
+app.get('/api/leaderboard', authenticateToken, (req, res) => {
+  const requested = String(req.query.mode || 'rapid').toLowerCase()
+  const mode = RATING_MODES.has(requested) || requested === 'puzzles' ? requested : 'rapid'
+  const players = data.users
+    .map(u => ({
+      id: u.id,
+      username: u.username,
+      country: u.country || '',
+      avatar: u.avatar || null,
+      isOnline: !!u.isOnline,
+      rating: normalizeRatingMap(u.rating)[mode],
+      stats: u.stats || {},
+    }))
+    .sort((a, b) => b.rating - a.rating)
+    .slice(0, 50)
+  res.json({ mode, players })
 })
 
 // ============ GAME ROUTES ============

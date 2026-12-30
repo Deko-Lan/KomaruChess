@@ -8,9 +8,11 @@ import { ColorPicker } from './ColorPicker'
 import { PIECE_SETS, FREE_PIECE_SETS, EXCLUSIVE_PIECE_SETS, applyBoardColors as setBoardColorScheme, getBoardColors, getSavedPieceSet, getPieceAssetUrl, handlePieceImageError, getPieceSetDefinition, getPieceSetProgress, getPieceSetUnlockLabel, isPieceSetUnlocked, savePieceSet } from '../../utils/pieceSets'
 import { getKomaruWallet } from '../../utils/komaruWallet.js'
 import { ANNOTATION_COLORS, getSavedAnnotationColor, saveAnnotationColor } from '../../utils/annotationColors'
-import { getSavedAudioEnabled, saveAudioEnabled, getSavedAudioVolume, saveAudioVolume } from '../../utils/audioSettings.js'
+import { getSavedAudioEnabled, saveAudioEnabled, getSavedAudioVolume, saveAudioVolume, AUDIO_THEMES, SOUND_SLOTS, getAudioPrefs, saveAudioTheme, saveAudioToggle, saveCustomSound } from '../../utils/audioSettings.js'
+import { previewSoundSlot } from '../../hooks/useAudio'
+import FontSelector from '../FontSelector'
 import Switch from '../Switch'
-import { readBoardPrefs, saveBoardPrefs, readPageTransitions, savePageTransitions } from '../../utils/boardPrefs'
+import { readBoardPrefs, saveBoardPrefs, readPageTransitions, savePageTransitions, ANIMATION_SPEEDS, BOARD_ARROW_COLORS } from '../../utils/boardPrefs'
 
 
 // Board color schemes (default: blue-white, like Lichess)
@@ -80,7 +82,8 @@ const PieceSetCard = memo(function PieceSetCard({ pieceSet, unlocked, selected, 
 })
 
 // Live fragment of a board (white's half) with the chosen colours, pieces, coordinates and last-move highlight.
-function BoardFragmentPreview({ colors, pieceSetId, pieceFilter, coordsOutside, highlightLast, pageBg, lang }) {
+function BoardFragmentPreview({ colors, pieceSetId, pieceFilter, coordsOutside, coordsHidden = false, highlightLast, pageBg, lang }) {
+  const showCoords = !coordsHidden
   const ranks = [4, 3, 2, 1]
   const pieceAt = (file, rank) => {
     if (rank === 1) return `w${PREVIEW_BACK_RANK[PREVIEW_FILES.indexOf(file)]}`
@@ -90,7 +93,7 @@ function BoardFragmentPreview({ colors, pieceSetId, pieceFilter, coordsOutside, 
   }
   return (
     <div data-testid="settings-board-preview" data-coords={coordsOutside ? 'outside' : 'inside'} className="rounded-xl border border-komaru-border p-3" style={{ backgroundColor: pageBg }}>
-      <div className={`relative ${coordsOutside ? 'pb-5 pl-5' : ''}`}>
+      <div className={`relative ${showCoords && coordsOutside ? 'pb-5 pl-5' : ''}`}>
         <div className="grid grid-cols-8 overflow-hidden rounded-lg border border-komaru-border shadow-lg">
           {ranks.flatMap(rank => PREVIEW_FILES.map((file, col) => {
             const dark = (col + rank) % 2 === 1
@@ -101,13 +104,13 @@ function BoardFragmentPreview({ colors, pieceSetId, pieceFilter, coordsOutside, 
               <div key={`${file}${rank}`} data-preview-cell={`${file}${rank}`} className="relative aspect-square" style={{ backgroundColor: dark ? colors.dark : colors.light }}>
                 {last && <span data-last-move-highlight className="absolute inset-0" style={{ backgroundColor: 'rgba(255, 221, 51, 0.45)' }} />}
                 {piece && <img src={getPieceAssetUrl(pieceSetId, piece)} alt="" className="absolute inset-[6%] h-[88%] w-[88%] object-contain" style={pieceFilter === 'none' ? undefined : { filter: pieceFilter }} />}
-                {!coordsOutside && col === 0 && <span className="absolute left-0.5 top-0 text-[10px] font-bold leading-none" style={{ color: labelColor }}>{rank}</span>}
-                {!coordsOutside && rank === 1 && <span className="absolute bottom-0 right-0.5 text-[10px] font-bold leading-none" style={{ color: labelColor }}>{file}</span>}
+                {showCoords && !coordsOutside && col === 0 && <span className="absolute left-0.5 top-0 text-[10px] font-bold leading-none" style={{ color: labelColor }}>{rank}</span>}
+                {showCoords && !coordsOutside && rank === 1 && <span className="absolute bottom-0 right-0.5 text-[10px] font-bold leading-none" style={{ color: labelColor }}>{file}</span>}
               </div>
             )
           }))}
         </div>
-        {coordsOutside && (
+        {showCoords && coordsOutside && (
           <>
             <div aria-hidden="true" className="absolute left-0 top-0 flex w-5 flex-col text-[11px] font-semibold text-komaru-textMuted" style={{ height: 'calc(100% - 1.25rem)' }}>
               {ranks.map(rank => <span key={rank} className="flex flex-1 items-center justify-center">{rank}</span>)}
@@ -146,11 +149,15 @@ function SettingsView({ user, onNavigate }) {
   })
   const [draftScheme, setDraftScheme] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('komaru_board_scheme') : null) || 'blue-white')
   const [savedBoardPrefs, setSavedBoardPrefs] = useState(readBoardPrefs)
-  const [draftCoordsOutside, setDraftCoordsOutside] = useState(() => readBoardPrefs().coordsOutside)
+  const [draftCoordsPosition, setDraftCoordsPosition] = useState(() => readBoardPrefs().coordsPosition)
   const [draftHighlight, setDraftHighlight] = useState(() => readBoardPrefs().highlightLast)
   const [personal, setPersonal] = useState(() => {
     const prefs = readBoardPrefs()
-    return { arrowWidth: prefs.arrowWidth, highlightStyle: prefs.highlightStyle, volume: getSavedAudioVolume(), transitions: readPageTransitions() }
+    return {
+      arrowWidth: prefs.arrowWidth, arrowColor: prefs.arrowColor, highlightStyle: prefs.highlightStyle,
+      animationSpeed: prefs.animationSpeed, moveConfirmation: prefs.moveConfirmation, autoQueen: prefs.autoQueen, premoves: prefs.premoves,
+      volume: getSavedAudioVolume(), transitions: readPageTransitions(),
+    }
   })
   const updateBoardPersonal = (patch) => { setPersonal(previous => ({ ...previous, ...patch })); saveBoardPrefs(patch) }
   const updateVolume = (value) => { setPersonal(previous => ({ ...previous, volume: saveAudioVolume(value) })) }
@@ -162,6 +169,28 @@ function SettingsView({ user, onNavigate }) {
   const [pieceCatalogFilter, setPieceCatalogFilter] = useState('all')
   const [annotationColorId, setAnnotationColorId] = useState(getSavedAnnotationColor)
   const [soundEnabled, setSoundEnabled] = useState(getSavedAudioEnabled)
+  const [audioPrefs, setAudioPrefs] = useState(getAudioPrefs)
+  const [soundNotice, setSoundNotice] = useState('')
+  const refreshAudioPrefs = () => setAudioPrefs(getAudioPrefs())
+  const chooseAudioTheme = (themeId) => { saveAudioTheme(themeId); refreshAudioPrefs() }
+  const toggleAudioOption = (key, value) => { saveAudioToggle(key, value); refreshAudioPrefs() }
+  const handleCustomSoundUpload = (slot, file) => {
+    if (!file) return
+    if (!/\.(mp3|wav|ogg)$/i.test(file.name) && !/audio\/(mpeg|wav|ogg)/i.test(file.type)) {
+      setSoundNotice(lang === 'ru' ? 'Поддерживаются только .mp3, .wav и .ogg' : 'Only .mp3, .wav and .ogg are supported')
+      return
+    }
+    if (file.size > 1.5 * 1024 * 1024) {
+      setSoundNotice(lang === 'ru' ? 'Файл слишком большой (максимум 1.5 МБ)' : 'File is too large (1.5 MB max)')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      try { saveCustomSound(slot, String(reader.result || '')); refreshAudioPrefs(); setSoundNotice(lang === 'ru' ? 'Звук загружен и сохранён.' : 'Sound uploaded and saved.') } catch { setSoundNotice(lang === 'ru' ? 'Не удалось сохранить файл.' : 'Could not save the file.') }
+    }
+    reader.readAsDataURL(file)
+  }
+  const resetCustomSound = (slot) => { saveCustomSound(slot, null); refreshAudioPrefs() }
   const [boardBg, setBoardBg] = useState(() => {
     if (typeof window !== 'undefined') return localStorage.getItem('komaru_board_bg') || 'default'
     return 'default'
@@ -197,7 +226,7 @@ function SettingsView({ user, onNavigate }) {
     return query ? source.filter(set => `${set.id} ${set.label} ${set.labelEn || ''}`.toLowerCase().includes(query)) : source
   }, [pieceCatalogFilter, pieceSearch])
   const previewPieceStyle = getPieceSetDefinition(piecePreviewSet)
-  const boardDirty = draftScheme !== boardScheme || piecePreviewSet !== pieceSetState || draftCoordsOutside !== savedBoardPrefs.coordsOutside || draftHighlight !== savedBoardPrefs.highlightLast
+  const boardDirty = draftScheme !== boardScheme || piecePreviewSet !== pieceSetState || draftCoordsPosition !== savedBoardPrefs.coordsPosition || draftHighlight !== savedBoardPrefs.highlightLast
   const previewBoardColors = draftScheme === 'custom' ? customBoardColors : BOARD_SCHEMES.find(item => item.id === draftScheme) || BOARD_SCHEMES[0]
   const [pieceVisible, setPieceVisible] = useState(PIECE_PAGE_SIZE)
   useEffect(() => { setPieceVisible(PIECE_PAGE_SIZE) }, [pieceCatalogFilter, pieceSearch])
@@ -370,19 +399,19 @@ function SettingsView({ user, onNavigate }) {
       setPieceSetState(piecePreviewSet)
       document.documentElement.style.setProperty('--komaru-piece-set', piecePreviewSet)
     }
-    setSavedBoardPrefs(saveBoardPrefs({ coordsOutside: draftCoordsOutside, highlightLast: draftHighlight }))
+    setSavedBoardPrefs(saveBoardPrefs({ coordsPosition: draftCoordsPosition, highlightLast: draftHighlight }))
   }
   const handleCancelBoard = () => {
     setDraftScheme(boardScheme)
     setPiecePreviewSet(pieceSetState)
-    setDraftCoordsOutside(savedBoardPrefs.coordsOutside)
+    setDraftCoordsPosition(savedBoardPrefs.coordsPosition)
     setDraftHighlight(savedBoardPrefs.highlightLast)
   }
 
   const handleAnnotationColorChange = (colorId) => setAnnotationColorId(saveAnnotationColor(colorId, user))
 
   return (
-    <div className="flex flex-col h-full w-full max-w-5xl mx-auto px-4 py-6 gap-6">
+    <div className="flex flex-col h-full w-full max-w-6xl mx-auto px-4 py-6 gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl md:text-3xl font-bold text-komaru-text">{t('settings', lang)}</h1>
         <button type="button" data-testid="settings-open-shop" onClick={() => onNavigate?.('shop')} className="inline-flex items-center gap-2 rounded-lg border border-komaru-border bg-komaru-card px-3 py-2 text-sm font-semibold text-komaru-text transition-colors hover:border-komaru-accent/60 hover:text-komaru-accent">
@@ -781,13 +810,13 @@ function SettingsView({ user, onNavigate }) {
 
           {/* Right: live preview, coordinates, last-move highlight, save / cancel */}
           <div className="w-full shrink-0 space-y-4 lg:w-[22rem]">
-            <BoardFragmentPreview colors={previewBoardColors} pieceSetId={piecePreviewSet} pieceFilter={previewPieceStyle.filter} coordsOutside={draftCoordsOutside} highlightLast={draftHighlight} pageBg={(BACKGROUND_OPTIONS.find(option => option.id === boardBg) || BACKGROUND_OPTIONS[0]).color} lang={lang} />
+            <BoardFragmentPreview colors={previewBoardColors} pieceSetId={piecePreviewSet} pieceFilter={previewPieceStyle.filter} coordsOutside={draftCoordsPosition === 'outside'} coordsHidden={draftCoordsPosition === 'hide'} highlightLast={draftHighlight} pageBg={(BACKGROUND_OPTIONS.find(option => option.id === boardBg) || BACKGROUND_OPTIONS[0]).color} lang={lang} />
             <div className="space-y-3 rounded-xl border border-komaru-border p-3">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Координаты' : lang === 'vi' ? 'Tọa độ' : 'Coordinates'}</span>
                 <div className="inline-flex divide-x divide-komaru-border overflow-hidden rounded-lg border border-komaru-border" role="group" data-testid="coords-position">
-                  {[[false, lang === 'ru' ? 'Внутри' : lang === 'vi' ? 'Bên trong' : 'Inside'], [true, lang === 'ru' ? 'Снаружи' : lang === 'vi' ? 'Bên ngoài' : 'Outside']].map(([outside, label]) => (
-                    <button key={String(outside)} type="button" aria-pressed={draftCoordsOutside === outside} onClick={() => setDraftCoordsOutside(outside)} className={`whitespace-nowrap px-3 py-1.5 text-sm font-medium transition-colors ${draftCoordsOutside === outside ? 'bg-komaru-accent/15 text-komaru-accent' : 'bg-komaru-bg text-komaru-textMuted hover:text-komaru-text'}`}>{label}</button>
+                  {[['inside', lang === 'ru' ? 'Внутри' : lang === 'vi' ? 'Bên trong' : 'Inside'], ['outside', lang === 'ru' ? 'Снаружи' : lang === 'vi' ? 'Bên ngoài' : 'Outside'], ['hide', lang === 'ru' ? 'Скрыть' : lang === 'vi' ? 'Ẩn' : 'Hide']].map(([position, label]) => (
+                    <button key={position} type="button" data-testid={`coords-position-${position}`} aria-pressed={draftCoordsPosition === position} onClick={() => setDraftCoordsPosition(position)} className={`whitespace-nowrap px-3 py-1.5 text-sm font-medium transition-colors ${draftCoordsPosition === position ? 'bg-komaru-accent/15 text-komaru-accent' : 'bg-komaru-bg text-komaru-textMuted hover:text-komaru-text'}`}>{label}</button>
                   ))}
                 </div>
               </div>
@@ -806,24 +835,47 @@ function SettingsView({ user, onNavigate }) {
 
       <section className="card space-y-5 p-6" data-testid="personalization">
         <div>
-          <h2 className="mb-1 text-lg font-semibold text-komaru-text">{lang === 'ru' ? 'Персонализация' : lang === 'vi' ? 'Cá nhân hóa' : 'Personalization'}</h2>
+          <h2 className="mb-1 text-lg font-semibold text-komaru-text">{lang === 'ru' ? 'Персонализация и игра' : lang === 'vi' ? 'Cá nhân hóa và ván cờ' : 'Personalization & play'}</h2>
           <p className="text-sm text-komaru-textMuted">{lang === 'ru' ? 'Эти настройки применяются сразу.' : lang === 'vi' ? 'Các cài đặt này áp dụng ngay.' : 'These options apply instantly.'}</p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Толщина стрелок' : lang === 'vi' ? 'Độ dày mũi tên' : 'Arrow thickness'}</span>
-          <SegmentedChoice testId="arrow-width" value={personal.arrowWidth} onChange={(value) => updateBoardPersonal({ arrowWidth: value })} options={[['thin', lang === 'ru' ? 'Тонкие' : 'Thin'], ['normal', lang === 'ru' ? 'Обычные' : 'Normal'], ['thick', lang === 'ru' ? 'Толстые' : 'Thick']]} />
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Подсветка последнего хода' : lang === 'vi' ? 'Kiểu làm nổi bật nước đi' : 'Last-move highlight style'}</span>
-          <SegmentedChoice testId="highlight-style" value={personal.highlightStyle} onChange={(value) => updateBoardPersonal({ highlightStyle: value })} options={[['fill', lang === 'ru' ? 'Заливка' : 'Fill'], ['outline', lang === 'ru' ? 'Рамка' : 'Outline']]} />
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <label htmlFor="sound-volume" className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Громкость звуков' : lang === 'vi' ? 'Âm lượng' : 'Sound volume'} · {Math.round(personal.volume * 100)}%</label>
-          <input id="sound-volume" data-testid="sound-volume" type="range" min="0" max="100" step="5" value={Math.round(personal.volume * 100)} onChange={(event) => updateVolume(Number(event.target.value) / 100)} onMouseUp={playVolumeSample} onTouchEnd={playVolumeSample} onKeyUp={playVolumeSample} className="w-full accent-[var(--komaru-accent)] sm:w-56" />
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Плавные переходы между страницами' : lang === 'vi' ? 'Chuyển trang mượt mà' : 'Smooth page transitions'}</span>
-          <Switch checked={personal.transitions} onChange={(value) => setPersonal(previous => ({ ...previous, transitions: savePageTransitions(value) }))} label={lang === 'ru' ? 'Плавные переходы' : 'Page transitions'} testId="transitions-toggle" />
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Толщина стрелок' : 'Arrow thickness'}</span>
+            <SegmentedChoice testId="arrow-width" value={personal.arrowWidth} onChange={(value) => updateBoardPersonal({ arrowWidth: value })} options={[['thin', lang === 'ru' ? 'Тонкие' : 'Thin'], ['normal', lang === 'ru' ? 'Обычные' : 'Normal'], ['thick', lang === 'ru' ? 'Толстые' : 'Thick']]} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Цвет стрелок' : 'Arrow color'}</span>
+            <div className="flex flex-wrap items-center gap-2" data-testid="arrow-color">
+              {BOARD_ARROW_COLORS.map(option => (
+                <button key={option.id} type="button" title={option.label} aria-label={option.label} aria-pressed={personal.arrowColor === option.color} onClick={() => updateBoardPersonal({ arrowColor: option.color })} className={`h-8 w-8 rounded-full border-2 transition-transform hover:scale-110 ${personal.arrowColor === option.color ? 'border-komaru-text scale-110' : 'border-transparent'}`} style={{ backgroundColor: option.color }} />
+              ))}
+              <input type="color" aria-label={lang === 'ru' ? 'Свой цвет стрелок' : 'Custom arrow color'} value={personal.arrowColor} onChange={(event) => updateBoardPersonal({ arrowColor: event.target.value })} className="h-8 w-10 cursor-pointer rounded border border-komaru-border bg-komaru-bg p-0.5" />
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Подсветка последнего хода' : 'Last-move highlight style'}</span>
+            <SegmentedChoice testId="highlight-style" value={personal.highlightStyle} onChange={(value) => updateBoardPersonal({ highlightStyle: value })} options={[['fill', lang === 'ru' ? 'Заливка' : 'Fill'], ['outline', lang === 'ru' ? 'Рамка' : 'Outline']]} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Скорость анимации фигур' : 'Piece animation speed'}</span>
+            <SegmentedChoice testId="animation-speed" value={personal.animationSpeed} onChange={(value) => updateBoardPersonal({ animationSpeed: value })} options={[['off', lang === 'ru' ? 'Выкл' : 'Off'], ['fast', lang === 'ru' ? 'Быстро' : 'Fast'], ['normal', lang === 'ru' ? 'Обычно' : 'Normal'], ['slow', lang === 'ru' ? 'Медленно' : 'Slow']]} />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Подтверждение хода' : 'Move confirmation'}</span>
+            <Switch checked={personal.moveConfirmation} onChange={(value) => updateBoardPersonal({ moveConfirmation: value })} label="Move confirmation" testId="move-confirmation-toggle" />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Автоматически превращать в ферзя' : 'Auto-queen promotion'}</span>
+            <Switch checked={personal.autoQueen} onChange={(value) => updateBoardPersonal({ autoQueen: value })} label="Auto-queen" testId="auto-queen-toggle" />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Разрешить премувы' : 'Allow premoves'}</span>
+            <Switch checked={personal.premoves} onChange={(value) => updateBoardPersonal({ premoves: value })} label="Premoves" testId="premoves-toggle" />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Плавные переходы между страницами' : 'Smooth page transitions'}</span>
+            <Switch checked={personal.transitions} onChange={(value) => setPersonal(previous => ({ ...previous, transitions: savePageTransitions(value) }))} label="Page transitions" testId="transitions-toggle" />
+          </div>
         </div>
       </section>
 
@@ -855,18 +907,81 @@ function SettingsView({ user, onNavigate }) {
         </div>
       </section>
 
-      <section className="card flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+      <section className="card space-y-5 p-6" data-testid="sound-settings">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-komaru-text">
+              <Volume2 className="h-5 w-5 text-komaru-accent" />
+              {lang === 'ru' ? 'Звуки' : lang === 'vi' ? 'Âm thanh' : 'Sounds'}
+            </h2>
+            <p className="text-sm text-komaru-textMuted">{lang === 'ru' ? 'Темы звуков, свои файлы и громкость. Изменения применяются сразу.' : 'Sound themes, custom files and volume. Changes apply instantly.'}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <span className="text-sm font-medium text-komaru-textMuted">{soundEnabled ? (lang === 'ru' ? 'Включены' : 'On') : (lang === 'ru' ? 'Выключены' : 'Off')}</span>
+            <Switch checked={soundEnabled} onChange={(value) => setSoundEnabled(saveAudioEnabled(value))} label={lang === 'ru' ? 'Звуки доски' : 'Board sounds'} testId="sound-toggle" />
+          </div>
+        </div>
+
         <div>
-          <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-komaru-text">
-            <Volume2 className="h-5 w-5 text-komaru-accent" />
-            {lang === 'ru' ? 'Звуки доски' : lang === 'vi' ? 'Âm thanh bàn cờ' : 'Board sounds'}
-          </h2>
-          <p className="text-sm text-komaru-textMuted">{lang === 'ru' ? 'Сохраняет звуки ходов, взятий, шаха и окончания партии.' : lang === 'vi' ? 'Lưu âm thanh nước đi, bắt quân, chiếu và kết thúc ván.' : 'Persist move, capture, check and game-end sounds.'}</p>
+          <p className="mb-3 text-sm font-semibold text-komaru-text">{lang === 'ru' ? 'Тема звуков' : 'Sound theme'}</p>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6" data-testid="sound-themes">
+            {AUDIO_THEMES.map(theme => {
+              const active = audioPrefs.theme === theme.id
+              return (
+                <button key={theme.id} type="button" data-testid={`sound-theme-${theme.id}`} aria-pressed={active} onClick={() => { chooseAudioTheme(theme.id); previewSoundSlot('move') }} className={`rounded-xl border p-3 text-left transition-colors ${active ? 'border-komaru-accent bg-komaru-accent/10' : 'border-komaru-border bg-komaru-bg hover:border-komaru-accent/50'}`}>
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-komaru-text">{lang === 'ru' ? theme.label : theme.labelEn}</span>
+                    {active && <Check className="h-4 w-4 shrink-0 text-komaru-accent" />}
+                  </span>
+                  <span className="mt-1 block text-[11px] leading-snug text-komaru-textMuted">{theme.hint}</span>
+                </button>
+              )
+            })}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
-          <span className="text-sm font-medium text-komaru-textMuted">{soundEnabled ? (lang === 'ru' ? 'Включены' : lang === 'vi' ? 'Đang bật' : 'On') : (lang === 'ru' ? 'Выключены' : lang === 'vi' ? 'Đang tắt' : 'Off')}</span>
-          <Switch checked={soundEnabled} onChange={(value) => setSoundEnabled(saveAudioEnabled(value))} label={lang === 'ru' ? 'Звуки доски' : lang === 'vi' ? 'Âm thanh bàn cờ' : 'Board sounds'} testId="sound-toggle" />
+
+        <div className="space-y-3 rounded-xl border border-komaru-border p-4">
+          <p className="text-sm font-semibold text-komaru-text">{lang === 'ru' ? 'Свои звуки' : 'Custom sounds'}</p>
+          <p className="text-xs text-komaru-textMuted">{lang === 'ru' ? 'Загрузите .mp3, .wav или .ogg для любого события. Файлы сохраняются на устройстве.' : 'Upload .mp3, .wav or .ogg for any event. Files are stored on this device.'}</p>
+          <div className="space-y-2">
+            {SOUND_SLOTS.map(slot => {
+              const hasCustom = Boolean(audioPrefs.custom?.[slot.id])
+              return (
+                <div key={slot.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-komaru-bg px-3 py-2">
+                  <span className="min-w-[7rem] flex-1 text-sm font-medium text-komaru-text">{lang === 'ru' ? slot.label : slot.labelEn}{hasCustom && <span className="ml-2 rounded-full bg-green-500/15 px-2 py-0.5 text-[10px] font-semibold text-green-400">{lang === 'ru' ? 'свой файл' : 'custom'}</span>}</span>
+                  <button type="button" data-testid={`sound-preview-${slot.id}`} onClick={() => previewSoundSlot(slot.id)} className="rounded-lg border border-komaru-border px-2.5 py-1 text-xs font-semibold text-komaru-text transition-colors hover:border-komaru-accent hover:text-komaru-accent">{lang === 'ru' ? 'Прослушать' : 'Play'}</button>
+                  <label className="cursor-pointer rounded-lg border border-komaru-border px-2.5 py-1 text-xs font-semibold text-komaru-text transition-colors hover:border-komaru-accent hover:text-komaru-accent">
+                    {lang === 'ru' ? 'Загрузить' : 'Upload'}
+                    <input type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" className="sr-only" data-testid={`sound-upload-${slot.id}`} onChange={(event) => { const file = event.target.files?.[0]; handleCustomSoundUpload(slot.id, file); event.target.value = '' }} />
+                  </label>
+                  {hasCustom && <button type="button" onClick={() => resetCustomSound(slot.id)} className="rounded-lg px-2 py-1 text-xs font-semibold text-red-400 hover:bg-red-500/10">{lang === 'ru' ? 'Сбросить' : 'Reset'}</button>}
+                </div>
+              )
+            })}
+          </div>
+          {soundNotice && <p role="status" className="text-xs font-medium text-komaru-accent">{soundNotice}</p>}
         </div>
+
+        <div className="space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <label htmlFor="sound-volume" className="text-sm font-medium text-komaru-text">{lang === 'ru' ? 'Общая громкость' : 'Master volume'} · {Math.round(personal.volume * 100)}%</label>
+            <input id="sound-volume" data-testid="sound-volume" type="range" min="0" max="100" step="5" value={Math.round(personal.volume * 100)} onChange={(event) => updateVolume(Number(event.target.value) / 100)} onMouseUp={playVolumeSample} onTouchEnd={playVolumeSample} onKeyUp={playVolumeSample} className="w-full accent-[var(--komaru-accent)] sm:w-56" />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {[['moveSounds', lang === 'ru' ? 'Звуки ходов' : 'Move sounds'], ['premoves', lang === 'ru' ? 'Звуки премувов' : 'Premove sounds'], ['lowTime', lang === 'ru' ? 'Предупреждение о времени' : 'Low time warning'], ['notifications', lang === 'ru' ? 'Уведомления' : 'Notifications']].map(([key, label]) => (
+              <div key={key} className="flex items-center justify-between gap-3 rounded-lg bg-komaru-bg px-3 py-2">
+                <span className="text-sm text-komaru-text">{label}</span>
+                <Switch checked={audioPrefs.toggles[key] !== false} onChange={(value) => toggleAudioOption(key, value)} label={label} testId={`sound-toggle-${key}`} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="card p-6" data-testid="font-settings">
+        <h2 className="mb-1 text-lg font-semibold text-komaru-text">{lang === 'ru' ? 'Шрифт интерфейса' : 'Interface font'}</h2>
+        <p className="mb-4 text-sm text-komaru-textMuted">{lang === 'ru' ? 'Шрифт применяется мгновенно и сохраняется.' : 'The font applies instantly and is saved.'}</p>
+        <FontSelector lang={lang} />
       </section>
 
       {/* Anonymity Settings */}

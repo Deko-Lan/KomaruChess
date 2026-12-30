@@ -14,6 +14,8 @@ import { Chess } from 'chess.js'
 import { t, DEFAULT_LANGUAGE } from '../../locales/translations'
 import { useAuth } from '../../context/AuthContext'
 import { awardKomaruCoins } from '../../utils/komaruWallet.js'
+import StreakFlame from '../StreakFlame'
+import { getSavedPieceSet, getPieceAssetUrl } from '../../utils/pieceSets.js'
 
 const PENDING_INVITE_KEY = 'komaru_pending_invite'
 
@@ -127,6 +129,62 @@ const DEFAULT_CONTROL = QUICK_START_CONTROLS.find(control => control.id === 'bli
 
 const DATE_FORMAT = { day: 'numeric', month: 'short' }
 
+// Decorative but real-looking starting position preview used on the Play hero.
+function PlayBoardPreview() {
+  const [pieceSet] = useState(() => getSavedPieceSet())
+  const [hover, setHover] = useState(null)
+  const pieces = useMemo(() => {
+    const back = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r']
+    const map = {}
+    for (let file = 0; file < 8; file += 1) {
+      map[`${file},0`] = `b${back[file].toUpperCase()}`
+      map[`${file},1`] = 'bP'
+      map[`${file},6`] = 'wP'
+      map[`${file},7`] = `w${back[file].toUpperCase()}`
+    }
+    return map
+  }, [])
+  const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+  return (
+    <div className="komaru-board-preview" aria-hidden="true">
+      <div className="grid h-full w-full grid-cols-8 grid-rows-8 overflow-hidden rounded-2xl border-4 border-slate-950/60 shadow-2xl">
+        {Array.from({ length: 64 }, (_, index) => {
+          const file = index % 8
+          const rank = Math.floor(index / 8)
+          const dark = (file + rank) % 2 === 1
+          const key = `${file},${rank}`
+          const piece = pieces[key]
+          const isLit = hover === key
+          return (
+            <div
+              key={key}
+              onMouseEnter={() => setHover(key)}
+              onMouseLeave={() => setHover(current => (current === key ? null : current))}
+              className="relative flex aspect-square items-center justify-center transition-colors duration-150"
+              style={{
+                backgroundColor: dark ? 'var(--komaru-board-dark, #0284C7)' : 'var(--komaru-board-light, #E0F2FE)',
+                boxShadow: isLit ? 'inset 0 0 0 999px rgba(255,255,255,0.12)' : undefined,
+              }}
+            >
+              {piece && (
+                <img
+                  src={getPieceAssetUrl(pieceSet, piece)}
+                  alt=""
+                  draggable="false"
+                  className="pointer-events-none h-[86%] w-[86%] select-none object-contain drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)] transition-transform duration-200"
+                  style={{ transform: isLit ? 'scale(1.06)' : undefined }}
+                />
+              )}
+              {rank === 7 && <span className="pointer-events-none absolute bottom-0.5 right-1 text-[9px] font-bold opacity-60" style={{ color: dark ? 'var(--komaru-board-light, #E0F2FE)' : 'var(--komaru-board-dark, #0284C7)' }}>{files[file]}</span>}
+              {file === 0 && <span className="pointer-events-none absolute left-1 top-0.5 text-[9px] font-bold opacity-60" style={{ color: dark ? 'var(--komaru-board-light, #E0F2FE)' : 'var(--komaru-board-dark, #0284C7)' }}>{8 - rank}</span>}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function PlayHome({ user, lang, streak, archive, cards, onReport, onDailyPuzzle }) {
   const isRu = lang === 'ru'
   const hot = streak >= 3
@@ -137,64 +195,97 @@ function PlayHome({ user, lang, streak, archive, cards, onReport, onDailyPuzzle 
   }
   return (
     <div data-testid="play-home" className="space-y-6">
+      {/* Profile + streak header */}
       <div className="card flex flex-wrap items-center justify-between gap-4 p-4">
         <div className="flex min-w-0 items-center gap-3">
           <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-komaru-border bg-komaru-accent/15 text-lg font-bold text-komaru-accent">
             {String(user?.username || '?').slice(0, 1).toUpperCase()}
             {typeof user?.avatar === 'string' && user.avatar && <img src={user.avatar} alt="" className="absolute inset-0 h-full w-full object-cover" onError={event => { event.currentTarget.remove() }} />}
           </span>
-          <div className="flex min-w-0 items-center gap-2 whitespace-nowrap text-lg font-bold text-komaru-text">
-            <span className="truncate">{user?.username || (isRu ? 'Гость' : 'Guest')}</span>
-            {user?.country && <CountryFlag code={user.country} className="h-4 w-6" />}
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2 whitespace-nowrap text-lg font-bold text-komaru-text">
+              <span className="truncate">{user?.username || (isRu ? 'Гость' : 'Guest')}</span>
+              {user?.country && <CountryFlag code={user.country} className="h-4 w-6" />}
+            </div>
+            <p className="text-xs text-komaru-textMuted">{isRu ? 'Добро пожаловать в KomaruChess' : 'Welcome to KomaruChess'}</p>
           </div>
         </div>
-        <div data-testid="day-streak" data-streak={streak} data-hot={hot} title={isRu ? 'Серия дней подряд' : 'Daily streak'} className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold ${hot ? 'border-orange-400/60 bg-orange-500/15 text-orange-400 shadow-[0_0_18px_rgba(251,146,60,0.35)]' : 'border-komaru-border bg-komaru-bg text-komaru-textMuted'}`}>
-          <Flame className={`h-5 w-5 ${hot ? 'animate-pulse text-orange-400' : ''}`} fill={hot ? 'currentColor' : 'none'} />
-          {streak} {isRu ? (streak % 10 === 1 && streak % 100 !== 11 ? 'день' : streak % 10 >= 2 && streak % 10 <= 4 && (streak % 100 < 12 || streak % 100 > 14) ? 'дня' : 'дней') : (streak === 1 ? 'day' : 'days')}
+        <div
+          data-testid="day-streak"
+          data-streak={streak}
+          data-hot={hot}
+          title={isRu ? 'Серия дней подряд' : 'Daily streak'}
+          className={`flex items-center gap-2.5 rounded-2xl border px-4 py-2 text-sm font-bold ${hot ? 'border-orange-400/60 bg-orange-500/15 text-orange-400 shadow-[0_0_18px_rgba(251,146,60,0.35)]' : 'border-komaru-border bg-komaru-bg text-komaru-textMuted'}`}
+        >
+          {streak >= 3 ? <StreakFlame days={streak} /> : <Flame className={`h-5 w-5 ${hot ? 'animate-pulse text-orange-400' : ''}`} fill={hot ? 'currentColor' : 'none'} />}
+          <span className="flex flex-col leading-tight">
+            <span className="text-base">{streak}</span>
+            <span className="text-[11px] font-medium opacity-80">{isRu ? (streak % 10 === 1 && streak % 100 !== 11 ? 'день подряд' : streak % 10 >= 2 && streak % 10 <= 4 && (streak % 100 < 12 || streak % 100 > 14) ? 'дня подряд' : 'дней подряд') : (streak === 1 ? 'day streak' : 'days streak')}</span>
+          </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {cards.map(card => {
-          const CardIcon = card.icon
-          return (
-            <button key={card.id} type="button" data-testid={`play-mode-${card.id}`} onClick={card.onClick} className="card group relative flex items-center gap-4 p-5 text-left transition-colors hover:border-komaru-accent/60 hover:bg-komaru-accent/5">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-komaru-accent/15 text-komaru-accent"><CardIcon className="h-7 w-7" /></span>
-              <span className="min-w-0">
-                <span className="flex items-center gap-2 text-lg font-bold text-komaru-text">{card.title}{card.soon && <span className="rounded-full bg-komaru-accent/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-komaru-accent">{isRu ? 'скоро' : 'soon'}</span>}</span>
-                <span className="mt-0.5 block text-sm text-komaru-textMuted">{card.description}</span>
-              </span>
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <section data-testid="game-archive" className="card overflow-hidden">
-          <div className="border-b border-komaru-border p-4"><h2 className="font-semibold text-komaru-text">{isRu ? 'Архив партий' : 'Game archive'}</h2></div>
-          {archive.length ? (
-            <ul className="divide-y divide-komaru-border/60">
-              {archive.slice(0, 8).map(item => {
-                const chip = outcomeChip[item.outcome] || outcomeChip.draw
-                return (
-                  <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${chip.cls}`}>{chip.label}</span>
-                    <span className="min-w-0 flex-1 truncate font-medium text-komaru-text">{item.opponent || (isRu ? 'Соперник' : 'Opponent')}{item.opponentRating ? ` (${item.opponentRating})` : ''}</span>
-                    <span className="text-komaru-textMuted">{isRu ? 'Точность' : 'Accuracy'}: {item.accuracy != null ? `${Number(item.accuracy).toFixed(1)}%` : '—'}</span>
-                    <span className="text-komaru-textMuted">{new Date(item.date).toLocaleDateString(lang, DATE_FORMAT)}</span>
-                    <button type="button" disabled={!item.pgn} onClick={() => onReport(item)} className="btn-outline px-3 py-1.5 text-xs"><FileText className="mr-1 inline h-3.5 w-3.5" />{isRu ? 'Отчёт' : 'Report'}</button>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : <p className="p-6 text-center text-sm text-komaru-textMuted">{isRu ? 'Здесь появятся ваши сыгранные партии с точностью и отчётом.' : 'Your finished games will appear here.'}</p>}
-        </section>
-        <section data-testid="daily-puzzle-card" className="card flex flex-col justify-between gap-4 p-5">
+      {/* Hero: live board preview + mode cards */}
+      <div className="komaru-play-home">
+        <section className="komaru-play-home__preview card flex flex-col gap-5 p-5">
           <div>
-            <h2 className="flex items-center gap-2 font-semibold text-komaru-text"><CalendarDays className="h-5 w-5 text-komaru-accent" />{isRu ? 'Задача дня' : 'Daily puzzle'}</h2>
-            <p className="mt-2 text-sm text-komaru-textMuted">{isRu ? 'Новая тактическая задача каждый день. Решите её, чтобы продлить серию.' : 'A new tactic every day.'}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-komaru-accent">KomaruChess</p>
+            <h1 className="komaru-play-hero-title mt-2 text-komaru-text">{isRu ? 'Играйте в шахматы. Онлайн и с ботами.' : 'Play chess. Online and vs bots.'}</h1>
+            <p className="mt-2 text-sm text-komaru-textMuted">{isRu ? 'Крупная доска, честная оценка ходов, боты на любой уровень и живые партии с друзьями.' : 'A large board, honest move review, bots for every level and live games with friends.'}</p>
           </div>
-          <button type="button" onClick={onDailyPuzzle} className="btn-primary flex items-center justify-center gap-2"><Puzzle className="h-4 w-4" />{isRu ? 'Решить' : 'Solve'}</button>
+          <PlayBoardPreview />
+        </section>
+
+        <section className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {cards.map(card => {
+              const CardIcon = card.icon
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  data-testid={`play-mode-${card.id}`}
+                  onClick={card.onClick}
+                  className="komaru-mode-card group relative flex items-center gap-4 p-5 text-left"
+                >
+                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-komaru-accent/15 text-komaru-accent transition-transform duration-200 group-hover:scale-105"><CardIcon className="h-7 w-7" /></span>
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-2 text-lg font-bold text-komaru-text">{card.title}{card.soon && <span className="rounded-full bg-komaru-accent/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-komaru-accent">{isRu ? 'скоро' : 'soon'}</span>}</span>
+                    <span className="mt-0.5 block text-sm text-komaru-textMuted">{card.description}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
+            <section data-testid="game-archive" className="card overflow-hidden">
+              <div className="border-b border-komaru-border p-4"><h2 className="font-semibold text-komaru-text">{isRu ? 'Архив партий' : 'Game archive'}</h2></div>
+              {archive.length ? (
+                <ul className="divide-y divide-komaru-border/60">
+                  {archive.slice(0, 8).map(item => {
+                    const chip = outcomeChip[item.outcome] || outcomeChip.draw
+                    return (
+                      <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${chip.cls}`}>{chip.label}</span>
+                        <span className="min-w-0 flex-1 truncate font-medium text-komaru-text">{item.opponent || (isRu ? 'Соперник' : 'Opponent')}{item.opponentRating ? ` (${item.opponentRating})` : ''}</span>
+                        <span className="text-komaru-textMuted">{isRu ? 'Точность' : 'Accuracy'}: {item.accuracy != null ? `${Number(item.accuracy).toFixed(1)}%` : '—'}</span>
+                        <span className="text-komaru-textMuted">{new Date(item.date).toLocaleDateString(lang, DATE_FORMAT)}</span>
+                        <button type="button" disabled={!item.pgn} onClick={() => onReport(item)} className="btn-outline px-3 py-1.5 text-xs"><FileText className="mr-1 inline h-3.5 w-3.5" />{isRu ? 'Отчёт' : 'Report'}</button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : <p className="p-6 text-center text-sm text-komaru-textMuted">{isRu ? 'Здесь появятся ваши сыгранные партии с точностью и отчётом.' : 'Your finished games will appear here.'}</p>}
+            </section>
+            <section data-testid="daily-puzzle-card" className="card flex flex-col justify-between gap-4 p-5">
+              <div>
+                <h2 className="flex items-center gap-2 font-semibold text-komaru-text"><CalendarDays className="h-5 w-5 text-komaru-accent" />{isRu ? 'Задача дня' : 'Daily puzzle'}</h2>
+                <p className="mt-2 text-sm text-komaru-textMuted">{isRu ? 'Новая тактическая задача каждый день. Решите её, чтобы продлить серию.' : 'A new tactic every day.'}</p>
+              </div>
+              <button type="button" onClick={onDailyPuzzle} className="btn-primary flex items-center justify-center gap-2"><Puzzle className="h-4 w-4" />{isRu ? 'Решить' : 'Solve'}</button>
+            </section>
+          </div>
         </section>
       </div>
     </div>

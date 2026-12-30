@@ -168,6 +168,10 @@ class ApiClient {
     return this.request(`/api/friends/request/${requestId}/reject`, { method: 'POST' })
   }
 
+  async removeFriend(friendId) {
+    return this.request(`/api/friends/${friendId}`, { method: 'DELETE' })
+  }
+
   // Games
   async createGame(timeControl, mode, friendId) {
     return this.request('/api/games', {

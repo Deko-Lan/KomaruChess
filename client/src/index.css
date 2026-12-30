@@ -11,13 +11,17 @@
 /* CSS Variables for theming */
 :root {
   /* Dark theme (default) */
-  --komaru-bg: #0B0D10;
-  --komaru-bg-rgb: 11 13 16;
-  --komaru-sbg: #0B0D10;
-  --komaru-card: #14181F;
-  --komaru-card-rgb: 20 24 31;
-  --komaru-border: #1E293B;
-  --komaru-border-rgb: 30 41 59;
+  --komaru-bg: #07090e;
+  --komaru-bg-rgb: 7 9 14;
+  --komaru-bg-alt: #0b0e14;
+  --komaru-sbg: #0b0e14;
+  --komaru-card: #111622;
+  --komaru-card-rgb: 17 22 34;
+  --komaru-card-raised: #161d2c;
+  --komaru-border: rgba(255, 255, 255, 0.08);
+  --komaru-border-rgb: 255 255 255;
+  --komaru-card-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.85), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --komaru-radius: 14px;
   --komaru-accent: #00B4D8;
   --komaru-accent-rgb: 0 180 216;
   --komaru-accent-hover: #90E0EF;
@@ -32,8 +36,8 @@
   --komaru-text-muted-rgb: 148 163 184;
   --komaru-text-dim: #64748B;
   --komaru-text-dim-rgb: 100 116 139;
-  --komaru-input-bg: #14181F;
-  --komaru-hover-bg: #1E293B;
+  --komaru-input-bg: #0d121c;
+  --komaru-hover-bg: rgba(255, 255, 255, 0.06);
   --komaru-shadow: rgba(0, 0, 0, 0.3);
   --komaru-board-light: #E0F2FE;
   --komaru-board-dark: #0284C7;
@@ -79,6 +83,8 @@
 /* Body and base */
 body {
   font-family: var(--font-family);
+  font-weight: var(--font-weight-interface, 400);
+  font-style: var(--font-style-interface, normal);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--komaru-bg);
@@ -125,6 +131,14 @@ body { min-height: 100vh; min-height: 100dvh; }
 [data-theme="light"] .bg-komaru-bg { background-color: #F1F5F9; }
 [data-theme="light"] .bg-komaru-sbg { background-color: #FFFFFF; }
 [data-theme="light"] .border-komaru-border { border-color: #E2E8F0; }
+[data-theme="light"] .card,
+[data-theme="light"] .card-hover,
+[data-theme="light"] .komaru-mode-card {
+  background: #FFFFFF;
+  border-color: #E2E8F0;
+  box-shadow: 0 12px 30px -24px rgba(15, 23, 42, 0.35);
+}
+[data-theme="light"] .komaru-popover { box-shadow: 0 22px 48px -20px rgba(15, 23, 42, 0.35); }
 [data-theme="light"] .komaru-sidebar .text-komaru-accent { color: #0369A1 !important; }
 [data-theme="light"] .komaru-sidebar .text-amber-400 { color: #92400E !important; }
 [data-theme="light"] .komaru-sidebar .text-red-400 { color: #B91C1C !important; }
@@ -287,22 +301,22 @@ body { min-height: 100vh; min-height: 100dvh; }
   }
 
   .card {
-    background-color: var(--komaru-card);
+    background: linear-gradient(180deg, var(--komaru-card-raised, #161d2c) 0%, var(--komaru-card) 100%);
     border: 1px solid var(--komaru-border);
-    border-radius: 0.75rem;
+    border-radius: var(--komaru-radius, 14px);
     padding: 1.5rem;
-    box-shadow: 0 10px 15px -3px var(--komaru-shadow), 0 4px 6px -2px var(--komaru-shadow);
-    transition: all 0.2s ease-in-out;
+    box-shadow: var(--komaru-card-shadow, 0 10px 15px -3px var(--komaru-shadow));
+    transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
   }
   .card-hover {
-    background-color: var(--komaru-card);
+    background: linear-gradient(180deg, var(--komaru-card-raised, #161d2c) 0%, var(--komaru-card) 100%);
     border: 1px solid var(--komaru-border);
-    border-radius: 0.75rem;
+    border-radius: var(--komaru-radius, 14px);
     padding: 1.5rem;
-    box-shadow: 0 10px 15px -3px var(--komaru-shadow), 0 4px 6px -2px var(--komaru-shadow);
-    transition: all 0.2s;
+    box-shadow: var(--komaru-card-shadow, 0 10px 15px -3px var(--komaru-shadow));
+    transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
   }
-  .card-hover:hover { border-color: rgba(0, 180, 216, 0.5); }
+  .card-hover:hover { border-color: rgba(0, 180, 216, 0.5); transform: translateY(-1px); }
 
   .board-square-light {
     background-color: var(--komaru-board-light);
@@ -394,11 +408,78 @@ body { min-height: 100vh; min-height: 100dvh; }
 
   .komaru-board-preview {
     width: 100%;
-    max-width: 360px;
+    max-width: 460px;
     aspect-ratio: 1 / 1;
     align-self: center;
     flex-shrink: 0;
     margin: 0 auto;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.85);
+  }
+
+  /* Primary board frame: large, responsive, never causes layout jump. */
+  .komaru-board-frame {
+    width: min(84vh, 780px, 100%);
+    max-width: 100%;
+    aspect-ratio: 1 / 1;
+    margin: 0 auto;
+  }
+
+  /* Play home hero grid */
+  .komaru-play-home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+  @media (min-width: 1100px) {
+    .komaru-play-home {
+      grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+    }
+    .komaru-play-home__preview {
+      position: sticky;
+      top: 84px;
+    }
+  }
+  .komaru-play-hero-title {
+    font-size: clamp(1.9rem, 3.2vw, 2.9rem);
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .komaru-mode-card {
+    background: linear-gradient(180deg, var(--komaru-card-raised, #161d2c), var(--komaru-card));
+    border: 1px solid var(--komaru-border);
+    border-radius: 16px;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .komaru-mode-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(var(--komaru-accent-rgb), 0.55);
+    box-shadow: 0 18px 40px -22px rgba(var(--komaru-accent-rgb), 0.65);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .komaru-mode-card, .card, .card-hover { transition: none; transform: none !important; }
+  }
+  .komaru-popover {
+    animation: komaru-pop-in 160ms cubic-bezier(.2, .9, .3, 1) both;
+    transform-origin: bottom left;
+  }
+  @keyframes komaru-pop-in {
+    from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.97); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  }
+  .komaru-drawer-item {
+    transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  }
+  .komaru-drawer-item:hover { transform: translateX(2px); }
+  .komaru-sidebar-flyout {
+    animation: komaru-flyout 140ms ease-out both;
+  }
+  @keyframes komaru-flyout {
+    from { opacity: 0; transform: translate3d(-6px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
 
   .scrollbar-thin {
@@ -442,92 +523,15 @@ body { min-height: 100vh; min-height: 100dvh; background-color: var(--komaru-bg,
 }
 .komaru-no-transitions .komaru-page-enter { animation: none; }
 
-/* ===== v13: streak flame widget ===== */
-@keyframes flame-stripe-1 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-2 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-3 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-4 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-5 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-6 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-7 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-8 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-9 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-10 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-11 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-12 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-13 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-14 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-15 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-@keyframes flame-stripe-16 { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
-
-.streak-flame {
-  display: inline-block;
-  position: relative;
-  width: 32px;
-  height: 32px;
-}
-.streak-flame svg {
-  width: 100%;
-  height: 100%;
-}
-.streak-flame .flame-layer {
-  position: absolute;
-  border-radius: 50%;
-  opacity: 0;
-  animation: flame-stripe-1 550ms ease-out forwards;
-  transform-origin: center;
-}
-.streak-flame .flame-layer-2 { animation-delay: 70ms; }
-.streak-flame .flame-layer-3 { animation-delay: 140ms; }
-.streak-flame .flame-layer-4 { animation-delay: 210ms; }
-.streak-flame .flame-layer-5 { animation-delay: 280ms; }
-.streak-flame .flame-layer-6 { animation-delay: 350ms; }
-.streak-flame .flame-layer-7 { animation-delay: 420ms; }
-.streak-flame .flame-layer-8 { animation-delay: 490ms; }
-.streak-flame .flame-layer-9 { animation-delay: 560ms; }
-.streak-flame .flame-layer-10 { animation-delay: 630ms; }
-.streak-flame .flame-layer-11 { animation-delay: 700ms; }
-.streak-flame .flame-layer-12 { animation-delay: 770ms; }
-.streak-flame .flame-layer-13 { animation-delay: 840ms; }
-.streak-flame .flame-layer-14 { animation-delay: 910ms; }
-.streak-flame .flame-layer-15 { animation-delay: 980ms; }
-.streak-flame .flame-layer-16 { animation-delay: 1050ms; }
-.streak-flame .peaceful-pawn {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  background: white;
-  border-radius: 50%;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-}
-
-/* Streak colors - 16 stages */
-.streak-flame .stage-3 { fill: #FACC15; }     /* Yellow - 3 days */
-.streak-flame .stage-4 { fill: #F9A825; }     /* Peach - 4 days */
-.streak-flame .stage-5 { fill: #F97316; }     /* Orange - 5 days */
-.streak-flame .stage-6 { fill: #EA580C; }     /* Orange-red - 6 days */
-.streak-flame .stage-7 { fill: #DC2626; }     /* Red - 7 days */
-.streak-flame .stage-8 { fill: #991B1B; }     /* Bordo - 8 days */
-.streak-flame .stage-9 { fill: #7F1D1D; }     /* Dark red - 9 days */
-.streak-flame .stage-10 { fill: #06B6D4; }    /* Neon blue/purple - 700+ */
-.streak-flame .stage-11 { fill: #8B5CF6; }    /* Purple */
-.streak-flame .stage-12 { fill: #EC4899; }    /* Pink/mauve - 800+ */
-.streak-flame .stage-13 { fill: #14B8A6; }    /* Teal/mint - 900+ */
-.streak-flame .stage-14 { fill: #059669; }    /* Emerald green - 1000+ */
-.streak-flame .stage-15 { fill: #10B981; }    /* Green */
-.streak-flame .pewter { fill: #64748B; }      /* Default/low */
-
-/* Base layers */
-.streak-flame .layer-1 { fill: #FFED4A; }
-.streak-flame .layer-2 { fill: #FBBF24; }
-.streak-flame .layer-3 { fill: #F97316; }
-.streak-flame .layer-4 { fill: #EF4444; }
-.streak-flame .layer-5 { fill: #DC2626; }
-.streak-flame .layer-6 { fill: #BF1E45; }
-.streak-flame .layer-7 { fill: #EC4899; }
-.streak-flame .layer-8 { fill: #8B5CF6; }
+/* ===== v13: streak flame widget (16 stages) ===== */
+@keyframes flame-sway { 0%,100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.035) rotate(-1.2deg); } }
+.streak-flame { display: inline-block; position: relative; flex-shrink: 0; }
+.streak-flame svg { width: 100%; height: 100%; overflow: visible; }
+.streak-flame .flame-layer { transform-box: fill-box; transform-origin: 50% 100%; animation: flame-sway 2.2s ease-in-out infinite; }
+.streak-flame .flame-mid { animation-delay: .35s; }
+.streak-flame .flame-inner { animation-delay: .7s; }
+.streak-flame .peaceful-pawn { filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); }
+@media (prefers-reduced-motion: reduce) { .streak-flame .flame-layer { animation: none; } }
 
 /* Tooltip for collapsed sidebar */
 .tooltip-text {

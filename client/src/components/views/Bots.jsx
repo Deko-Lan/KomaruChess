@@ -507,7 +507,7 @@ export default function BotsView({ socket, user, onNavigate }) {
     // Schedule first bot move if bot plays white (player has black) - 150ms delay
     if (bot && resolvedColor === 'b') {
       setThinking(true)
-      localBotEngine.makeBotMoveLocal(bot)
+      localBotEngine.makeBotMoveLocal(bot, selectedTimeControl)
     }
 
   }, [selectedColor, selectedTimeControl, localBotEngine, gameMode, customFenValidation, selectedStartFen])
@@ -546,7 +546,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       localBotEngine.resetGame(restoredStartFen || selectedStartFen, restoredHistory || [])
       if (createChessGame(fen, { chess960: gameMode === 'chess960' }).turn() !== myColorRef.current) {
         setThinking(true)
-        localBotEngine.makeBotMoveLocal(selectedBot)
+        localBotEngine.makeBotMoveLocal(selectedBot, selectedTimeControl)
       }
       return
     }
@@ -578,7 +578,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       }
       setThinking(true)
       setClockRunning(false)
-      localBotEngine.makeBotMoveLocal(selectedBot)
+      localBotEngine.makeBotMoveLocal(selectedBot, selectedTimeControl)
     }
   }, [gameState, gameOver, thinking, selectedBot, localBotEngine, recordBotOutcome, gameMode, assistSettings.moveLabels, cancelPendingBotMove, selectedStartFen, selectedTimeControl.initial, requestMoveReport])
 
@@ -676,7 +676,7 @@ export default function BotsView({ socket, user, onNavigate }) {
       setGameState(initialFen)
       if (newColor === 'black') {
         setThinking(true)
-        localBotEngine.makeBotMoveLocal(selectedBot)
+        localBotEngine.makeBotMoveLocal(selectedBot, selectedTimeControl)
       }
     }
   }, [selectedBot, myColor, selectedTimeControl, localBotEngine, selectedStartFen])

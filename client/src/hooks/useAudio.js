@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getSavedAudioEnabled, getSavedAudioVolume, saveAudioEnabled as saveAudioPreference } from '../utils/audioSettings.js'
+import {
+  getAudioPrefs, getAudioTheme, getSavedAudioEnabled, getSavedAudioVolume,
+  saveAudioEnabled as saveAudioPreference,
+} from '../utils/audioSettings.js'
 
 let audioContext = null
 let impactNoiseBuffer = null
@@ -22,9 +25,10 @@ function getImpactNoiseBuffer(ctx) {
   return buffer
 }
 
-function playTone(frequency, duration, type = 'sine', volume = 0.1, delay = 0) {
+function playTone(frequency, duration, type = 'sine', volume = 0.1, delay = 0, forced = false) {
   volume *= getSavedAudioVolume()
   if (volume <= 0.0005) return
+  if (!forced && !getSavedAudioEnabled()) return
   try {
     const ctx = getAudioContext()
     if (ctx.state === 'suspended') ctx.resume()
@@ -42,9 +46,10 @@ function playTone(frequency, duration, type = 'sine', volume = 0.1, delay = 0) {
   } catch {}
 }
 
-function playWoodKnock(frequency = 185, volume = 0.12, delay = 0) {
+function playWoodKnock(frequency = 185, volume = 0.12, delay = 0, forced = false) {
   volume *= getSavedAudioVolume()
   if (volume <= 0.0005) return
+  if (!forced && !getSavedAudioEnabled()) return
   try {
     const ctx = getAudioContext()
     if (ctx.state === 'suspended') ctx.resume()
@@ -78,20 +83,21 @@ function playWoodKnock(frequency = 185, volume = 0.12, delay = 0) {
   } catch {}
 }
 
-// Game sounds are real recordings from /sounds/. If a file is missing or the browser refuses to play it,
-// the synthesised tone below is used instead, so the board is never silent.
+// Bundled recordings from /sounds/ are used by the Komaru and Chess.com themes.
+// Every other theme gets its own synthesized character below.
 export const GAME_SOUND_FILES = {
   move: '/sounds/chesss.mp3',
   capture: '/sounds/chess-com-capture.mp3',
   check: '/sounds/chess-com-check.mp3',
   start: '/sounds/lichess-beep.mp3',
+  search: '/sounds/lichess-beep.mp3',
   lowTime: '/sounds/1650.mp3',
 }
+
 const brokenSoundFiles = new Set()
 const soundTemplates = new Map()
 
-function playSoundFile(name, fallback, volume = 0.85) {
-  const source = GAME_SOUND_FILES[name]
+function playAudioSource(source, fallback, volume = 0.85, forced = false) {
   if (!source || brokenSoundFiles.has(source) || typeof Audio === 'undefined') { fallback(); return }
   try {
     let template = soundTemplates.get(source)
@@ -103,12 +109,66 @@ function playSoundFile(name, fallback, volume = 0.85) {
     }
     // A fresh element per play lets fast consecutive moves overlap instead of cutting each other off.
     const instance = template.cloneNode(true)
-    instance.volume = Math.min(1, volume * getSavedAudioVolume())
+    instance.volume = Math.min(1, volume * getSavedAudioVolume() * (forced ? 1 : 1))
     const attempt = instance.play()
-    if (attempt && typeof attempt.catch === 'function') attempt.catch(() => { if (brokenSoundFiles.has(source)) fallback() })
+    if (attempt && typeof attempt.catch === 'function') {
+      attempt.catch(() => { if (brokenSoundFiles.has(source)) fallback() })
+    }
   } catch {
     fallback()
   }
+}
+
+function synthFallback(slot, style, forced = false) {
+  if (style === 'wood') {
+    if (slot === 'capture') { playWoodKnock(128, 0.18, 0, forced); playWoodKnock(232, 0.08, 0.035, forced); return }
+    if (slot === 'check') { playWoodKnock(205, 0.13, 0, forced); playTone(880, 0.14, 'triangle', 0.075, 0.03, forced); return }
+    if (slot === 'lowTime') { playTone(1650, 0.06, 'square', 0.04, 0, forced); return }
+    if (slot === 'start' || slot === 'search') { playTone(659.25, 0.1, 'sine', 0.05, 0, forced); playTone(783.99, 0.12, 'sine', 0.05, 0.09, forced); return }
+    playWoodKnock(172, 0.14, 0, forced)
+    return
+  }
+  if (style === 'soft') {
+    if (slot === 'capture') { playWoodKnock(150, 0.1, 0, forced); playWoodKnock(210, 0.05, 0.03, forced); return }
+    if (slot === 'check') { playTone(740, 0.12, 'sine', 0.055, 0, forced); return }
+    if (slot === 'lowTime') { playTone(1320, 0.05, 'sine', 0.035, 0, forced); return }
+    if (slot === 'start' || slot === 'search') { playTone(523.25, 0.09, 'sine', 0.045, 0, forced); playTone(659.25, 0.1, 'sine', 0.045, 0.08, forced); return }
+    playWoodKnock(210, 0.075, 0, forced)
+    return
+  }
+  if (style === 'tournament') {
+    if (slot === 'capture') { playWoodKnock(140, 0.16, 0, forced); playWoodKnock(225, 0.075, 0.03, forced); return }
+    if (slot === 'check') { playTone(880, 0.12, 'square', 0.045, 0, forced); playTone(1108.73, 0.12, 'square', 0.045, 0.1, forced); return }
+    if (slot === 'lowTime') { playTone(1650, 0.07, 'square', 0.05, 0, forced); return }
+    if (slot === 'start' || slot === 'search') { playTone(880, 0.12, 'square', 0.05, 0, forced); playTone(660, 0.12, 'square', 0.05, 0.13, forced); return }
+    playWoodKnock(190, 0.12, 0, forced)
+    return
+  }
+  // komaru / chesscom
+  if (slot === 'capture') { playWoodKnock(142, 0.17, 0, forced); playWoodKnock(238, 0.075, 0.035, forced); return }
+  if (slot === 'check') { playTone(783.99, 0.15, 'triangle', 0.095, 0, forced); playTone(987.77, 0.15, 'triangle', 0.075, 0.08, forced); return }
+  if (slot === 'lowTime') { playTone(1650, 0.06, 'square', 0.04, 0, forced); return }
+  if (slot === 'start' || slot === 'search') { playTone(659.25, 0.1, 'sine', 0.05, 0, forced); playTone(783.99, 0.12, 'sine', 0.05, 0.09, forced); return }
+  playWoodKnock(190, 0.11, 0, forced)
+}
+
+function playSlot(slot, forced = false) {
+  if (!forced && !getSavedAudioEnabled()) return
+  const prefs = getAudioPrefs()
+  const theme = getAudioTheme(prefs.theme)
+  if (!forced && theme.mute) return
+  const source = prefs.custom[slot] || theme.files?.[slot] || null
+  const style = theme.synth || 'komaru'
+  const volume = slot === 'lowTime' ? 0.7 : slot === 'start' || slot === 'search' ? 0.8 : 0.9
+  playAudioSource(source, () => synthFallback(slot, style, forced), volume, forced)
+}
+
+// Used by Settings to preview a slot immediately, even while board sounds are muted.
+export function previewSoundSlot(slot) {
+  if (slot === 'move' && !getSavedAudioEnabled()) {
+    // still preview when the user explicitly clicks "Прослушать"
+  }
+  playSlot(slot, true)
 }
 
 export function useAudio() {
@@ -134,47 +194,62 @@ export function useAudio() {
     setEnabledState(nextValue)
   }, [])
 
-  const playMove = useCallback(() => {
-    if (enabledRef.current) playSoundFile('move', () => playWoodKnock(190, 0.11))
+  const canPlay = useCallback(() => {
+    if (!getSavedAudioEnabled()) return false
+    const prefs = getAudioPrefs()
+    return !getAudioTheme(prefs.theme).mute
   }, [])
+
+  const playMove = useCallback(() => {
+    if (!canPlay() || !getAudioPrefs().toggles.moveSounds) return
+    playSlot('move')
+  }, [canPlay])
 
   const playCapture = useCallback(() => {
-    if (!enabledRef.current) return
-    playSoundFile('capture', () => { playWoodKnock(142, 0.17); playWoodKnock(238, 0.075, 0.035) })
-  }, [])
+    if (!canPlay() || !getAudioPrefs().toggles.moveSounds) return
+    playSlot('capture')
+  }, [canPlay])
 
   const playCastle = useCallback(() => {
-    if (!enabledRef.current) return
-    playSoundFile('move', () => { playWoodKnock(205, 0.11); playWoodKnock(178, 0.105, 0.09) })
-  }, [])
+    if (!canPlay() || !getAudioPrefs().toggles.moveSounds) return
+    playSlot('move')
+  }, [canPlay])
 
   const playPremove = useCallback(() => {
-    if (enabledRef.current) playTone(740, 0.045, 'sine', 0.025)
-  }, [])
+    if (!canPlay() || !getAudioPrefs().toggles.premoves) return
+    playTone(740, 0.045, 'sine', 0.025)
+  }, [canPlay])
 
   const playGameStart = useCallback(() => {
-    if (!enabledRef.current) return
-    playSoundFile('start', () => { playTone(659.25, 0.1, 'sine', 0.05); playTone(783.99, 0.12, 'sine', 0.05, 0.09) })
-  }, [])
+    if (!canPlay()) return
+    playSlot('start')
+  }, [canPlay])
+
+  const playSearch = useCallback(() => {
+    if (!canPlay()) return
+    playSlot('search')
+  }, [canPlay])
 
   const playCheck = useCallback(() => {
-    if (!enabledRef.current) return
-    playSoundFile('check', () => { playTone(783.99, 0.15, 'triangle', 0.095); playTone(987.77, 0.15, 'triangle', 0.075, 0.08) })
-  }, [])
+    if (!canPlay() || !getAudioPrefs().toggles.moveSounds) return
+    playSlot('check')
+  }, [canPlay])
 
   const playPromotion = useCallback(() => {
-    if (!enabledRef.current) return
-    playSoundFile('move', () => { playWoodKnock(280, 0.12); playTone(659.25, 0.12, 'sine', 0.055, 0.045); playTone(880, 0.16, 'sine', 0.055, 0.11) })
-  }, [])
+    if (!canPlay() || !getAudioPrefs().toggles.moveSounds) return
+    playSlot('move')
+    playTone(659.25, 0.12, 'sine', 0.055, 0.045)
+    playTone(880, 0.16, 'sine', 0.055, 0.11)
+  }, [canPlay])
 
   // Ticking warning when the player has fewer than 10 seconds left.
   const playLowTime = useCallback(() => {
-    if (!enabledRef.current) return
-    playSoundFile('lowTime', () => playTone(1650, 0.06, 'square', 0.04), 0.7)
-  }, [])
+    if (!canPlay() || !getAudioPrefs().toggles.lowTime) return
+    playSlot('lowTime')
+  }, [canPlay])
 
   const playGameEnd = useCallback((won) => {
-    if (!enabledRef.current) return
+    if (!canPlay()) return
     if (won) {
       [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => playTone(frequency, 0.2, 'sine', 0.075, index * 0.1))
       playWoodKnock(210, 0.09, 0.32)
@@ -182,22 +257,22 @@ export function useAudio() {
       playTone(392, 0.3, 'sawtooth', 0.075)
       playTone(261.63, 0.4, 'sawtooth', 0.055, 0.15)
     }
-  }, [])
+  }, [canPlay])
 
   const playDraw = useCallback(() => {
-    if (!enabledRef.current) return
+    if (!canPlay()) return
     playTone(440, 0.2, 'sine', 0.07)
     playTone(440, 0.2, 'sine', 0.055, 0.15)
-  }, [])
+  }, [canPlay])
 
   const playNotification = useCallback(() => {
-    if (!enabledRef.current) return
+    if (!canPlay() || !getAudioPrefs().toggles.notifications) return
     playTone(880, 0.1, 'sine', 0.055)
     playTone(1108.73, 0.1, 'sine', 0.045, 0.06)
-  }, [])
+  }, [canPlay])
 
   const playError = useCallback(() => {
-    if (enabledRef.current) playTone(220, 0.2, 'square', 0.09)
+    if (canPlay()) playTone(220, 0.2, 'square', 0.09)
   }, [])
 
   return {
@@ -206,6 +281,7 @@ export function useAudio() {
     playCastle,
     playPremove,
     playGameStart,
+    playSearch,
     playCheck,
     playPromotion,
     playGameEnd,

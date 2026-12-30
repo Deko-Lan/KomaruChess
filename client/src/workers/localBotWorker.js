@@ -13,10 +13,11 @@ self.addEventListener('message', (event) => {
       return
     }
     if (type === 'analyze') {
-      // Two phases so the page shows something fast: a shallow pass first, then the deep pass.
-      const { lines = 3, depth = 10 } = event.data
-      self.postMessage({ requestId, type, phase: 'quick', analysis: analyzePositionLines(fen, { lines, depth: 4, maxTimeMs: 200, pvPlies: 3, chess960 }) })
-      self.postMessage({ requestId, type, phase: 'final', analysis: analyzePositionLines(fen, { lines, depth, maxTimeMs: 1400, pvPlies: 6, chess960 }) })
+      // Two phases so the page shows something fast: 4 plies first, then the 6-ply pass with quiescence.
+      const { lines = 3, depth = 6 } = event.data
+      const finalDepth = Math.max(4, Math.min(6, Number(depth) || 6))
+      self.postMessage({ requestId, type, phase: 'quick', analysis: analyzePositionLines(fen, { lines, depth: 4, maxTimeMs: 250, pvPlies: 3, chess960 }) })
+      self.postMessage({ requestId, type, phase: 'final', analysis: analyzePositionLines(fen, { lines, depth: finalDepth, maxTimeMs: 1400, pvPlies: 6, chess960 }) })
       return
     }
     const normalizedStartFen = startFen && !['start', 'startpos'].includes(startFen) ? startFen : undefined

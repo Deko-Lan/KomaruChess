@@ -53,9 +53,9 @@ function Header({
             <Menu className="h-6 w-6" />
           </button>
           <button
-            onClick={() => {
-              onNavigate && onNavigate('/')
-            }}
+            type="button"
+            data-testid="header-logo"
+            onClick={() => onNavigate?.('play')}
             className="flex items-center gap-2 hover:opacity-95 transition-opacity text-left group cursor-pointer focus:outline-none"
             aria-label="KomaruChess Home"
           >
@@ -71,13 +71,19 @@ function Header({
           {/* Language Switcher */}
           <div className="relative" ref={langMenuRef}>
             <button
+              type="button"
+              data-testid="header-language"
               onClick={() => setLangMenuOpen(!langMenuOpen)}
-              className="flex items-center gap-1.5 px-2 py-2 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors text-[var(--komaru-text)]"
+              className="flex items-center gap-1.5 rounded-lg px-2 py-2 text-[var(--komaru-text)] transition-colors hover:bg-[var(--komaru-hover-bg)]"
               aria-label="Language / Язык"
               aria-expanded={langMenuOpen}
               title={LANGUAGES.find(l => l.code === lang)?.label || 'Language'}
             >
               <CountryFlag code={LANGUAGE_FLAG_CODES[lang]} className="h-4 w-6" />
+              <span className="hidden text-xs font-medium text-[var(--komaru-text-muted)] sm:inline">
+                {lang === 'ru' ? 'Язык:' : lang === 'vi' ? 'Ngôn ngữ:' : 'Language:'}{' '}
+                <span className="text-[var(--komaru-text)]">{LANGUAGES.find(l => l.code === lang)?.label || lang}</span>
+              </span>
               <ChevronDown className="w-3.5 h-3.5 text-[var(--komaru-text-muted)]" />
             </button>
             {langMenuOpen && (
@@ -115,12 +121,18 @@ function Header({
 
           {/* User Profile in Top-Right Corner - compact, always visible on desktop */}
           {user && (
-            <div className="flex items-center gap-2 px-3 py-1 rounded-lg hover:bg-[var(--komaru-hover-bg)] transition-colors">
-              {user.avatar ? <img src={user.avatar} alt={user.username || 'Профиль'} className="w-8 h-8 rounded-full object-cover" /> : <span className="w-8 h-8 rounded-full bg-[var(--komaru-accent)]/15 text-[var(--komaru-accent)] flex items-center justify-center font-bold">{user.username?.[0]?.toUpperCase() || '?'}</span>}
-              <span className="text-sm font-medium text-[var(--komaru-text)]">{user.username}</span>
+            <button
+              type="button"
+              data-testid="header-profile"
+              onClick={() => onNavigate?.('profile')}
+              className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-[var(--komaru-hover-bg)]"
+              title={lang === 'ru' ? 'Открыть профиль' : 'Open profile'}
+            >
+              {user.avatar ? <img src={user.avatar} alt={user.username || 'Профиль'} className="h-8 w-8 rounded-full object-cover" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--komaru-accent)]/15 font-bold text-[var(--komaru-accent)]">{user.username?.[0]?.toUpperCase() || '?'}</span>}
+              <span className="hidden text-sm font-medium text-[var(--komaru-text)] sm:inline">{user.username}</span>
               {user.country && user.country !== 'ANON' && <CountryFlag code={user.country} className="h-3.5 w-5" />}
               {(user.isCrownAdmin || user.isCreator || (user.role && user.role !== 'user')) && <Crown className="w-4 h-4 text-[var(--komaru-accent)]" aria-label="Роль администратора" />}
-            </div>
+            </button>
           )}
 
           {/* Notifications Bell */}

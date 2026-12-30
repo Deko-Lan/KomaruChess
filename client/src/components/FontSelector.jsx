@@ -1,84 +1,45 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useEffect, useState } from 'react'
+import { Check, Type } from 'lucide-react'
+import { FONT_DEFINITIONS, applyFont, getSavedFont, saveFont } from '../utils/fontSettings'
 
-// Web fonts mapping - using Google Fonts and system fonts
-const FONT_DEFINITIONS = {
-  'standard': {
-    name: 'Стандартный (Inter / Manrope)',
-    description: 'Профессиональный сANS шрифт с хорошей читаемостью',
-    fonts: ["'Inter'", "'Manrope'", 'system-ui', '-apple-system', 'sans-serif'],
-    category: 'primary'
-  },
-  'pixel': {
-    name: 'Пиксельный (Minecraft / Press Start 2P)',
-    description: 'Реtro пиксель-шрифт для уникального вида',
-    fonts: ["'Press Start 2P'", "'Silkscreen'", "'Minecraft'", 'cursive'],
-    category: 'fun'
-  },
-  'bold': {
-    name: 'Жирный (Bold Sans)',
-    description: 'Крупный жирный sans-serif для максимальной читаемости',
-    fonts: ["'Inter Bold'", "'Nunito Bold'", 'system-ui', '-apple-system', 'sans-serif'],
-    category: 'primary'
-  },
-  'serif': {
-    name: 'С засечками (Serif)',
-    description: 'Классический с засечками для элегантного вида',
-    fonts: ["'Merriweather'", "'EB Garamond'", 'serif', 'Georgia', 'Times New Roman'],
-    category: 'elegant'
-  },
-  'italic': {
-    name: 'Курсивный (Italic)',
-    description: 'Наклонный стиль для акцентных элементов',
-    fonts: ["'Inter Italic'", "'Cormorant Italic'", 'cursive', 'serif'],
-    category: 'accent'
-  },
-  'monospace': {
-    name: 'Моноширинный (Monospace)',
-    description: 'Код-стиль шрифт для меню и интерфейса',
-    fonts: ["'JetBrains Mono'", "'Fira Mono'", "'Courier New'", 'monospace'],
-    category: 'technical'
-  },
-  'script': {
-    name: 'Рукописный (Script)',
-    description: 'Кириллический рукописный стиль',
-    fonts: ["'Kaushan Script'", "'Playfair Display'", 'cursive', 'sans-serif'],
-    category: 'decorative'
+// Interface font picker. Applies instantly to the whole site and persists locally.
+export default function FontSelector({ onFontChange, compact = false }) {
+  const [selectedFont, setSelectedFont] = useState(getSavedFont)
+
+  useEffect(() => { applyFont(getSavedFont()) }, [])
+
+  const choose = (key) => {
+    const next = saveFont(key)
+    setSelectedFont(next)
+    onFontChange?.(next)
   }
+
+  return (
+    <div data-testid="font-selector" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      {Object.entries(FONT_DEFINITIONS).map(([key, def]) => {
+        const active = selectedFont === key
+        return (
+          <button
+            key={key}
+            type="button"
+            data-testid={`font-option-${key}`}
+            aria-pressed={active}
+            onClick={() => choose(key)}
+            className={`flex min-w-0 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-all ${active ? 'border-komaru-accent bg-komaru-accent/10' : 'border-komaru-border bg-komaru-bg hover:border-komaru-accent/50'}`}
+          >
+            <span className="min-w-0">
+              <span className="flex items-center gap-2 text-sm font-semibold text-komaru-text" style={{ fontFamily: def.fonts.join(', '), fontStyle: def.italic ? 'italic' : 'normal' }}>
+                <Type className="h-4 w-4 shrink-0 text-komaru-accent" />
+                {def.label}
+              </span>
+              {!compact && <span className="mt-0.5 block truncate text-xs text-komaru-textMuted">{def.hint}</span>}
+            </span>
+            {active && <Check className="h-4 w-4 shrink-0 text-komaru-accent" />}
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
-export default function FontSelector({ onFontChange }) {
-  const [selectedFont, setSelectedFont] = useState(() => {
-    // Check localStorage first, then default
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('komaru_font')
-      if (saved && FONT_DEFINITIONS[saved]) return saved
-    }
-    return 'standard'
-  })
-
-  const handleFontChange = useCallback((fontKey) => {
-    setSelectedFont(fontKey)
-    if (onFontChange) onFontChange(fontKey)
-  }, [onFontChange])
-
-  // Apply fonts to document
-  useEffect(() => {
-    const fontDef = FONT_DEFINITIONS[selectedFont]
-    if (fontDef) {
-      const fontFamily = fontDef.fonts.join(', ')
-      document.documentElement.style.setProperty('--font-family', fontFamily)
-      // Also set as inline style for immediate application
-      document.body.style.fontFamily = fontFamily
-      
-      // Save to localStorage
-      try {
-        localStorage.setItem('komaru_font', selectedFont)
-      } catch {}
-    }
-  }, [selectedFont])
-
-  return null // We'll integrate this into Settings.jsx directly
-}
-
-// Export font definitions for use in Settings
 export { FONT_DEFINITIONS }

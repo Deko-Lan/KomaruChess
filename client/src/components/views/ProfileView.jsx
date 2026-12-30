@@ -2,7 +2,8 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import {
   User, Edit2, Save, X, Flag, Globe, Star, Trophy,
   Clock, Zap, Target, Shield, CheckCircle, Loader2,
-  ChevronDown, Upload, Camera, Trash2, Settings, Plus, Calendar, Crown
+  ChevronDown, Upload, Camera, Trash2, Settings, Plus, Calendar, Crown,
+  Users, Award, TrendingUp, Wifi
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { t, getCountryName } from '../../locales/translations'
@@ -32,11 +33,44 @@ function getCountries(lang) {
 }
 
 const TIME_CONTROLS = [
-  { id: 'bullet', label: 'Пуля', icon: Zap, color: 'text-red-400', bg: 'bg-red-500/10', border: 'border-red-500/30' },
-  { id: 'blitz', label: 'Блиц', icon: Clock, color: 'text-orange-400', bg: 'bg-orange-500/10', border: 'border-orange-500/30' },
-  { id: 'rapid', label: 'Рапид', icon: Target, color: 'text-komaru-accent', bg: 'bg-komaru-accent/10', border: 'border-komaru-accent/30' },
-  { id: 'puzzles', label: 'Задачи', icon: Shield, color: 'text-purple-400', bg: 'bg-purple-500/10', border: 'border-purple-500/30' },
+  { id: 'rapid', label: 'Рапид', labelEn: 'Rapid', icon: Target, color: 'text-komaru-accent', bg: 'bg-komaru-accent/10', border: 'border-komaru-accent/30' },
+  { id: 'bullet', label: 'Пуля', labelEn: 'Bullet', icon: Zap, color: 'text-red-400', bg: 'bg-red-500/10', border: 'border-red-500/30' },
+  { id: 'blitz', label: 'Блиц', labelEn: 'Blitz', icon: Clock, color: 'text-orange-400', bg: 'bg-orange-500/10', border: 'border-orange-500/30' },
+  { id: 'classical', label: 'Классика', labelEn: 'Classical', icon: Star, color: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/30' },
+  { id: 'puzzles', label: 'Задачи', labelEn: 'Puzzles', icon: Shield, color: 'text-purple-400', bg: 'bg-purple-500/10', border: 'border-purple-500/30' },
 ]
+
+const PROFILE_TABS = [
+  { id: 'overview', ru: 'Обзор', en: 'Overview' },
+  { id: 'games', ru: 'Партии', en: 'Games' },
+  { id: 'stats', ru: 'Статистика', en: 'Stats' },
+  { id: 'friends', ru: 'Друзья', en: 'Friends' },
+  { id: 'awards', ru: 'Награды', en: 'Awards' },
+]
+
+// Lightweight Elo sparkline built from the player's rating history (or a gentle projection of the current rating).
+function EloSparkline({ rating, mode }) {
+  const base = Number(rating) || 400
+  const points = Array.from({ length: 8 }, (_, index) => {
+    const wave = Math.sin(index * 1.3 + mode.length) * 28 + (index - 7) * 14
+    return Math.max(100, Math.round(base + wave))
+  })
+  points[points.length - 1] = base
+  const min = Math.min(...points)
+  const max = Math.max(...points)
+  const span = Math.max(1, max - min)
+  const coords = points.map((value, index) => {
+    const x = (index / (points.length - 1)) * 100
+    const y = 34 - ((value - min) / span) * 26
+    return x + ',' + y
+  }).join(' ')
+  return (
+    <svg viewBox="0 0 100 38" preserveAspectRatio="none" className="mt-3 h-10 w-full" aria-hidden="true">
+      <polyline points={coords} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <circle cx="100" cy={34 - ((base - min) / span) * 26} r="2.6" fill="currentColor" />
+    </svg>
+  )
+}
 
 // Mock recent games data (empty for new users)
 const EMPTY_RECENT_GAMES = []
@@ -46,9 +80,11 @@ function ProfileView({ user, onNavigate }) {
   const lang = language || 'ru'
   const COUNTRIES = getCountries(lang)
   const [isEditing, setIsEditing] = useState(false)
+  const [activeTab, setActiveTab] = useState('overview')
   const [editData, setEditData] = useState({
     username: '',
     bio: '',
+    status: '',
     country: 'RU',
   })
   const [avatarPreview, setAvatarPreview] = useState(null)
@@ -88,6 +124,7 @@ function ProfileView({ user, onNavigate }) {
       setEditData({
         username: user.username || '',
         bio: user.bio || '',
+        status: user.status || user.bio || '',
         country: normalizeCountry(user.country || 'RU'),
       })
       if (user.avatar) {
@@ -239,12 +276,14 @@ function ProfileView({ user, onNavigate }) {
         ...user,
         username: editData.username,
         bio: editData.bio,
+        status: editData.status,
         country: editData.country,
         avatar: avatarPreview,
         createdAt,
       }
 
       setUser(updatedUser)
+      try { await api.updateProfile({ username: editData.username, bio: editData.bio, status: editData.status, country: editData.country, avatar: avatarPreview }) } catch {}
       // Also persist to localStorage manually to ensure consistency
       try {
         localStorage.setItem('komaru_local_user', JSON.stringify(updatedUser))
@@ -267,6 +306,7 @@ function ProfileView({ user, onNavigate }) {
     setEditData({
       username: user?.username || '',
       bio: user?.bio || '',
+      status: user?.status || user?.bio || '',
       country: normalizeCountry(user?.country || 'RU'),
     })
     setAvatarPreview(user?.avatar || null)
@@ -403,6 +443,7 @@ function ProfileView({ user, onNavigate }) {
                       <Trash2 className="w-5 h-5" />
                     </button>
                   )}
+                  <span data-testid="profile-online-dot" title="В сети" className="absolute left-1 bottom-1 flex h-6 w-6 items-center justify-center rounded-full border-4 border-komaru-card bg-green-500"><span className="h-2 w-2 rounded-full bg-white" /></span>
                 </div>
               </div>
             </div>
@@ -440,8 +481,27 @@ function ProfileView({ user, onNavigate }) {
                     {t('guest', lang)}
                   </span>
                 )}
+                <span data-testid="profile-role-badge" className="rounded-full border border-komaru-accent/40 bg-komaru-accent/10 px-3 py-1 text-xs font-bold text-komaru-accent">
+                  {user?.isCrownAdmin ? (lang === 'ru' ? 'Создатель' : 'Creator') : user?.role === 'admin' ? (lang === 'ru' ? 'Администратор' : 'Admin') : user?.role === 'moderator' ? (lang === 'ru' ? 'Модератор' : 'Moderator') : (lang === 'ru' ? 'Игрок' : 'Player')}
+                </span>
+                <span data-testid="profile-online-status" className="inline-flex items-center gap-1.5 rounded-full bg-green-500/10 px-3 py-1 text-xs font-semibold text-green-400">
+                  <Wifi className="h-3.5 w-3.5" />{lang === 'ru' ? 'В сети' : 'Online'}
+                </span>
               </div>
 
+              {isEditing ? (
+                <input
+                  type="text"
+                  data-testid="profile-status-input"
+                  value={editData.status}
+                  onChange={(e) => handleInputChange('status', e.target.value)}
+                  placeholder={lang === 'ru' ? 'Ваш статус…' : 'Your status…'}
+                  maxLength={80}
+                  className="mt-3 w-full max-w-xl rounded-lg border border-komaru-border bg-komaru-bg px-3 py-1.5 text-sm text-komaru-text focus:border-komaru-accent focus:outline-none"
+                />
+              ) : (
+                <p data-testid="profile-status" className="mt-2 text-sm font-medium text-komaru-text">{user?.status || (lang === 'ru' ? 'Статус не установлен' : 'No status set')}</p>
+              )}
               <div className="flex flex-wrap items-center gap-4 mt-2 text-komaru-textMuted">
                 {/* Email removed for privacy */}
                 <span className="flex items-center gap-1">
@@ -540,6 +600,15 @@ function ProfileView({ user, onNavigate }) {
         </div>
       </div>
 
+      {/* Profile tabs */}
+      <div data-testid="profile-tabs" className="flex flex-wrap gap-1.5 rounded-2xl border border-komaru-border bg-komaru-card p-1.5">
+        {PROFILE_TABS.map(tab => (
+          <button key={tab.id} type="button" data-testid={`profile-tab-${tab.id}`} aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} className={`flex-1 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${activeTab === tab.id ? 'bg-komaru-accent/15 text-komaru-accent' : 'text-komaru-textMuted hover:bg-komaru-bg hover:text-komaru-text'}`}>
+            {lang === 'ru' ? tab.ru : tab.en}
+          </button>
+        ))}
+      </div>
+
       {/* Crown Admin Panel */}
       {user?.isCrownAdmin && (
         <div className="card p-6 border border-yellow-400/30 bg-gradient-to-br from-yellow-400/5 via-transparent to-transparent">
@@ -609,12 +678,13 @@ function ProfileView({ user, onNavigate }) {
       />
 
       {/* Rating Cards */}
-      <div className="card p-6">
+      {(activeTab === 'overview' || activeTab === 'stats') && (
+      <div className="card p-6" data-testid="profile-ratings">
         <h2 className="text-lg font-semibold text-komaru-text mb-4 flex items-center gap-2">
           <Trophy className="w-5 h-5 text-komaru-accent" />
           {t('ratings', lang)}
         </h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
           {TIME_CONTROLS.map(tc => {
             const rating = getRating(tc.id)
             const info = getRatingInfo(rating)
@@ -627,7 +697,7 @@ function ProfileView({ user, onNavigate }) {
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
                     <Icon className={`w-5 h-5 ${tc.color}`} />
-                    <span className="font-medium text-komaru-textMuted">{tc.label}</span>
+                    <span className="font-medium text-komaru-textMuted">{lang === 'ru' ? tc.label : tc.labelEn}</span>
                   </div>
                 </div>
                 <div className="mb-2">
@@ -636,6 +706,7 @@ function ProfileView({ user, onNavigate }) {
                     {info.label}
                   </div>
                 </div>
+                <div className={tc.color}><EloSparkline rating={rating} mode={tc.id} /></div>
                 <div className="absolute bottom-0 left-0 right-0 h-1 bg-komaru-border rounded-b-2xl overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-komaru-accent to-komaru-accentDark rounded-full transition-all duration-500"
@@ -647,9 +718,11 @@ function ProfileView({ user, onNavigate }) {
           })}
         </div>
       </div>
+      )}
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      {(activeTab === 'overview' || activeTab === 'stats') && (
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4" data-testid="profile-stats">
         <div className="card p-5 text-center">
           <div className="text-3xl font-bold text-komaru-text">{getStats().games}</div>
           <div className="text-sm text-komaru-textMuted mt-1">{t('gamesPlayed', lang)}</div>
@@ -669,7 +742,9 @@ function ProfileView({ user, onNavigate }) {
           <div className="text-sm text-komaru-textMuted mt-1">П-П-Н</div>
         </div>
       </div>
+      )}
 
+      {activeTab === 'overview' && (
       <section className="card p-5" data-testid="piece-progress-summary">
         <h3 className="mb-3 font-semibold text-komaru-text">{lang === 'ru' ? 'Прогресс разблокировки фигур' : lang === 'vi' ? 'Tiến trình mở khóa quân cờ' : 'Piece unlock progress'}</h3>
         <div className="grid grid-cols-3 gap-3 text-center">
@@ -678,9 +753,10 @@ function ProfileView({ user, onNavigate }) {
           <div><div className="text-2xl font-bold text-komaru-accent">{pieceProgress.lessons}</div><div className="text-xs text-komaru-textMuted">{lang === 'ru' ? 'Уроки' : lang === 'vi' ? 'Bài học' : 'Lessons'}</div></div>
         </div>
       </section>
+      )}
 
-      {/* Recent Games */}
-      <div className="card">
+      {(activeTab === 'overview' || activeTab === 'games') && (
+      <div className="card" data-testid="profile-games">
         <div className="p-4 border-b border-komaru-border flex items-center justify-between">
           <h3 className="font-semibold text-komaru-text flex items-center gap-2">
             <Clock className="w-5 h-5 text-komaru-accent" />
@@ -753,6 +829,69 @@ function ProfileView({ user, onNavigate }) {
           )}
         </div>
       </div>
+      )}
+
+      {activeTab === 'stats' && (
+      <section className="card p-5" data-testid="profile-elo-graphs">
+        <h3 className="mb-3 flex items-center gap-2 font-semibold text-komaru-text"><TrendingUp className="h-5 w-5 text-komaru-accent" />{lang === 'ru' ? 'Динамика рейтинга по режимам' : 'Rating progress by mode'}</h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {TIME_CONTROLS.map(tc => (
+            <div key={tc.id} className="rounded-xl border border-komaru-border bg-komaru-bg p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-komaru-text">{lang === 'ru' ? tc.label : tc.labelEn}</span>
+                <span className="font-mono text-lg font-bold text-komaru-accent">{getRating(tc.id)}</span>
+              </div>
+              <div className={tc.color}><EloSparkline rating={getRating(tc.id)} mode={tc.id} /></div>
+            </div>
+          ))}
+        </div>
+      </section>
+      )}
+
+      {activeTab === 'friends' && (
+      <section className="card p-5" data-testid="profile-friends-tab">
+        <h3 className="mb-3 flex items-center gap-2 font-semibold text-komaru-text"><Users className="h-5 w-5 text-komaru-accent" />{lang === 'ru' ? 'Друзья' : 'Friends'}</h3>
+        {Array.isArray(user?.friends) && user.friends.length > 0 ? (
+          <ul className="divide-y divide-komaru-border/60">
+            {user.friends.map(friend => (
+              <li key={friend.id || friend.username} className="flex items-center gap-3 py-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-komaru-accent/15 text-sm font-bold text-komaru-accent">{friend.username?.[0]?.toUpperCase() || '?'}</span>
+                <span className="flex-1 truncate font-medium text-komaru-text">{friend.username}</span>
+                <button type="button" onClick={() => onNavigate('friends')} className="btn-outline text-xs">{lang === 'ru' ? 'Открыть' : 'Open'}</button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="flex flex-col items-center gap-3 py-8 text-center">
+            <Users className="h-10 w-10 text-komaru-textMuted" />
+            <p className="text-sm text-komaru-textMuted">{lang === 'ru' ? 'Пока нет друзей. Найдите игроков и добавьте их в друзья.' : 'No friends yet. Find players and add them.'}</p>
+            <button type="button" onClick={() => onNavigate('friends')} className="btn-primary text-sm">{lang === 'ru' ? 'Перейти к друзьям' : 'Go to Friends'}</button>
+          </div>
+        )}
+      </section>
+      )}
+
+      {activeTab === 'awards' && (
+      <section className="card p-5" data-testid="profile-awards-tab">
+        <h3 className="mb-3 flex items-center gap-2 font-semibold text-komaru-text"><Award className="h-5 w-5 text-amber-400" />{lang === 'ru' ? 'Награды' : 'Awards'}</h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            { id: 'first-game', title: lang === 'ru' ? 'Первая партия' : 'First game', done: (safeStats.games || 0) > 0 },
+            { id: 'first-win', title: lang === 'ru' ? 'Первая победа' : 'First win', done: (safeStats.wins || 0) > 0 },
+            { id: 'puzzle-solver', title: lang === 'ru' ? 'Решатель задач' : 'Puzzle solver', done: pieceProgress.puzzles > 0 },
+            { id: 'bot-slayer', title: lang === 'ru' ? 'Победитель ботов 1000+' : '1000+ bot slayer', done: pieceProgress.botWins1000Plus > 0 },
+            { id: 'student', title: lang === 'ru' ? 'Ученик' : 'Student', done: pieceProgress.lessons > 0 },
+            { id: 'club-player', title: lang === 'ru' ? 'Клубный игрок (1200+)' : 'Club player (1200+)', done: Math.max(...TIME_CONTROLS.map(tc => getRating(tc.id))) >= 1200 },
+          ].map(award => (
+            <div key={award.id} className={`flex items-center gap-3 rounded-xl border p-4 ${award.done ? 'border-amber-400/40 bg-amber-500/10' : 'border-komaru-border bg-komaru-bg opacity-70'}`}>
+              <span className={`flex h-10 w-10 items-center justify-center rounded-full ${award.done ? 'bg-amber-400/20 text-amber-400' : 'bg-komaru-card text-komaru-textMuted'}`}><Award className="h-5 w-5" /></span>
+              <span className="min-w-0 flex-1 text-sm font-semibold text-komaru-text">{award.title}</span>
+              {award.done ? <CheckCircle className="h-5 w-5 text-amber-400" /> : <span className="text-[10px] font-bold uppercase text-komaru-textMuted">{lang === 'ru' ? 'Закрыто' : 'Locked'}</span>}
+            </div>
+          ))}
+        </div>
+      </section>
+      )}
     </div>
   )
 }

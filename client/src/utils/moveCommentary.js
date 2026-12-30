@@ -10,6 +10,39 @@ const NAMES = {
 }
 const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 }
 const upper = text => text.charAt(0).toUpperCase() + text.slice(1)
+
+// Phase of the game used to keep commentary relevant instead of repeating opening clichés forever.
+function detectStage(beforeGame, afterGame) {
+  const ply = afterGame.history().length
+  const material = afterGame.board().flat().reduce((sum, piece) => {
+    if (!piece || piece.type === 'k' || piece.type === 'p') return sum
+    return sum + (VALUE[piece.type] || 0)
+  }, 0)
+  const matingNet = afterGame.inCheck() && afterGame.moves({ verbose: true }).filter(move => move.san.endsWith('#')).length > 0
+  if (matingNet) return 'mating'
+  if (material <= 1400 || ply >= 56) return 'endgame'
+  if (ply <= 16) return 'opening'
+  return 'middlegame'
+}
+
+const STAGE_NOTES = {
+  opening: [
+    'Идёт дебют: главное — быстро развить фигуры и позаботиться о безопасности короля.',
+    'Дебютная стадия: борьба идёт за центр и удобные стоянки для фигур.',
+  ],
+  middlegame: [
+    'Миттельшпиль: позиция требует конкретного плана и внимания к тактическим ударам.',
+    'Середина партии: фигуры уже в игре, поэтому важнее всего координация и слабые поля.',
+  ],
+  endgame: [
+    'Эндшпиль: на первый план выходят активность короля и проведение пешек.',
+    'Эндшпильная стадия: каждый темп и каждая пешка теперь имеют большой вес.',
+  ],
+  mating: [
+    'Матовая атака: у соперника нет времени на спокойную защиту, нужно считать форсированные продолжения.',
+    'Позиция созрела для решающей атаки на короля.',
+  ],
+}
 const formatLoss = loss => (Number.isFinite(loss) ? Math.max(0.1, loss).toFixed(1).replace('.', ',') : null)
 
 function attackedEnemyTargets(game, moverColor) {
@@ -72,10 +105,13 @@ function describeAction(beforeGame, afterGame, move) {
       const fileHasPawns = Array.from({ length: 8 }, (_, index) => afterGame.get(`${to[0]}${index + 1}`)).some(item => item?.type === 'p')
       return fileHasPawns ? `Ладья переходит на ${to}.` : `Ладья занимает открытую вертикаль «${to[0]}».`
     }
-    case 'q':
-      return afterGame.history().length < 14
-        ? 'Ранний выход ферзя: соперник может выиграть время, нападая на него фигурами.'
-        : `Ферзь переходит на ${to}.`
+    case 'q': {
+      const stage = detectStage(beforeGame, afterGame)
+      if (stage === 'opening') return `Ферзь выходит на ${to}: в дебюте он уязвим для нападений, поэтому следите, чтобы соперник не выиграл темп.`
+      if (stage === 'endgame') return `Ферзь переходит на ${to} и берёт под контроль ключевые поля эндшпиля.`
+      if (stage === 'mating') return `Ферзь идёт на ${to}, усиливая матовые угрозы вокруг короля.`
+      return `Ферзь переходит на ${to}, поддерживая активные действия в центре.`
+    }
     default:
       return `Король делает ход на ${to}: следите за его безопасностью.`
   }
@@ -153,8 +189,13 @@ export function buildMoveCommentary({ beforeGame, afterGame, move, evaluation = 
       sentences.push(`${label} Оценка позиции резко ухудшилась${loss ? ` (около ${loss} пешки)` : ''}.${reason ? ` ${reason}` : ''}${best ? ` Лучше было ${best}.` : ''}`)
       break
     }
-    default:
+    default: {
+      const stage = detectStage(beforeGame, afterGame)
+      const notes = STAGE_NOTES[stage] || STAGE_NOTES.middlegame
+      const note = notes[afterGame.history().length % notes.length]
+      sentences.push(note)
       break
+    }
   }
   return sentences.join(' ')
 }

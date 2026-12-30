@@ -13,6 +13,7 @@ import SettingsView from './components/views/Settings'
 import ShopView from './components/views/Shop'
 import FriendsView from './components/views/FriendsView'
 import { CommunityView, SpectateView, TournamentView } from './components/views/MoreViews'
+import OtherHub from './components/views/OtherHub'
 import StreakFlame from './components/StreakFlame'
 import { useAuth } from './context/AuthContext'
 import { useSocket } from './hooks/useSocket'
@@ -20,7 +21,7 @@ import { applyBoardColors, getBoardColors, getSavedPieceSet } from './utils/piec
 import { applyAnnotationColor, getSavedAnnotationColor } from './utils/annotationColors.js'
 
 // Hash-based routing: all tabs use #play, #bots, #puzzles, etc.
-const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'leaderboard', 'spectate', 'community', 'profile', 'settings', 'shop']
+const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'leaderboard', 'spectate', 'community', 'profile', 'settings', 'shop', 'other']
 
 // Ensure valid viewId prevents routing errors
 const validateViewId = (viewId) => TAB_IDS.includes(viewId) ? viewId : 'play'
@@ -55,6 +56,8 @@ function ViewContent({ currentView, socket, user, onNavigate, addNotification, o
       return <SettingsView socket={socket} user={user} onNavigate={onNavigate} />
     case 'shop':
       return <ShopView user={user} />
+    case 'other':
+      return <OtherHub onNavigate={onNavigate} user={user} />
     default:
       return <PlayView socket={socket} user={user} onNavigate={onNavigate} addNotification={addNotification} />
   }
@@ -291,6 +294,9 @@ function App() {
             collapsed={sidebarCollapsed}
             onlineCount={onlineCount}
             openChallengeCount={openChallengeCount}
+            notifications={notifications}
+            onDismissNotification={dismissNotification}
+            socket={socket}
             onCollapsedChange={setSidebarCollapsed}
             onToggleSidebar={toggleSidebar}
             onClose={() => setSidebarOpen(false)}
@@ -318,10 +324,6 @@ function App() {
           aria-hidden="true"
         />
 
-        {/* Top-right streak flame indicator */}
-        {user && (
-          <StreakFlame days={user.streak || 0} className="absolute top-3 right-3 z-50" />
-        )}
       </div>
     </ErrorBoundary>
   )
