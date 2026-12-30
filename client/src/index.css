@@ -36,6 +36,10 @@
   --komaru-text-muted-rgb: 148 163 184;
   --komaru-text-dim: #64748B;
   --komaru-text-dim-rgb: 100 116 139;
+  /* Hard text tokens: dark theme keeps light, high-contrast text. */
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
   --komaru-input-bg: #0d121c;
   --komaru-hover-bg: rgba(255, 255, 255, 0.06);
   --komaru-shadow: rgba(0, 0, 0, 0.3);
@@ -49,7 +53,7 @@
   --komaru-btn-secondary-text: #FFFFFF;
   --komaru-btn-secondary-border: #1E293B;
   --komaru-btn-outline-border: #00B4D8;
-  --komaru-btn-outline-text: #00B4D8;
+  --komaru-btn-outline-text: #e2e8f0;
   --komaru-btn-outline-hover-bg: #E0F2FE;
   --komaru-btn-ghost-text: #94A3B8;
   --komaru-btn-ghost-hover-bg: #14181F;
@@ -70,9 +74,6 @@
   --komaru-warning-border: #F59E0B;
   --komaru-info-bg: #1E3A5F;
   --komaru-info-border: #3B82F6;
-  /* Generic text tokens - kept high contrast regardless of accent color. */
-  --text-primary: #FFFFFF;
-  --text-secondary: #94A3B8;
   /* Color theme variables (can be overridden via inline styles) */
   --accent-primary: #00B4D8;
   --accent-hover: #90E0EF;
@@ -81,6 +82,15 @@
   --board-light: #E0F2FE;
   /* Font family variable */
   --font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+}
+
+/* Game screen: lock the game viewport without page scroll.
+   During an active game (bot or friend) the screen is fixed to the
+   browser viewport; only inner panels (e.g. the moves list) scroll. */
+.game-screen {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
 }
 
 /* Body and base */
@@ -117,6 +127,7 @@ body { min-height: 100vh; min-height: 100dvh; }
 [data-theme="light"] {
   --text-primary: #0F172A;
   --text-secondary: #475569;
+  --text-muted: #475569;
 }
 [data-theme="light"] .text-white,
 [data-theme="light"] .text-gray-200,
@@ -564,3 +575,9 @@ body { min-height: 100vh; min-height: 100dvh; background-color: var(--komaru-bg,
   .komaru-endgame-backdrop, .komaru-endgame-card, .board-arrow-enter,
   .animate-modal-in, .animate-fade-in { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 0ms !important; }
 }
+/* Board size variants: compact / standard / large (default) / maximal.
+   "large" fills the available game window height (calc(100dvh - 118px)). */
+.komaru-board-frame.komaru-board-size-compact { width: min(60vh, 560px, 100%); }
+.komaru-board-frame.komaru-board-size-standard { width: min(74vh, 700px, 100%); }
+.komaru-board-frame.komaru-board-size-large { width: calc(100dvh - 118px); max-width: 840px; }
+.komaru-board-frame.komaru-board-size-maximal { width: min(92vh, 900px, 100%); }

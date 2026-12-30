@@ -604,7 +604,7 @@ export default function PuzzlesView({ user, onNavigate }) {
 
       {/* Practice Mode */}
       {mode === 'practice' && (
-        <div data-testid="practice-puzzle-layout" className="komaru-game-layout komaru-puzzle-layout">
+        <div data-testid="practice-puzzle-layout" className="komaru-game-layout komaru-puzzle-layout game-screen">
           {/* Puzzle Sidebar */}
           <div data-testid="practice-puzzle-panel" className="komaru-game-panel komaru-puzzle-layout__panel">
             <div className="card komaru-game-panel__scroll p-4">
@@ -790,7 +790,7 @@ export default function PuzzlesView({ user, onNavigate }) {
           )}
 
           {rushActive && (
-            <div data-testid="rush-puzzle-layout" className="komaru-game-layout komaru-puzzle-layout">
+            <div data-testid="rush-puzzle-layout" className="komaru-game-layout komaru-puzzle-layout game-screen">
               <aside data-testid="rush-progress-panel" className="komaru-game-panel komaru-puzzle-layout__panel">
                 <div className="komaru-game-panel__scroll card p-4">
                 <h3 className="mb-4 font-semibold text-komaru-text">{isRussian ? 'Прогресс' : 'Progress'}</h3>

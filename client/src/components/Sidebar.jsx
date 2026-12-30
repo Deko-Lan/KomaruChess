@@ -168,7 +168,7 @@ function NavGroup({ group, collapsed, isActive, onNavigate, onAction, lang, onCo
           setOpen(value => !value)
           if (group.id === 'analysis' || group.id === 'shop' || group.id === 'friends') onNavigate?.(group.id)
         }}
-        className={`relative flex w-full items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${collapsed ? 'justify-center' : 'gap-2 text-left'} ${active ? 'bg-komaru-accent/10 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}
+        className={`relative flex w-full items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${collapsed ? 'justify-center' : 'gap-2 text-left'} ${active ? 'bg-komaru-accent/10 text-komaru-text' : 'text-komaru-text hover:bg-komaru-accent/10'}`}
       >
         <Icon className="h-4 w-4 shrink-0" />
         <span aria-hidden={collapsed} className={`min-w-0 flex-1 truncate overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[170px] opacity-100'}`}>{label}</span>
@@ -190,7 +190,7 @@ function NavGroup({ group, collapsed, isActive, onNavigate, onAction, lang, onCo
                 key={`${item.id}-${item.tab || item.mode || item.module || 'main'}`}
                 type="button"
                 onClick={() => runItem(item)}
-                className="komaru-drawer-item flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-komaru-text transition-colors duration-150 hover:bg-komaru-accent/10 hover:text-komaru-accent"
+                className="komaru-drawer-item flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-komaru-text transition-colors duration-150 hover:bg-komaru-accent/10"
               >
                 <ItemIcon className="h-3.5 w-3.5 shrink-0 opacity-80" />
                 <span className="truncate">{lang === 'ru' ? item.label : item.en}</span>
@@ -389,7 +389,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
   if (!user) {
     return (
       <div className="komaru-sidebar-profile mt-auto overflow-hidden border-t border-komaru-border p-2">
-        <button type="button" onClick={() => onNavigate?.('profile')} className="w-full rounded-lg px-3 py-2 text-sm text-komaru-accent hover:bg-komaru-accent/10" aria-label="Войти">
+        <button type="button" onClick={() => onNavigate?.('profile')} className="w-full rounded-lg px-3 py-2 text-sm text-komaru-text hover:bg-komaru-accent/10" aria-label="Войти">
           {collapsed ? <User className="mx-auto h-4 w-4" /> : (lang === 'ru' ? 'Войти' : 'Sign in')}
         </button>
       </div>
@@ -431,13 +431,13 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
         {user.avatar ? (
           <img src={user.avatar} alt={user.username || 'Профиль'} className="h-9 w-9 shrink-0 rounded-full border border-komaru-border object-cover" />
         ) : (
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-sm font-bold text-komaru-accent">{user.username?.[0]?.toUpperCase() || '?'}</span>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-sm font-bold text-komaru-text">{user.username?.[0]?.toUpperCase() || '?'}</span>
         )}
         {!collapsed && (
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
             <span className="komaru-sidebar-nick truncate text-sm font-semibold">{user.username || (lang === 'ru' ? 'Игрок' : 'Player')}</span>
             {user.country && user.country !== 'ANON' && <CountryFlag code={user.country} className="h-3 w-4 shrink-0" />}
-            {(user.isCrownAdmin || user.isCreator || (user.role && user.role !== 'user')) && <Crown className="h-3.5 w-3.5 shrink-0 text-komaru-accent" aria-label="Роль администратора" />}
+            {(user.isCrownAdmin || user.isCreator || (user.role && user.role !== 'user')) && <Crown className="h-3.5 w-3.5 shrink-0 text-komaru-text" aria-label="Роль администратора" />}
           </span>
         )}
       </button>
@@ -450,7 +450,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
           title={lang === 'ru' ? 'Друзья' : 'Friends'}
           aria-label={lang === 'ru' ? 'Друзья' : 'Friends'}
           onClick={() => togglePanel('friends')}
-          className={`relative flex h-9 items-center justify-center rounded-lg transition-colors ${panel === 'friends' ? 'bg-komaru-accent/15 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}
+          className={`relative flex h-9 items-center justify-center rounded-lg transition-colors ${panel === 'friends' ? 'bg-komaru-accent/15 text-komaru-text' : 'text-komaru-text hover:bg-komaru-accent/10'}`}
         >
           <Users className="h-4 w-4" />
           {requestCount > 0 && (
@@ -463,7 +463,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
           title={lang === 'ru' ? 'Сообщения' : 'Messages'}
           aria-label={lang === 'ru' ? 'Сообщения' : 'Messages'}
           onClick={() => togglePanel('messages')}
-          className={`relative flex h-9 items-center justify-center rounded-lg transition-colors ${panel === 'messages' ? 'bg-komaru-accent/15 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}
+          className={`relative flex h-9 items-center justify-center rounded-lg transition-colors ${panel === 'messages' ? 'bg-komaru-accent/15 text-komaru-text' : 'text-komaru-text hover:bg-komaru-accent/10'}`}
         >
           <MessageSquare className="h-4 w-4" />
         </button>
@@ -473,7 +473,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
           title={lang === 'ru' ? 'Уведомления' : 'Notifications'}
           aria-label={lang === 'ru' ? 'Уведомления' : 'Notifications'}
           onClick={() => togglePanel('notifications')}
-          className={`relative flex h-9 items-center justify-center rounded-lg transition-colors ${panel === 'notifications' ? 'bg-komaru-accent/15 text-komaru-accent' : 'text-komaru-text hover:bg-komaru-accent/10 hover:text-komaru-accent'}`}
+          className={`relative flex h-9 items-center justify-center rounded-lg transition-colors ${panel === 'notifications' ? 'bg-komaru-accent/15 text-komaru-text' : 'text-komaru-text hover:bg-komaru-accent/10'}`}
         >
           <Bell className="h-4 w-4" />
           {notifications.some(item => !item.read) && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-komaru-accent" />}
@@ -484,7 +484,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
           title={t('settings', languageCode)}
           aria-label={t('settings', languageCode)}
           onClick={() => { setPanel(null); onNavigate?.('settings') }}
-          className="flex h-9 items-center justify-center rounded-lg text-komaru-text transition-colors hover:bg-komaru-accent/10 hover:text-komaru-accent"
+          className="flex h-9 items-center justify-center rounded-lg text-komaru-text transition-colors hover:bg-komaru-accent/10"
         >
           <SettingsIcon className="h-4 w-4" />
         </button>
@@ -492,7 +492,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
 
       {!collapsed && (
         <div className="mt-1 flex items-center justify-between px-1">
-          <button type="button" data-testid="sidebar-theme" onClick={toggleTheme} title={isDark ? 'Светлая тема' : 'Тёмная тема'} aria-label={isDark ? 'Светлая тема' : 'Тёмная тема'} className="flex h-8 w-8 items-center justify-center rounded-lg text-komaru-text transition-colors hover:bg-komaru-accent/10 hover:text-komaru-accent">
+          <button type="button" data-testid="sidebar-theme" onClick={toggleTheme} title={isDark ? 'Светлая тема' : 'Тёмная тема'} aria-label={isDark ? 'Светлая тема' : 'Тёмная тема'} className="flex h-8 w-8 items-center justify-center rounded-lg text-komaru-text transition-colors hover:bg-komaru-accent/10">
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
           <button type="button" data-testid="sidebar-logout" onClick={() => logout()} title={t('logout', languageCode)} aria-label={t('logout', languageCode)} className="flex h-8 w-8 items-center justify-center rounded-lg text-komaru-text transition-colors hover:bg-red-500/10 hover:text-red-400">
@@ -515,7 +515,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
                 <h3 className="text-sm font-bold text-komaru-text">{lang === 'ru' ? 'Друзья' : 'Friends'}</h3>
                 <div className="flex gap-1 rounded-lg bg-komaru-bg p-0.5">
                   {[['friends', lang === 'ru' ? 'Друзья' : 'Friends'], ['requests', lang === 'ru' ? 'Запросы' : 'Requests']].map(([id, text]) => (
-                    <button key={id} type="button" onClick={() => setFriendTab(id)} className={`rounded-md px-2.5 py-1 text-xs font-medium ${friendTab === id ? 'bg-komaru-accent/15 text-komaru-accent' : 'text-komaru-textMuted hover:text-komaru-text'}`}>
+                    <button key={id} type="button" onClick={() => setFriendTab(id)} className={`rounded-md px-2.5 py-1 text-xs font-medium ${friendTab === id ? 'bg-komaru-accent/15 text-komaru-text' : 'text-komaru-textMuted hover:text-komaru-text'}`}>
                       {text}{id === 'requests' && requestCount > 0 ? ` (${requestCount})` : ''}
                     </button>
                   ))}
@@ -532,7 +532,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
                     {friendResults.slice(0, 5).map(person => (
                       <div key={person.id || person.username} className="flex items-center justify-between gap-2 rounded-lg bg-komaru-bg px-2 py-1.5 text-xs">
                         <span className="truncate text-komaru-text">{person.username}</span>
-                        <button type="button" onClick={() => handleAddFriend(person)} className="rounded-md bg-komaru-accent/15 px-2 py-1 font-medium text-komaru-accent">{lang === 'ru' ? 'Добавить' : 'Add'}</button>
+                        <button type="button" onClick={() => handleAddFriend(person)} className="rounded-md bg-komaru-accent/15 px-2 py-1 font-medium text-komaru-text">{lang === 'ru' ? 'Добавить' : 'Add'}</button>
                       </div>
                     ))}
                   </div>
@@ -544,13 +544,13 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
                     <p className="px-3 py-6 text-center text-sm text-komaru-textMuted">{lang === 'ru' ? 'Пока нет друзей. Найдите игрока по нику.' : 'No friends yet. Search by username.'}</p>
                   ) : friends.map(friend => (
                     <div key={friend.id || friend.username} className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-komaru-bg">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-xs font-bold text-komaru-accent">{(friend.username || friend.name || '?')[0]?.toUpperCase()}</span>
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-xs font-bold text-komaru-text">{(friend.username || friend.name || '?')[0]?.toUpperCase()}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-komaru-text">{friend.username || friend.name}</span>
                         <span className="text-[11px] text-komaru-textMuted">{friend.online ? (lang === 'ru' ? 'В сети' : 'Online') : (lang === 'ru' ? 'Не в сети' : 'Offline')}</span>
                       </span>
-                      <button type="button" title={lang === 'ru' ? 'Вызвать на игру' : 'Challenge'} onClick={() => { setPanel(null); try { sessionStorage.setItem('komaru_play_tab', 'friend') } catch {}; onNavigate?.('play'); window.dispatchEvent(new CustomEvent('komaru:select-play-tab', { detail: 'friend' })) }} className="rounded-lg p-1.5 text-komaru-textMuted hover:bg-komaru-accent/10 hover:text-komaru-accent"><Swords className="h-3.5 w-3.5" /></button>
-                      <button type="button" title={lang === 'ru' ? 'Написать' : 'Message'} onClick={() => startChatWith(friend)} className="rounded-lg p-1.5 text-komaru-textMuted hover:bg-komaru-accent/10 hover:text-komaru-accent"><MessageSquare className="h-3.5 w-3.5" /></button>
+                      <button type="button" title={lang === 'ru' ? 'Вызвать на игру' : 'Challenge'} onClick={() => { setPanel(null); try { sessionStorage.setItem('komaru_play_tab', 'friend') } catch {}; onNavigate?.('play'); window.dispatchEvent(new CustomEvent('komaru:select-play-tab', { detail: 'friend' })) }} className="rounded-lg p-1.5 text-komaru-textMuted hover:bg-komaru-accent/10"><Swords className="h-3.5 w-3.5" /></button>
+                      <button type="button" title={lang === 'ru' ? 'Написать' : 'Message'} onClick={() => startChatWith(friend)} className="rounded-lg p-1.5 text-komaru-textMuted hover:bg-komaru-accent/10"><MessageSquare className="h-3.5 w-3.5" /></button>
                     </div>
                   ))
                 ) : incomingRequests.length === 0 ? (
@@ -560,7 +560,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
                   const name = sender.username || request.senderName || request.from || 'Игрок'
                   return (
                     <div key={request.id || request.requestId || name} className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-komaru-bg">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-xs font-bold text-komaru-accent">{name[0]?.toUpperCase()}</span>
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-xs font-bold text-komaru-text">{name[0]?.toUpperCase()}</span>
                       <span className="min-w-0 flex-1 truncate text-sm font-medium text-komaru-text">{name}</span>
                       <button type="button" onClick={() => handleAcceptRequest(request)} title={lang === 'ru' ? 'Принять' : 'Accept'} className="rounded-lg bg-green-500/15 p-1.5 text-green-400 hover:bg-green-500/25"><Check className="h-3.5 w-3.5" /></button>
                       <button type="button" onClick={() => handleRejectRequest(request)} title={lang === 'ru' ? 'Отклонить' : 'Decline'} className="rounded-lg bg-red-500/10 p-1.5 text-red-400 hover:bg-red-500/20"><X className="h-3.5 w-3.5" /></button>
@@ -568,7 +568,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
                   )
                 })}
               </div>
-              <button type="button" onClick={() => { setPanel(null); onNavigate?.('friends') }} className="border-t border-komaru-border px-4 py-2.5 text-center text-xs font-semibold text-komaru-accent hover:bg-komaru-accent/10">
+              <button type="button" onClick={() => { setPanel(null); onNavigate?.('friends') }} className="border-t border-komaru-border px-4 py-2.5 text-center text-xs font-semibold text-komaru-text hover:bg-komaru-accent/10">
                 {lang === 'ru' ? 'Посмотреть всех друзей' : 'View all friends'}
               </button>
             </div>
@@ -578,7 +578,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
             <div className="flex max-h-[28rem] flex-col">
               <div className="flex items-center justify-between border-b border-komaru-border px-4 py-3">
                 <h3 className="text-sm font-bold text-komaru-text">{lang === 'ru' ? 'Сообщения' : 'Messages'}</h3>
-                <button type="button" onClick={openNewChat} className="rounded-lg bg-komaru-accent/15 px-2.5 py-1 text-xs font-semibold text-komaru-accent hover:bg-komaru-accent/25">+ {lang === 'ru' ? 'Новый чат' : 'New chat'}</button>
+                <button type="button" onClick={openNewChat} className="rounded-lg bg-komaru-accent/15 px-2.5 py-1 text-xs font-semibold text-komaru-text hover:bg-komaru-accent/25">+ {lang === 'ru' ? 'Новый чат' : 'New chat'}</button>
               </div>
               {activeChatId && chats.some(chat => chat.id === activeChatId) ? (() => {
                 const chat = chats.find(item => item.id === activeChatId)
@@ -593,7 +593,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
                         <p className="py-6 text-center text-xs text-komaru-textMuted">{lang === 'ru' ? 'Начните диалог первым сообщением.' : 'Start the conversation.'}</p>
                       ) : chat.messages.map(message => (
                         <div key={message.id || message.at} className="rounded-xl bg-komaru-bg px-3 py-2 text-sm text-komaru-text">
-                          <span className="mb-0.5 block text-[10px] font-semibold text-komaru-accent">{message.from}</span>
+                          <span className="mb-0.5 block text-[10px] font-semibold text-komaru-text">{message.from}</span>
                           {message.text}
                         </div>
                       ))}
@@ -610,7 +610,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
                     <p className="px-3 py-6 text-center text-sm text-komaru-textMuted">{lang === 'ru' ? 'Личных диалогов пока нет.' : 'No personal chats yet.'}</p>
                   ) : chats.map(chat => (
                     <button key={chat.id} type="button" onClick={() => setActiveChatId(chat.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-komaru-bg">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-xs font-bold text-komaru-accent">{(chat.name || '?')[0]?.toUpperCase()}</span>
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-xs font-bold text-komaru-text">{(chat.name || '?')[0]?.toUpperCase()}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-komaru-text">{chat.name}</span>
                         <span className="block truncate text-[11px] text-komaru-textMuted">{chat.messages?.[chat.messages.length - 1]?.text || (lang === 'ru' ? 'Нет сообщений' : 'No messages')}</span>
@@ -622,7 +622,7 @@ function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onD
                       <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-komaru-textMuted">{lang === 'ru' ? 'Написать другу' : 'Message a friend'}</p>
                       <div className="flex flex-wrap gap-1.5 px-2">
                         {friends.slice(0, 8).map(friend => (
-                          <button key={friend.id || friend.username} type="button" onClick={() => startChatWith(friend)} className="rounded-full bg-komaru-bg px-2.5 py-1 text-xs text-komaru-text hover:bg-komaru-accent/15 hover:text-komaru-accent">{friend.username || friend.name}</button>
+                          <button key={friend.id || friend.username} type="button" onClick={() => startChatWith(friend)} className="rounded-full bg-komaru-bg px-2.5 py-1 text-xs text-komaru-text hover:bg-komaru-accent/15">{friend.username || friend.name}</button>
                         ))}
                       </div>
                     </div>
@@ -701,7 +701,7 @@ function Sidebar({ currentView, onNavigate, user, open, collapsed = false, onlin
           type="button"
           data-testid="sidebar-menu-toggle"
           onClick={() => onToggleSidebar?.()}
-          className={`flex w-full shrink-0 items-center rounded-lg px-2 py-2 text-sm font-semibold text-komaru-text transition-colors hover:bg-komaru-accent/10 hover:text-komaru-accent ${collapsed ? 'justify-center' : 'gap-2'}`}
+          className={`flex w-full shrink-0 items-center rounded-lg px-2 py-2 text-sm font-semibold text-komaru-text transition-colors hover:bg-komaru-accent/10 ${collapsed ? 'justify-center' : 'gap-2'}`}
           aria-label={t('menu', lang)}
           title={t('menu', lang)}
         >

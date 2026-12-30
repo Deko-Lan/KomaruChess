@@ -8,7 +8,7 @@ import {
   squareToCoords, coordsToSquare
 } from '../utils/chess'
 import { useAudio } from '../hooks/useAudio'
-import { readBoardPrefs, ARROW_WIDTHS, ANIMATION_SPEEDS } from '../utils/boardPrefs'
+import { readBoardPrefs, ARROW_WIDTHS, ANIMATION_SPEEDS, getBoardSize } from '../utils/boardPrefs'
 import MoveBadge, { MOVE_BADGE_META } from './MoveBadge'
 import { applyChessMoveWithHistory, replayChessHistory } from '../utils/chessHistory'
 import { getAnnotationColor, getSavedAnnotationColor } from '../utils/annotationColors'
@@ -190,7 +190,7 @@ const EvaluationBar = memo(function EvaluationBar({ evaluation }) {
     : Math.max(6, Math.min(94, 50 + score * 12))
   const label = evaluation?.mate != null ? `Мат за ${evaluation.mate}` : `Оценка ${score >= 0 ? '+' : ''}${score.toFixed(1)}`
   return (
-    <div data-testid="eval-bar" role="img" aria-label={label} title={label} className="absolute -left-5 top-1 bottom-1 z-10 w-3 overflow-hidden rounded-md border border-komaru-border bg-[#0B0D10]">
+    <div data-testid="eval-bar" role="img" aria-label={label} title={label} className="absolute right-[-1.25rem] top-1 bottom-1 z-10 w-3 overflow-hidden rounded-md border border-komaru-border bg-[#0B0D10]">
       <div className="absolute bottom-0 left-0 right-0 bg-white transition-[height] duration-200" style={{ height: `${whitePercent}%` }} />
     </div>
   )
@@ -270,6 +270,20 @@ function ChessBoard({
     window.addEventListener('komaru:board-prefs-change', sync)
     return () => window.removeEventListener('komaru:board-prefs-change', sync)
   }, [])
+  const [boardSize, setBoardSizeState] = useState(getBoardSize)
+  useEffect(() => {
+    const syncSize = () => setBoardSizeState(getBoardSize())
+    window.addEventListener('komaru:board-size-change', syncSize)
+    return () => window.removeEventListener('komaru:board-size-change', syncSize)
+  }, [])
+  // Eval bar: disabled by default, persisted via localStorage key komaru_eval_bar_enabled.
+  const [evalBarEnabled, setEvalBarEnabled] = useState(() => {
+    try { return localStorage.getItem('komaru_eval_bar_enabled') === 'on' } catch { return false }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('komaru_eval_bar_enabled', evalBarEnabled ? 'on' : 'off') } catch {}
+  }, [evalBarEnabled])
+  const toggleEvalBar = useCallback(() => setEvalBarEnabled(prev => !prev), [])
   const arrowScale = ARROW_WIDTHS[boardPrefs.arrowWidth] || 1
   const animationMs = ANIMATION_SPEEDS[boardPrefs.animationSpeed] || 220
   const [game, setGame] = useState(() => externalGame || createChessGame(undefined, { chess960 }))
@@ -1025,14 +1039,23 @@ function ChessBoard({
         boardLayout={showTimerSidebar}
         flipped={isFlipped}
       >
-        <div className="komaru-board-frame relative min-w-0" style={{ aspectRatio: '1 / 1', marginBottom: showCoords && boardPrefs.coordsPosition === 'outside' ? 20 : 0, marginLeft: showCoords && boardPrefs.coordsPosition === 'outside' ? 'auto' : undefined }}>
+        <div className={`komaru-board-frame relative min-w-0 komaru-board-size-${boardSize}`} style={{ aspectRatio: '1 / 1', marginBottom: showCoords && boardPrefs.coordsPosition === 'outside' ? 20 : 0, marginLeft: showCoords && boardPrefs.coordsPosition === 'outside' ? 'auto' : undefined }}>
+          {(showEvalBar || evalBarEnabled) && (
+            <button
+              type="button"
+              data-testid="eval-bar-toggle"
+              onClick={toggleEvalBar}
+              className="absolute top-2 right-2 z-40 rounded-lg border border-komaru-border bg-komaru-card/95 px-2 py-1 text-[10px] font-semibold text-komaru-text shadow-lg backdrop-blur"
+              title={evalBarEnabled ? 'Скрыть шкалу оценки' : 'Показать шкалу оценки'}
+            >{evalBarEnabled ? 'Оценка: вкл' : 'Оценка: выкл'}</button>
+          )}
           {pendingMove && (
             <div data-testid="move-confirm-bar" className="absolute left-1/2 top-2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-xl border border-komaru-accent/40 bg-komaru-card/95 px-2 py-1.5 shadow-xl backdrop-blur">
               <button type="button" data-testid="move-confirm-accept" onClick={() => { const move = pendingMove; setPendingMove(null); completeMove(move, { confirmed: true }) }} className="rounded-lg bg-komaru-accent px-3 py-1 text-xs font-bold text-white">{'Подтвердить ход'}</button>
               <button type="button" data-testid="move-confirm-cancel" onClick={() => setPendingMove(null)} className="rounded-lg px-2 py-1 text-xs font-semibold text-komaru-textMuted hover:text-komaru-text">{'Отмена'}</button>
             </div>
           )}
-          {showEvalBar && <EvaluationBar evaluation={evaluation} />}
+          {(showEvalBar && evalBarEnabled) && <EvaluationBar evaluation={evaluation} />}
           <div data-testid="board-square-grid" className={`komaru-board-grid relative w-full min-w-0 border-4 rounded-xl shadow-2xl transition-all duration-300 ${
             game.turn() === 'w' && clockRunning ? 'border-komaru-accent shadow-komaru-accent/20' : 'border-komaru-border'
           }`}>

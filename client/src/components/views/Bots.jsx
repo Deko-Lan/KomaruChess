@@ -46,7 +46,7 @@ function CrownRow({ count, className = '' }) {
 function PanelAction({ icon: Icon, tip, onClick, disabled = false, tone = 'default', testId }) {
   return (
     <div className="group relative">
-      <button type="button" aria-label={tip} data-testid={testId} onClick={onClick} disabled={disabled} className={`flex h-14 w-full items-center justify-center rounded-xl border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${tone === 'danger' ? 'border-red-500/40 bg-red-500/10 text-red-400 hover:bg-red-500/20' : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/60 hover:text-komaru-accent'}`}>
+      <button type="button" aria-label={tip} data-testid={testId} onClick={onClick} disabled={disabled} className={`flex h-14 w-full items-center justify-center rounded-xl border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${tone === 'danger' ? 'border-red-500/40 bg-red-500/10 text-red-400 hover:bg-red-500/20' : 'border-komaru-border bg-komaru-bg text-komaru-text hover:border-komaru-accent/60'}`}>
         <Icon className="h-7 w-7" aria-hidden="true" />
       </button>
       <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white opacity-0 shadow-xl ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
@@ -187,7 +187,7 @@ const BotCard = memo(function BotCard({ bot, isSelected, onSelect, getRatingInfo
         </div>
         <div className="min-w-0 flex-1 text-left">
           <div className="flex items-center gap-2">
-            <h4 className="truncate font-medium text-komaru-text group-hover:text-komaru-accent">{bot.name}</h4>
+            <h4 className="truncate font-medium text-komaru-text">{bot.name}</h4>
             <span className={`text-base font-bold ${ratingInfo.color}`}>{bot.rating}</span>
             {bot.country && <CountryFlag code={bot.country} className="h-3 w-[18px]" />}
           </div>
@@ -206,7 +206,7 @@ const CategoryAccordion = memo(function CategoryAccordion({ category, isExpanded
     <div className="card overflow-hidden">
       <button onClick={() => onToggle(category.id)} className="w-full px-4 py-4 flex items-center justify-between gap-4 bg-komaru-bg/50 hover:bg-komaru-accent/5 transition-colors">
         <div className="flex items-center gap-3"><span className="text-xl">{category.emoji}</span><div><h4 className="font-semibold text-komaru-text">{category.title}</h4><p className="text-sm text-komaru-textMuted">{category.bots.length} ботов</p></div></div>
-        <div className="flex items-center gap-3"><span className={`text-sm font-medium px-2 py-1 rounded-full ${ratingInfo.bg} ${ratingInfo.border} ${ratingInfo.color}`}>{ratingInfo.label}</span>{isExpanded ? <ChevronUp className="h-5 w-5 text-komaru-accent" /> : <ChevronDown className="h-5 w-5 text-komaru-textMuted" />}</div>
+        <div className="flex items-center gap-3"><span className={`text-sm font-medium px-2 py-1 rounded-full ${ratingInfo.bg} ${ratingInfo.border} ${ratingInfo.color}`}>{ratingInfo.label}</span>{isExpanded ? <ChevronUp className="h-5 w-5 text-komaru-text" /> : <ChevronDown className="h-5 w-5 text-komaru-textMuted" />}</div>
       </button>
       {isExpanded && <div className="p-4 border-t border-komaru-border bg-komaru-bg/30"><div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {category.bots.map(bot => <BotCard key={bot.id} bot={bot} crowns={crownsByBot?.[bot.id] || 0} isSelected={selectedBotId === bot.id} onSelect={onSelect} getRatingInfo={getRatingInfo} isGrandmaster={false} />)}
@@ -219,9 +219,9 @@ const GrandmasterBadge = memo(function GrandmasterBadge({ bot, isSelected, onSel
   const ratingInfo = getRatingInfo(bot.rating)
   return (
     <button onClick={() => onSelect(bot)} className={`bot-select-card relative group flex flex-col items-center rounded-2xl border-2 p-3 transition-colors ${isSelected ? 'border-komaru-accent bg-komaru-accent/10 shadow-lg shadow-komaru-accent/25' : 'border-komaru-border bg-komaru-bg hover:border-komaru-accent/50 hover:bg-komaru-accent/5'}`}>
-      <div className="relative mb-3 h-20 w-20 overflow-hidden rounded-2xl border border-komaru-accent/40 md:h-24 md:w-24"><BotAvatar bot={bot} />{bot.rating >= 2700 && <Crown className="absolute bottom-1 right-1 h-5 w-5 text-komaru-accent drop-shadow" />}</div>
+      <div className="relative mb-3 h-20 w-20 overflow-hidden rounded-2xl border border-komaru-accent/40 md:h-24 md:w-24"><BotAvatar bot={bot} />{bot.rating >= 2700 && <Crown className="absolute bottom-1 right-1 h-5 w-5 text-komaru-text drop-shadow" />}</div>
       {bot.title && <div className="absolute left-2 top-2 rounded bg-komaru-accent px-1.5 py-0.5 text-xs font-bold text-white">{bot.title}</div>}
-      <h4 className="mb-1 w-full truncate text-center font-bold text-komaru-text group-hover:text-komaru-accent">{bot.name}</h4>
+      <h4 className="mb-1 w-full truncate text-center font-bold text-komaru-text">{bot.name}</h4>
       <span className="flex items-center gap-1.5"><span className={`text-lg font-bold ${ratingInfo.color}`}>{bot.rating}</span>{bot.country && <CountryFlag code={bot.country} className="h-3.5 w-5" />}</span>
       <p className="mt-1 line-clamp-1 text-center text-xs text-komaru-textMuted">{bot.style}</p>
       {crowns > 0 && <CrownRow count={crowns} className="mt-1" />}
@@ -772,7 +772,7 @@ export default function BotsView({ socket, user, onNavigate }) {
   const TimeControlGrid = () => (
     <div className="card p-3" data-testid="bot-time-controls">
       <button type="button" data-testid="bot-time-controls-toggle" aria-expanded={timeControlsExpanded} onClick={() => setTimeControlsExpanded(value => !value)} className="flex w-full items-center justify-between gap-3 text-left">
-        <span className="flex min-w-0 items-center gap-2 font-semibold text-komaru-text"><Clock className="h-5 w-5 shrink-0 text-komaru-accent" /><span>Контроль времени</span></span>
+        <span className="flex min-w-0 items-center gap-2 font-semibold text-komaru-text"><Clock className="h-5 w-5 shrink-0 text-komaru-text" /><span>Контроль времени</span></span>
         <span className="flex shrink-0 items-center gap-2 text-sm text-komaru-textMuted"><span>{selectedTimeControl.id === 'untimed' ? 'Без таймера' : selectedTimeControl.short}</span>{timeControlsExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</span>
       </button>
       <div className={`grid transition-[grid-template-rows,opacity] duration-200 ${timeControlsExpanded ? 'mt-3 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
@@ -783,7 +783,7 @@ export default function BotsView({ socket, user, onNavigate }) {
               return (
                 <section key={group.title}>
                   <h5 className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-komaru-textMuted">
-                    <GroupIcon className="h-4 w-4 text-komaru-accent" />
+                    <GroupIcon className="h-4 w-4 text-komaru-text" />
                     {group.title}
                   </h5>
                   <div className="grid grid-cols-2 gap-2">
@@ -830,7 +830,7 @@ export default function BotsView({ socket, user, onNavigate }) {
   const ColorSelector = () => (
     <div className="card p-4">
       <h4 className="font-semibold text-komaru-text flex items-center gap-2 mb-3">
-        <Palette className="w-5 h-5 text-komaru-accent" />
+        <Palette className="w-5 h-5 text-komaru-text" />
         Цвет фигур
       </h4>
       <div className="flex gap-2">
@@ -862,13 +862,13 @@ export default function BotsView({ socket, user, onNavigate }) {
   const StockfishLevelSelector = () => (
     <div className="card p-4">
       <h4 className="font-semibold text-komaru-text flex items-center gap-2 mb-3">
-        <Bot className="w-5 h-5 text-komaru-accent" />
+        <Bot className="w-5 h-5 text-komaru-text" />
         Движок Stockfish
       </h4>
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <span className="text-sm text-komaru-textMuted">Уровень {selectedStockfishLevel}</span>
-          <span className="rounded-lg bg-komaru-accent/10 px-3 py-1 font-bold text-komaru-accent">{STOCKFISH_LEVELS[selectedStockfishLevel - 1].elo} Эло</span>
+          <span className="rounded-lg bg-komaru-accent/10 px-3 py-1 font-bold text-komaru-text">{STOCKFISH_LEVELS[selectedStockfishLevel - 1].elo} Эло</span>
         </div>
         <input
           type="range"
@@ -892,8 +892,8 @@ export default function BotsView({ socket, user, onNavigate }) {
   const GameModeSelector = () => (
     <div className="card p-4">
       <button type="button" data-testid="bot-mode-toggle" onClick={() => setModeExpanded(value => !value)} aria-expanded={modeExpanded} className="flex w-full items-center justify-between gap-3 text-left">
-        <span className="flex items-center gap-2 font-semibold text-komaru-text"><BookOpen className="h-5 w-5 text-komaru-accent" />Режим игры</span>
-        {modeExpanded ? <ChevronUp className="h-5 w-5 text-komaru-accent" /> : <ChevronDown className="h-5 w-5 text-komaru-textMuted" />}
+        <span className="flex items-center gap-2 font-semibold text-komaru-text"><BookOpen className="h-5 w-5 text-komaru-text" />Режим игры</span>
+        {modeExpanded ? <ChevronUp className="h-5 w-5 text-komaru-text" /> : <ChevronDown className="h-5 w-5 text-komaru-textMuted" />}
       </button>
       <div className={`grid transition-[grid-template-rows,opacity] duration-300 ${modeExpanded ? 'mt-3 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
         <div className="overflow-hidden">
@@ -940,8 +940,8 @@ export default function BotsView({ socket, user, onNavigate }) {
     return (
       <div className="card p-3" data-testid="bot-assistance">
         <button type="button" data-testid="bot-assist-toggle" aria-expanded={assistExpanded} onClick={() => setAssistExpanded(value => !value)} className="flex w-full items-center justify-between gap-3 text-left">
-          <span className="flex min-w-0 items-center gap-2 font-semibold text-komaru-text"><Lightbulb className="h-5 w-5 shrink-0 text-komaru-accent" /><span>Помощь в партии</span></span>
-          {assistExpanded ? <ChevronUp className="h-4 w-4 text-komaru-accent" /> : <ChevronDown className="h-4 w-4 text-komaru-textMuted" />}
+          <span className="flex min-w-0 items-center gap-2 font-semibold text-komaru-text"><Lightbulb className="h-5 w-5 shrink-0 text-komaru-text" /><span>Помощь в партии</span></span>
+          {assistExpanded ? <ChevronUp className="h-4 w-4 text-komaru-text" /> : <ChevronDown className="h-4 w-4 text-komaru-textMuted" />}
         </button>
         <div className={`grid transition-[grid-template-rows,opacity] duration-200 ${assistExpanded ? 'mt-3 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
           <div className="overflow-hidden">
@@ -951,7 +951,7 @@ export default function BotsView({ socket, user, onNavigate }) {
             const enabled = assistSettings[option.key]
             return (
               <div key={option.key} className="flex items-center gap-3 rounded-lg bg-komaru-bg/60 px-3 py-2">
-                <OptionIcon className="h-4 w-4 shrink-0 text-komaru-accent" />
+                <OptionIcon className="h-4 w-4 shrink-0 text-komaru-text" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-komaru-text">{option.title}</p>
                   <p className="text-[11px] leading-snug text-komaru-textMuted">{option.description}</p>
@@ -990,7 +990,7 @@ export default function BotsView({ socket, user, onNavigate }) {
               <div className="relative flex-shrink-0 w-full">
                 <div className="w-28 h-28 md:w-32 md:h-32 mx-auto rounded-2xl border-4 border-komaru-accent bg-gradient-to-br from-komaru-accent/10 to-komaru-accentDark/10 overflow-hidden flex items-center justify-center">
                   <BotAvatar bot={selectedBot} />
-                  {isGrandmaster && <Crown className="absolute bottom-1 right-1 z-10 h-8 w-8 text-komaru-accent drop-shadow-lg" />}
+                  {isGrandmaster && <Crown className="absolute bottom-1 right-1 z-10 h-8 w-8 text-komaru-text drop-shadow-lg" />}
                   {isCelebrity && selectedBot.title && (
                     <div className="absolute bottom-1 right-1 bg-komaru-accent text-white text-xs font-bold px-1.5 py-0.5 rounded">
                       {selectedBot.title}
@@ -1007,7 +1007,7 @@ export default function BotsView({ socket, user, onNavigate }) {
                     {selectedBot.rating}
                   </span>
                   {isCelebrity && (
-                    <span className="flex items-center gap-1 text-sm text-komaru-accent bg-komaru-accent/10 px-3 py-1 rounded-full border border-komaru-accent/20">
+                    <span className="flex items-center gap-1 text-sm text-komaru-text bg-komaru-accent/10 px-3 py-1 rounded-full border border-komaru-accent/20">
                       <Crown className="w-4 h-4" />
                       {isGrandmaster ? 'Гроссмейстер' : 'Знаменитость'}
                     </span>
@@ -1071,13 +1071,13 @@ export default function BotsView({ socket, user, onNavigate }) {
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
             <h1 className="text-2xl md:text-3xl font-bold text-komaru-text flex items-center gap-3">
-              <Bot className="w-7 h-7 text-komaru-accent" />
+              <Bot className="w-7 h-7 text-komaru-text" />
               Игра против ботов
             </h1>
             <p className="text-komaru-textMuted mt-1">Выберите соперника: мастера, стримеры и 20 уровней движка</p>
           </div>
           <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-komaru-bg border border-komaru-border rounded-lg">
-            <Shield className="w-4 h-4 text-komaru-accent" />
+            <Shield className="w-4 h-4 text-komaru-text" />
             <span className="text-sm font-medium text-komaru-text">Нерейтинговые • Без изменений Эло</span>
           </div>
         </div>
@@ -1134,7 +1134,7 @@ export default function BotsView({ socket, user, onNavigate }) {
           <div className="card overflow-hidden">
             <div className="p-4 border-b border-komaru-border">
               <h3 className="text-lg font-semibold text-komaru-text flex items-center gap-2">
-                <Star className="w-5 h-5 text-komaru-accent" />
+                <Star className="w-5 h-5 text-komaru-text" />
                 Знаменитости и Стримеры
               </h3>
               <p className="text-sm text-komaru-textMuted mt-1">Популярные шахматисты и контент-креаторы</p>
@@ -1169,7 +1169,7 @@ export default function BotsView({ socket, user, onNavigate }) {
               <h3 className="text-lg font-semibold text-komaru-text">Эксклюзивные боты за задачи</h3>
               <p className="text-sm text-komaru-textMuted">Каждые 5 решённых задач открывают одного следующего бота и один следующий набор фигур.</p>
             </div>
-            <span className="rounded-full bg-komaru-accent/10 px-3 py-1 text-sm font-semibold text-komaru-accent">{unlockedExclusiveCount}/{EXCLUSIVE_BOTS.length}</span>
+            <span className="rounded-full bg-komaru-accent/10 px-3 py-1 text-sm font-semibold text-komaru-text">{unlockedExclusiveCount}/{EXCLUSIVE_BOTS.length}</span>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {EXCLUSIVE_BOTS.map(bot => {
@@ -1185,7 +1185,7 @@ export default function BotsView({ socket, user, onNavigate }) {
                       <p className="text-xs text-komaru-textMuted">{bot.rating} Эло</p>
                     </div>
                     {!unlocked && <Lock className="h-5 w-5 shrink-0 text-komaru-textMuted" />}
-                    {unlocked && <span className="rounded-full bg-komaru-accent/10 px-2 py-1 text-xs text-komaru-accent">Открыт</span>}
+                    {unlocked && <span className="rounded-full bg-komaru-accent/10 px-2 py-1 text-xs text-komaru-text">Открыт</span>}
                   </div>
                   {!unlocked && <div className="mt-3">
                     <p className="text-xs text-komaru-textMuted">{remaining > 5 ? `Нужно решить ещё ${remaining} задач` : `Решено ${progress}/5 задач до следующей награды`}</p>
@@ -1327,7 +1327,7 @@ export default function BotsView({ socket, user, onNavigate }) {
     const moveHistory = activeGame?.history() || []
     const playerToMove = activeGame?.turn() === myColor
     return (
-      <div data-testid="active-bot-game" className="komaru-game-layout w-full">
+      <div data-testid="active-bot-game" className="komaru-game-layout w-full game-screen">
         <section className="komaru-game-layout__board min-w-0 space-y-4">
         {/* Bot info bar: fixed slots so the board never jumps when the "thinking" status appears */}
         <div className="card flex min-h-[84px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-l-4 border-komaru-accent p-3" data-testid="bot-info-bar">
@@ -1340,7 +1340,7 @@ export default function BotsView({ socket, user, onNavigate }) {
                 <h3 className="truncate text-lg font-bold text-komaru-text">{selectedBot.name}</h3>
                 <span className={`shrink-0 text-lg font-bold ${ratingInfo.color}`}>({selectedBot.rating})</span>
                 {selectedBot.country && <CountryFlag code={selectedBot.country} className="h-4 w-6" />}
-                <span data-testid="bot-thinking" aria-hidden={!thinking} className={`hidden w-28 shrink-0 items-center gap-1 text-sm text-komaru-accent sm:flex ${thinking ? 'animate-pulse' : 'invisible'}`}>
+                <span data-testid="bot-thinking" aria-hidden={!thinking} className={`hidden w-28 shrink-0 items-center gap-1 text-sm text-komaru-text sm:flex ${thinking ? 'animate-pulse' : 'invisible'}`}>
                   <Bot className="h-4 w-4" />
                   Думает...
                 </span>
@@ -1412,7 +1412,7 @@ export default function BotsView({ socket, user, onNavigate }) {
             <div className="card p-3" data-testid="bot-move-list">
               <div className="mb-2 flex items-start justify-between gap-3">
                 <h4 className="shrink-0 font-semibold text-komaru-text">Ходы</h4>
-                <span data-testid="bot-opening-name" className="min-w-0 text-right text-xs font-medium text-komaru-accent">{openingName || (gameMode === 'classic' ? 'Дебют ещё не определён' : 'Нестандартная позиция')}</span>
+                <span data-testid="bot-opening-name" className="min-w-0 text-right text-xs font-medium text-komaru-text">{openingName || (gameMode === 'classic' ? 'Дебют ещё не определён' : 'Нестандартная позиция')}</span>
               </div>
               {moveHistory.length ? (
                 <div ref={(node) => { if (node) node.scrollTop = node.scrollHeight }} className="scrollbar-thin max-h-72 space-y-0.5 overflow-y-auto pr-1 lg:max-h-[28rem]">

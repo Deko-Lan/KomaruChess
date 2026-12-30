@@ -60,10 +60,10 @@ function Header({
             aria-label="KomaruChess Home"
           >
             <img src="/logo.png" alt="" className="h-8 w-8 rounded-md object-contain" />
-            <span className="text-xl md:text-2xl font-bold bg-gradient-to-r from-[var(--komaru-text)] to-[var(--komaru-accent)] bg-clip-text text-transparent">
+            <span className="text-xl md:text-2xl font-bold text-komaru-text">
               KomaruChess
             </span>
-            <Crown className="h-5 w-5 text-[var(--komaru-accent)]" aria-hidden="true" />
+            <Crown className="h-5 w-5 text-[var(--komaru-text)]" aria-hidden="true" />
           </button>
         </div>
 
@@ -94,7 +94,7 @@ function Header({
                     onClick={() => { changeLanguage(l.code); setLangMenuOpen(false); }}
                     className={`flex items-center justify-between w-full px-4 py-2 text-left transition-colors ${
                       lang === l.code
-                        ? 'text-[var(--komaru-accent)] bg-[var(--komaru-accent)]/10'
+                        ? 'text-[var(--komaru-text)] bg-[var(--komaru-accent)]/10'
                         : 'text-[var(--komaru-text-muted)] hover:text-[var(--komaru-text)] hover:bg-[var(--komaru-hover-bg)]'
                     }`}
                   >
@@ -115,7 +115,7 @@ function Header({
             {isDark ? (
               <Sun className="w-5 h-5 text-yellow-400" />
             ) : (
-              <Moon className="w-5 h-5 text-[var(--komaru-accent)]" />
+              <Moon className="w-5 h-5 text-[var(--komaru-text)]" />
             )}
           </button>
 
@@ -128,10 +128,10 @@ function Header({
               className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-[var(--komaru-hover-bg)]"
               title={lang === 'ru' ? 'Открыть профиль' : 'Open profile'}
             >
-              {user.avatar ? <img src={user.avatar} alt={user.username || 'Профиль'} className="h-8 w-8 rounded-full object-cover" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--komaru-accent)]/15 font-bold text-[var(--komaru-accent)]">{user.username?.[0]?.toUpperCase() || '?'}</span>}
+              {user.avatar ? <img src={user.avatar} alt={user.username || 'Профиль'} className="h-8 w-8 rounded-full object-cover" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--komaru-accent)]/15 font-bold text-[var(--komaru-text)]">{user.username?.[0]?.toUpperCase() || '?'}</span>}
               <span className="hidden text-sm font-medium text-[var(--komaru-text)] sm:inline">{user.username}</span>
               {user.country && user.country !== 'ANON' && <CountryFlag code={user.country} className="h-3.5 w-5" />}
-              {(user.isCrownAdmin || user.isCreator || (user.role && user.role !== 'user')) && <Crown className="w-4 h-4 text-[var(--komaru-accent)]" aria-label="Роль администратора" />}
+              {(user.isCrownAdmin || user.isCreator || (user.role && user.role !== 'user')) && <Crown className="w-4 h-4 text-[var(--komaru-text)]" aria-label="Роль администратора" />}
             </button>
           )}
 
@@ -145,7 +145,7 @@ function Header({
             >
               <Bell className="w-5 h-5" />
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-5 h-5 bg-[var(--komaru-accent)] text-[var(--komaru-text-on-accent)] text-xs font-bold rounded-full flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 w-5 h-5 bg-[var(--komaru-accent)] text-white text-xs font-bold rounded-full flex items-center justify-center">
                   {unreadCount > 9 ? '9+' : unreadCount}
                 </span>
               )}
@@ -158,7 +158,7 @@ function Header({
                   {notifications.length > 0 && (
                     <button
                       onClick={() => notifications.forEach(n => onDismissNotification(n.id))}
-                      className="text-xs text-[var(--komaru-text-muted)] hover:text-[var(--komaru-accent)]"
+                      className="text-xs text-[var(--komaru-text-muted)] hover:text-[var(--komaru-text)]"
                     >
                       {t('clearAll', lang)}
                     </button>

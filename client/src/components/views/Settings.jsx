@@ -12,7 +12,7 @@ import { getSavedAudioEnabled, saveAudioEnabled, getSavedAudioVolume, saveAudioV
 import { previewSoundSlot } from '../../hooks/useAudio'
 import FontSelector from '../FontSelector'
 import Switch from '../Switch'
-import { readBoardPrefs, saveBoardPrefs, readPageTransitions, savePageTransitions, ANIMATION_SPEEDS, BOARD_ARROW_COLORS } from '../../utils/boardPrefs'
+import { readBoardPrefs, saveBoardPrefs, readPageTransitions, savePageTransitions, ANIMATION_SPEEDS, BOARD_ARROW_COLORS, getBoardSize, setBoardSize as persistBoardSize, BOARD_SIZES } from '../../utils/boardPrefs'
 
 
 // Board color schemes (default: blue-white, like Lichess)
@@ -147,6 +147,7 @@ function SettingsView({ user, onNavigate }) {
     }
     return 'blue-white'
   })
+  const [boardSize, setBoardSizeState] = useState(getBoardSize)
   const [draftScheme, setDraftScheme] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('komaru_board_scheme') : null) || 'blue-white')
   const [savedBoardPrefs, setSavedBoardPrefs] = useState(readBoardPrefs)
   const [draftCoordsPosition, setDraftCoordsPosition] = useState(() => readBoardPrefs().coordsPosition)
@@ -675,6 +676,25 @@ function SettingsView({ user, onNavigate }) {
                     ? 'Chọn bảng màu bàn cờ. Các chủ đề Neon, Marble, Emerald và Royal có trong cửa hàng.'
                     : 'Choose a board palette. Neon, Marble, Emerald and Royal themes are available in the shop.'}
                 </p>
+                {/* Board size selector */}
+                <div className="mb-4">
+                  <p className="mb-2 text-sm font-semibold text-komaru-text">{lang === 'ru' ? 'Размер доски' : 'Board size'}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {BOARD_SIZES.map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        data-testid={`board-size-${size}`}
+                        aria-pressed={boardSize === size}
+                        onClick={() => { setBoardSizeState(size); persistBoardSize(size) }}
+                        className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${boardSize === size ? 'border-komaru-accent bg-komaru-accent/15 text-komaru-text' : 'border-komaru-border bg-komaru-bg text-komaru-textMuted hover:text-komaru-text'}`}
+                      >
+                        {lang === 'ru' ? (size === 'compact' ? 'Компактная' : size === 'standard' ? 'Стандартная' : size === 'large' ? 'Большая' : 'Максимальная') : (size === 'compact' ? 'Compact' : size === 'standard' ? 'Standard' : size === 'large' ? 'Large' : 'Maximal')}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-xs text-komaru-textMuted">{lang === 'ru' ? 'Большая (по умолчанию) — доска занимает всю доступную высоту окна.' : 'Large (default) — fills the available window height.'}</p>
+                </div>
                 <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
                   {BOARD_SCHEMES.map((scheme) => {
                     const unlocked = !scheme.premium || ownedShopItems.has(`theme:${scheme.id}`)

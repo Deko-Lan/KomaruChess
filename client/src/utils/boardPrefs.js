@@ -88,3 +88,21 @@ export function savePageTransitions(enabled) {
   applyPageTransitions(enabled)
   return !!enabled
 }
+
+// Board size preference: compact / standard / large (default) / maximal.
+const SIZE_KEY = 'komaru_board_size'
+export const BOARD_SIZES = ['compact', 'standard', 'large', 'maximal']
+export const DEFAULT_BOARD_SIZE = 'large'
+export function getBoardSize() {
+  try {
+    const value = localStorage.getItem(SIZE_KEY)
+    return BOARD_SIZES.includes(value) ? value : DEFAULT_BOARD_SIZE
+  } catch {
+    return DEFAULT_BOARD_SIZE
+  }
+}
+export function setBoardSize(size) {
+  if (!BOARD_SIZES.includes(size)) return
+  try { localStorage.setItem(SIZE_KEY, size) } catch {}
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('komaru:board-size-change'))
+}

@@ -1,0 +1,745 @@
+1: import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
+2: import { createPortal } from 'react-dom'
+3: import {
+4: LogOut, Home, Bot, Puzzle, Book, Users, Trophy, Microscope, Settings as SettingsIcon,
+5: MessageCircle, Crown, Eye, ShoppingBag, Menu, Sun, Moon, User, ChevronDown, Search,
+6: Bell, MessageSquare, UserPlus, Check, X, Send, MoreHorizontal, GraduationCap, Shuffle,
+7: Gamepad2, Sparkles, Swords, Grid2x2,
+8: } from 'lucide-react'
+9: import { useAuth } from '../context/AuthContext'
+10: import { useTheme } from '../context/ThemeContext'
+11: import { t } from '../locales/translations'
+12: import api from '../services/api'
+13: import CountryFlag from './CountryFlag'
+14: 
+15: const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'leaderboard', 'spectate', 'community', 'profile', 'settings', 'shop', 'other']
+16: 
+17: const NAV_GROUPS = [
+18: {
+19: id: 'play', labelKey: 'play', ru: 'Играть', en: 'Play', icon: Home,
+20: items: [
+21: { id: 'play', label: 'Играть онлайн', en: 'Play online', icon: Home },
+22: { id: 'bots', label: 'Боты', en: 'Bots', icon: Bot },
+23: { id: 'play', tab: 'friend', label: 'С друзьями', en: 'Play a friend', icon: UserPlus },
+24: { id: 'bots', mode: 'chess960', label: 'Варианты (Chess960)', en: 'Variants (Chess960)', icon: Shuffle },
+25: ],
+26: },
+27: {
+28: id: 'puzzles', labelKey: 'puzzles', ru: 'Задачи', en: 'Puzzles', icon: Puzzle,
+29: items: [
+30: { id: 'puzzles', mode: 'practice', label: 'Практика', en: 'Practice', icon: Puzzle },
+31: { id: 'puzzles', mode: 'daily', label: 'Задача дня', en: 'Daily puzzle', icon: Sparkles },
+32: { id: 'puzzles', mode: 'rush', label: 'Puzzle Rush', en: 'Puzzle Rush', icon: Swords },
+33: { id: 'puzzles', mode: 'solo', label: 'Одиночные шахматы', en: 'Solo chess', icon: Gamepad2 },
+34: ],
+35: },
+36: {
+37: id: 'learn', labelKey: 'learn', ru: 'Обучение', en: 'Learn', icon: Book,
+38: items: [
+39: { id: 'learn', module: 'coach', label: 'Тренер', en: 'Coach', icon: GraduationCap },
+40: { id: 'learn', label: 'Уроки', en: 'Lessons', icon: Book },
+41: { id: 'learn', module: 'rules', label: 'Правила', en: 'Rules', icon: Book },
+42: { id: 'learn', module: 'glossary', label: 'Шахматный словарь', en: 'Glossary', icon: MessageCircle },
+43: ],
+44: },
+45: {
+46: id: 'analysis', labelKey: 'analysis', ru: 'Анализ', en: 'Analysis', icon: Microscope,
+47: items: [
+48: { id: 'analysis', label: 'Анализ партии', en: 'Game analysis', icon: Microscope },
+49: ],
+50: },
+51: {
+52: id: 'community', ru: 'Сообщество', en: 'Community', icon: Users,
+53: items: [
+54: { id: 'community', label: 'Тир-лист и зал славы', en: 'Tier list & hall of fame', icon: Trophy },
+55: { id: 'leaderboard', label: 'Турниры', en: 'Tournaments', icon: Grid2x2 },
+56: { id: 'spectate', label: 'Смотреть партии', en: 'Watch games', icon: Eye },
+57: ],
+58: },
+59: {
+60: id: 'friends', ru: 'Друзья', en: 'Friends', icon: Users,
+61: items: [
+62: { id: 'friends', label: 'Мои друзья', en: 'My friends', icon: Users },
+63: { id: 'play', tab: 'friend', label: 'Пригласить на игру', en: 'Challenge a friend', icon: Swords },
+64: ],
+65: },
+66: {
+67: id: 'shop', ru: 'Магазин', en: 'Shop', icon: ShoppingBag,
+68: items: [
+69: { id: 'shop', label: 'Магазин и коллекция', en: 'Shop & collection', icon: ShoppingBag },
+70: ],
+71: },
+72: {
+73: id: 'other', ru: '••• Другое', en: '••• More', icon: MoreHorizontal,
+74: items: [
+75: { id: 'other', label: 'Все разделы', en: 'All sections', icon: MoreHorizontal },
+76: ],
+77: },
+78: ]
+79: 
+80: const FRIEND_DEMO_KEY = 'komaru_friend_requests_cache'
+81: 
+82: function readLocalJson(key, fallback) {
+83: try {
+84: const raw = localStorage.getItem(key)
+85: if (!raw) return fallback
+86: const parsed = JSON.parse(raw)
+87: return parsed ?? fallback
+88: } catch {
+89: return fallback
+90: }
+91: }
+92: 
+93: function getChatKey(userId) { return `komaru_chats_${userId || 'guest'}` }
+94: 
+95: // ---------------------------------------------------------------------------
+96: // Collapsible navigation group with hover / focus flyout submenu
+97: // ---------------------------------------------------------------------------
+98: function NavGroup({ group, collapsed, isActive, onNavigate, onAction, lang, onCollapsedChange }) {
+99: const [open, setOpen] = useState(false)
+100: const [flyout, setFlyout] = useState(null)
+101: const closeTimer = useRef(null)
+102: const wrapperRef = useRef(null)
+103: const flyoutRef = useRef(null)
+104: const Icon = group.icon
+105: const label = lang === 'ru' ? group.ru : group.en
+106: const active = group.items.some(item => item.id === group.id) || (group.id === 'play' && isActive('bots'))
+107: 
+108: const scheduleOpen = () => {
+109: if (closeTimer.current) clearTimeout(closeTimer.current)
+110: setOpen(true)
+111: if (wrapperRef.current) {
+112: const rect = wrapperRef.current.getBoundingClientRect()
+113: setFlyout({ left: rect.right + 8, top: rect.top })
+114: }
+115: }
+116: const scheduleClose = () => {
+117: if (closeTimer.current) clearTimeout(closeTimer.current)
+118: closeTimer.current = setTimeout(() => setOpen(false), 100)
+119: }
+120: useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current) }, [])
+121: // First click anywhere on the page closes the flyout immediately.
+122: useEffect(() => {
+123: if (!open) return undefined
+124: const handleDown = (event) => {
+125: if (!wrapperRef.current?.contains(event.target) && !(flyoutRef.current?.contains(event.target))) setOpen(false)
+126: }
+127: document.addEventListener('mousedown', handleDown)
+128: return () => document.removeEventListener('mousedown', handleDown)
+129: }, [open])
+130: 
+131: const runItem = (item) => {
+132: setOpen(false)
+133: if (item.tab) {
+134: try { sessionStorage.setItem('komaru_play_tab', item.tab) } catch {}
+135: onNavigate?.('play')
+136: window.dispatchEvent(new CustomEvent('komaru:select-play-tab', { detail: item.tab }))
+137: return
+138: }
+139: if (item.mode && item.id === 'puzzles') {
+140: try { sessionStorage.setItem('komaru_puzzles_mode', item.mode) } catch {}
+141: }
+142: if (item.mode && item.id === 'bots') {
+143: try { sessionStorage.setItem('komaru_bot_mode', item.mode) } catch {}
+144: }
+145: if (item.module) {
+146: onAction?.({ type: 'learn-module', module: item.module })
+147: return
+148: }
+149: onNavigate?.(item.id)
+150: }
+151: 
+152: return (
+153: <div
+154: ref={wrapperRef}
+155: className="relative"
+156: onMouseEnter={scheduleOpen}
+157: onMouseLeave={scheduleClose}
+158: onFocus={scheduleOpen}
+159: onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}
+160: >
+161: <button
+162: type="button"
+163: data-testid={`sidebar-group-${group.id}`}
+164: title={collapsed ? label : undefined}
+165: aria-haspopup="true"
+166: aria-expanded={open}
+167: onClick={() => {
+168: setOpen(value => !value)
+169: if (group.id === 'analysis' || group.id === 'shop' || group.id === 'friends') onNavigate?.(group.id)
+170: }}
+171: className={`relative flex w-full items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${collapsed ? 'justify-center' : 'gap-2 text-left'} ${active ? 'bg-komaru-accent/10 text-komaru-text' : 'text-komaru-text hover:bg-komaru-accent/10'}`}
+172: >
+173: <Icon className="h-4 w-4 shrink-0" />
+174: <span aria-hidden={collapsed} className={`min-w-0 flex-1 truncate overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[170px] opacity-100'}`}>{label}</span>
+175: {!collapsed && <ChevronDown className={`h-3.5 w-3.5 shrink-0 opacity-60 transition-transform ${open ? 'rotate-180' : ''}`} />}
+176: {collapsed && <span className="sr-only">{label}</span>}
+177: </button>
+178: 
+179: {flyout && createPortal((
+180: <div
+181: ref={flyoutRef}
+182: data-testid={`sidebar-submenu-${group.id}`}
+183: style={{ position: 'fixed', left: flyout.left, top: flyout.top, width: 224 }}
+184: className={`komaru-sidebar-flyout pointer-events-auto z-50 rounded-xl border border-komaru-border/80 bg-[var(--komaru-card)] p-1.5 shadow-xl shadow-black/40 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${open ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-2.5 pointer-events-none'}`}
+185: >
+186: {group.items.map(item => {
+187: const ItemIcon = item.icon
+188: return (
+189: <button
+190: key={`${item.id}-${item.tab || item.mode || item.module || 'main'}`}
+191: type="button"
+192: onClick={() => runItem(item)}
+193: className="komaru-drawer-item flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-komaru-text transition-colors duration-150 hover:bg-komaru-accent/10"
+194: >
+195: <ItemIcon className="h-3.5 w-3.5 shrink-0 opacity-80" />
+196: <span className="truncate">{lang === 'ru' ? item.label : item.en}</span>
+197: </button>
+198: )
+199: })}
+200: </div>
+201: ), document.body)}
+202: </div>
+203: )
+204: }
+205: 
+206: 
+207: // ---------------------------------------------------------------------------
+208: // Bottom profile row + 4 quick action icons with popovers
+209: // ---------------------------------------------------------------------------
+210: function SidebarProfile({ user, collapsed, lang, socket, notifications = [], onDismissNotification, onNavigate, onAction }) {
+211: const { logout, language } = useAuth()
+212: const { toggleTheme, isDark } = useTheme()
+213: const languageCode = language || lang || 'ru'
+214: const [panel, setPanel] = useState(null)
+215: const [friendTab, setFriendTab] = useState('friends')
+216: const [friends, setFriends] = useState(() => Array.isArray(user?.friends) ? user.friends : [])
+217: const [requests, setRequests] = useState(() => readLocalJson(FRIEND_DEMO_KEY, []))
+218: const [friendQuery, setFriendQuery] = useState('')
+219: const [friendResults, setFriendResults] = useState([])
+220: const [friendNote, setFriendNote] = useState('')
+221: const [chats, setChats] = useState(() => readLocalJson(getChatKey(user?.id), []))
+222: const [activeChatId, setActiveChatId] = useState(null)
+223: const [chatDraft, setChatDraft] = useState('')
+224: const [unreadOnly, setUnreadOnly] = useState(false)
+225: const [readIds, setReadIds] = useState([])
+226: const [popoverPos, setPopoverPos] = useState({ left: 238, bottom: 200 })
+227: const popRef = useRef(null)
+228: const popoverRef = useRef(null)
+229: 
+230: const userId = user?.id || 'guest'
+231: const chatKey = getChatKey(userId)
+232: 
+233: useEffect(() => {
+234: if (Array.isArray(user?.friends)) setFriends(user.friends)
+235: }, [user?.friends])
+236: 
+237: useEffect(() => {
+238: let cancelled = false
+239: const loadRequests = async () => {
+240: try {
+241: const data = await api.getFriendRequests()
+242: if (cancelled) return
+243: const list = Array.isArray(data?.requests) ? data.requests : Array.isArray(data) ? data : null
+244: if (!list) return
+245: setRequests(list)
+246: try { localStorage.setItem(FRIEND_DEMO_KEY, JSON.stringify(list)) } catch {}
+247: } catch {}
+248: }
+249: loadRequests()
+250: return () => { cancelled = true }
+251: }, [userId])
+252: 
+253: useEffect(() => {
+254: const syncChats = (event) => {
+255: if (event.key && event.key !== chatKey) return
+256: setChats(readLocalJson(chatKey, []))
+257: }
+258: window.addEventListener('storage', syncChats)
+259: window.addEventListener('komaru:chats-change', syncChats)
+260: return () => {
+261: window.removeEventListener('storage', syncChats)
+262: window.removeEventListener('komaru:chats-change', syncChats)
+263: }
+264: }, [chatKey])
+265: 
+266: useEffect(() => {
+267: if (!panel) return undefined
+268: const handleOutside = (event) => {
+269: const insideTrigger = popRef.current && popRef.current.contains(event.target)
+270: const insidePopover = popoverRef.current && popoverRef.current.contains(event.target)
+271: if (!insideTrigger && !insidePopover) setPanel(null)
+272: }
+273: const handleKey = (event) => { if (event.key === 'Escape') setPanel(null) }
+274: document.addEventListener('mousedown', handleOutside)
+275: document.addEventListener('keydown', handleKey)
+276: return () => {
+277: document.removeEventListener('mousedown', handleOutside)
+278: document.removeEventListener('keydown', handleKey)
+279: }
+280: }, [panel])
+281: 
+282: const togglePanel = (name) => {
+283: if (panel === name) { setPanel(null); return }
+284: if (typeof window !== 'undefined') {
+285: const rect = popRef.current?.getBoundingClientRect()
+286: const width = Math.min(352, window.innerWidth - 24)
+287: const preferredLeft = collapsed ? 76 : (rect ? rect.right + 8 : 238)
+288: setPopoverPos({
+289: left: Math.max(8, Math.min(preferredLeft, window.innerWidth - width - 8)),
+290: bottom: Math.max(12, (rect ? window.innerHeight - rect.top : 190) + 8),
+291: })
+292: }
+293: setPanel(name)
+294: }
+295: 
+296: const saveChats = (next) => {
+297: setChats(next)
+298: try { localStorage.setItem(chatKey, JSON.stringify(next)) } catch {}
+299: window.dispatchEvent(new CustomEvent('komaru:chats-change'))
+300: }
+301: 
+302: const incomingRequests = requests.filter(item => item?.fromUser || item?.senderName || item?.from)
+303: const requestCount = incomingRequests.length
+304: 
+305: // Friends popover --------------------------------------------------------
+306: const refreshFriends = async () => {
+307: try {
+308: const [friendsData, requestsData] = await Promise.all([api.getFriends(), api.getFriendRequests()])
+309: const friendList = Array.isArray(friendsData?.friends) ? friendsData.friends : Array.isArray(friendsData) ? friendsData : null
+310: const requestList = Array.isArray(requestsData?.requests) ? requestsData.requests : Array.isArray(requestsData) ? requestsData : null
+311: if (!friendList || !requestList) return
+312: setFriends(friendList)
+313: setRequests(requestList)
+314: try { localStorage.setItem(FRIEND_DEMO_KEY, JSON.stringify(requestList)) } catch {}
+315: } catch {}
+316: }
+317: useEffect(() => {
+318: if (panel === 'friends') refreshFriends()
+319: }, [panel])
+320: 
+321: const handleAcceptRequest = async (request) => {
+322: const id = request.id || request.requestId
+323: try { await api.acceptFriendRequest(id) } catch {}
+324: setRequests(prev => prev.filter(item => item !== request))
+325: const sender = request.fromUser || {}
+326: setFriends(prev => prev.some(friend => friend.id === sender.id || friend.username === (sender.username || request.senderName)) ? prev : [...prev, { id: sender.id || id, username: sender.username || request.senderName || 'Игрок', rating: sender.rating, online: false }])
+327: }
+328: const handleRejectRequest = async (request) => {
+329: const id = request.id || request.requestId
+330: try { await api.rejectFriendRequest(id) } catch {}
+331: setRequests(prev => prev.filter(item => item !== request))
+332: }
+333: const handleFriendSearch = async (event) => {
+334: event.preventDefault()
+335: const query = friendQuery.trim()
+336: if (!query) return
+337: setFriendNote('')
+338: try {
+339: const data = await api.searchUsers(query)
+340: const users = Array.isArray(data?.users) ? data.users : Array.isArray(data) ? data : []
+341: setFriendResults(users.filter(item => item && item.username))
+342: } catch {
+343: setFriendResults([])
+344: setFriendNote(lang === 'ru' ? 'Поиск недоступен без соединения с сервером.' : 'Search is unavailable offline.')
+345: }
+346: }
+347: const handleAddFriend = async (person) => {
+348: try {
+349: await api.sendFriendRequest(person.username)
+350: setFriendNote(lang === 'ru' ? `Запрос отправлен: ${person.username}` : `Request sent to ${person.username}`)
+351: } catch {
+352: setFriendNote(lang === 'ru' ? 'Не удалось отправить запрос.' : 'Could not send request.')
+353: }
+354: }
+355: const startChatWith = (friend) => {
+356: const name = friend.username || friend.name || 'Игрок'
+357: const existing = chats.find(chat => chat.name === name)
+358: if (existing) {
+359: setActiveChatId(existing.id)
+360: setPanel('messages')
+361: return
+362: }
+363: const chat = { id: `chat_${Date.now()}`, name, messages: [] }
+364: saveChats([chat, ...chats])
+365: setActiveChatId(chat.id)
+366: setPanel('messages')
+367: }
+368: const openNewChat = () => {
+369: const name = friendQuery.trim() || (lang === 'ru' ? 'Новый чат' : 'New chat')
+370: const chat = { id: `chat_${Date.now()}`, name, messages: [] }
+371: saveChats([chat, ...chats])
+372: setActiveChatId(chat.id)
+373: setFriendQuery('')
+374: setPanel('messages')
+375: }
+376: const sendMessage = () => {
+377: const text = chatDraft.trim()
+378: if (!text || !activeChatId) return
+379: const next = chats.map(chat => chat.id === activeChatId
+380: ? { ...chat, messages: [...(chat.messages || []), { id: `m_${Date.now()}`, from: user?.username || 'Вы', text, at: Date.now() }] }
+381: : chat)
+382: saveChats(next)
+383: setChatDraft('')
+384: try { socket?.emit?.('chat:send', { to: chats.find(c => c.id === activeChatId)?.name, message: text }) } catch {}
+385: }
+386: 
+387: const visibleNotifications = (Array.isArray(notifications) ? notifications : []).filter(item => !unreadOnly || !item.read)
+388: 
+389: if (!user) {
+390: return (
+391: <div className="komaru-sidebar-profile mt-auto overflow-hidden border-t border-komaru-border p-2">
+392: <button type="button" onClick={() => onNavigate?.('profile')} className="w-full rounded-lg px-3 py-2 text-sm text-komaru-text hover:bg-komaru-accent/10" aria-label="Войти">
+393: {collapsed ? <User className="mx-auto h-4 w-4" /> : (lang === 'ru' ? 'Войти' : 'Sign in')}
+394: </button>
+395: </div>
+396: )
+397: }
+398: 
+399: return (
+400: <div className="komaru-sidebar-profile relative mt-auto border-t border-komaru-border p-2" ref={popRef}>
+401: {/* Search (hidden when collapsed) */}
+402: {!collapsed && (
+403: <div className="relative mb-2">
+404: <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-komaru-textMuted" />
+405: <input
+406: type="search"
+407: data-testid="sidebar-search"
+408: value={friendQuery}
+409: onChange={(event) => setFriendQuery(event.target.value)}
+410: onKeyDown={(event) => {
+411: if (event.key === 'Enter') {
+412: event.preventDefault()
+413: onNavigate?.('friends')
+414: }
+415: }}
+416: placeholder={lang === 'ru' ? 'Поиск игроков…' : 'Search players…'}
+417: className="w-full rounded-lg border border-komaru-border bg-komaru-bg py-1.5 pl-8 pr-2 text-xs text-komaru-text placeholder-komaru-textMuted focus:border-komaru-accent focus:outline-none"
+418: />
+419: </div>
+420: )}
+421: 
+422: {/* Profile row */}
+423: <button
+424: type="button"
+425: data-testid="sidebar-profile"
+426: aria-label={user.username ? `Профиль ${user.username}` : 'Профиль'}
+427: title={user.username || 'Профиль'}
+428: onClick={() => onNavigate?.('profile')}
+429: className={`flex w-full min-w-0 items-center overflow-hidden rounded-lg p-1.5 transition-colors hover:bg-komaru-accent/10 ${collapsed ? 'justify-center' : 'gap-2'}`}
+430: >
+431: {user.avatar ? (
+432: <img src={user.avatar} alt={user.username || 'Профиль'} className="h-9 w-9 shrink-0 rounded-full border border-komaru-border object-cover" />
+433: ) : (
+434: <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-sm font-bold text-komaru-text">{user.username?.[0]?.toUpperCase() || '?'}</span>
+435: )}
+436: {!collapsed && (
+437: <span className="flex min-w-0 flex-1 items-center gap-1.5">
+438: <span className="komaru-sidebar-nick truncate text-sm font-semibold">{user.username || (lang === 'ru' ? 'Игрок' : 'Player')}</span>
+439: {user.country && user.country !== 'ANON' && <CountryFlag code={user.country} className="h-3 w-4 shrink-0" />}
+440: {(user.isCrownAdmin || user.isCreator || (user.role && user.role !== 'user')) && <Crown className="h-3.5 w-3.5 shrink-0 text-komaru-text" aria-label="Роль администратора" />}
+441: </span>
+442: )}
+443: </button>
+444: 
+445: {/* 4 quick action icons */}
+446: <div className={`mt-2 grid ${collapsed ? 'grid-cols-1 gap-1' : 'grid-cols-4'} items-center`}>
+447: <button
+448: type="button"
+449: data-testid="sidebar-friends"
+450: title={lang === 'ru' ? 'Друзья' : 'Friends'}
+451: aria-label={lang === 'ru' ? 'Друзья' : 'Friends'}
+452: onClick={() => togglePanel('friends')}
+453: className={`relative flex h-9 items-center justify-center rounded-lg transition-colors ${panel === 'friends' ? 'bg-komaru-accent/15 text-komaru-text' : 'text-komaru-text hover:bg-komaru-accent/10'}`}
+454: >
+455: <Users className="h-4 w-4" />
+456: {requestCount > 0 && (
+457: <span data-testid="sidebar-friend-requests-badge" className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{requestCount > 9 ? '9+' : requestCount}</span>
+458: )}
+459: </button>
+460: <button
+461: type="button"
+462: data-testid="sidebar-messages"
+463: title={lang === 'ru' ? 'Сообщения' : 'Messages'}
+464: aria-label={lang === 'ru' ? 'Сообщения' : 'Messages'}
+465: onClick={() => togglePanel('messages')}
+466: className={`relative flex h-9 items-center justify-center rounded-lg transition-colors ${panel === 'messages' ? 'bg-komaru-accent/15 text-komaru-text' : 'text-komaru-text hover:bg-komaru-accent/10'}`}
+467: >
+468: <MessageSquare className="h-4 w-4" />
+469: </button>
+470: <button
+471: type="button"
+472: data-testid="sidebar-notifications"
+473: title={lang === 'ru' ? 'Уведомления' : 'Notifications'}
+474: aria-label={lang === 'ru' ? 'Уведомления' : 'Notifications'}
+475: onClick={() => togglePanel('notifications')}
+476: className={`relative flex h-9 items-center justify-center rounded-lg transition-colors ${panel === 'notifications' ? 'bg-komaru-accent/15 text-komaru-text' : 'text-komaru-text hover:bg-komaru-accent/10'}`}
+477: >
+478: <Bell className="h-4 w-4" />
+479: {notifications.some(item => !item.read) && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-komaru-accent" />}
+480: </button>
+481: <button
+482: type="button"
+483: data-testid="sidebar-settings"
+484: title={t('settings', languageCode)}
+485: aria-label={t('settings', languageCode)}
+486: onClick={() => { setPanel(null); onNavigate?.('settings') }}
+487: className="flex h-9 items-center justify-center rounded-lg text-komaru-text transition-colors hover:bg-komaru-accent/10"
+488: >
+489: <SettingsIcon className="h-4 w-4" />
+490: </button>
+491: </div>
+492: 
+493: {!collapsed && (
+494: <div className="mt-1 flex items-center justify-between px-1">
+495: <button type="button" data-testid="sidebar-theme" onClick={toggleTheme} title={isDark ? 'Светлая тема' : 'Тёмная тема'} aria-label={isDark ? 'Светлая тема' : 'Тёмная тема'} className="flex h-8 w-8 items-center justify-center rounded-lg text-komaru-text transition-colors hover:bg-komaru-accent/10">
+496: {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+497: </button>
+498: <button type="button" data-testid="sidebar-logout" onClick={() => logout()} title={t('logout', languageCode)} aria-label={t('logout', languageCode)} className="flex h-8 w-8 items-center justify-center rounded-lg text-komaru-text transition-colors hover:bg-red-500/10 hover:text-red-400">
+499: <LogOut className="h-4 w-4" />
+500: </button>
+501: </div>
+502: )}
+503: 
+504: {/* Popovers ----------------------------------------------------------- */}
+505: {panel && createPortal((
+506: <div
+507: ref={popoverRef}
+508: data-testid={`sidebar-popover-${panel}`}
+509: style={{ left: popoverPos.left, bottom: popoverPos.bottom, width: 'min(22rem, calc(100vw - 1.5rem))' }}
+510: className="komaru-popover fixed z-[80] overflow-hidden rounded-2xl border border-komaru-border bg-[var(--komaru-card)] shadow-2xl"
+511: >
+512: {panel === 'friends' && (
+513: <div className="flex max-h-[30rem] flex-col">
+514: <div className="flex items-center justify-between border-b border-komaru-border px-4 py-3">
+515: <h3 className="text-sm font-bold text-komaru-text">{lang === 'ru' ? 'Друзья' : 'Friends'}</h3>
+516: <div className="flex gap-1 rounded-lg bg-komaru-bg p-0.5">
+517: {[['friends', lang === 'ru' ? 'Друзья' : 'Friends'], ['requests', lang === 'ru' ? 'Запросы' : 'Requests']].map(([id, text]) => (
+518: <button key={id} type="button" onClick={() => setFriendTab(id)} className={`rounded-md px-2.5 py-1 text-xs font-medium ${friendTab === id ? 'bg-komaru-accent/15 text-komaru-text' : 'text-komaru-textMuted hover:text-komaru-text'}`}>
+519: {text}{id === 'requests' && requestCount > 0 ? ` (${requestCount})` : ''}
+520: </button>
+521: ))}
+522: </div>
+523: </div>
+524: <div className="border-b border-komaru-border p-3">
+525: <form onSubmit={handleFriendSearch} className="flex gap-2">
+526: <input value={friendQuery} onChange={(event) => setFriendQuery(event.target.value)} placeholder={lang === 'ru' ? 'Найти игрока…' : 'Search players…'} className="input-field min-w-0 flex-1 py-1.5 text-sm" />
+527: <button type="submit" className="btn-primary px-3 py-1.5 text-xs"><Search className="h-3.5 w-3.5" /></button>
+528: </form>
+529: {friendNote && <p className="mt-2 text-xs text-komaru-textMuted">{friendNote}</p>}
+530: {friendResults.length > 0 && (
+531: <div className="mt-2 max-h-28 space-y-1 overflow-y-auto">
+532: {friendResults.slice(0, 5).map(person => (
+533: <div key={person.id || person.username} className="flex items-center justify-between gap-2 rounded-lg bg-komaru-bg px-2 py-1.5 text-xs">
+534: <span className="truncate text-komaru-text">{person.username}</span>
+535: <button type="button" onClick={() => handleAddFriend(person)} className="rounded-md bg-komaru-accent/15 px-2 py-1 font-medium text-komaru-text">{lang === 'ru' ? 'Добавить' : 'Add'}</button>
+536: </div>
+537: ))}
+538: </div>
+539: )}
+540: </div>
+541: <div className="flex-1 overflow-y-auto p-2">
+542: {friendTab === 'friends' ? (
+543: friends.length === 0 ? (
+544: <p className="px-3 py-6 text-center text-sm text-komaru-textMuted">{lang === 'ru' ? 'Пока нет друзей. Найдите игрока по нику.' : 'No friends yet. Search by username.'}</p>
+545: ) : friends.map(friend => (
+546: <div key={friend.id || friend.username} className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-komaru-bg">
+547: <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-xs font-bold text-komaru-text">{(friend.username || friend.name || '?')[0]?.toUpperCase()}</span>
+548: <span className="min-w-0 flex-1">
+549: <span className="block truncate text-sm font-medium text-komaru-text">{friend.username || friend.name}</span>
+550: <span className="text-[11px] text-komaru-textMuted">{friend.online ? (lang === 'ru' ? 'В сети' : 'Online') : (lang === 'ru' ? 'Не в сети' : 'Offline')}</span>
+551: </span>
+552: <button type="button" title={lang === 'ru' ? 'Вызвать на игру' : 'Challenge'} onClick={() => { setPanel(null); try { sessionStorage.setItem('komaru_play_tab', 'friend') } catch {}; onNavigate?.('play'); window.dispatchEvent(new CustomEvent('komaru:select-play-tab', { detail: 'friend' })) }} className="rounded-lg p-1.5 text-komaru-textMuted hover:bg-komaru-accent/10"><Swords className="h-3.5 w-3.5" /></button>
+553: <button type="button" title={lang === 'ru' ? 'Написать' : 'Message'} onClick={() => startChatWith(friend)} className="rounded-lg p-1.5 text-komaru-textMuted hover:bg-komaru-accent/10"><MessageSquare className="h-3.5 w-3.5" /></button>
+554: </div>
+555: ))
+556: ) : incomingRequests.length === 0 ? (
+557: <p className="px-3 py-6 text-center text-sm text-komaru-textMuted">{lang === 'ru' ? 'Входящих заявок нет.' : 'No incoming requests.'}</p>
+558: ) : incomingRequests.map(request => {
+559: const sender = request.fromUser || {}
+560: const name = sender.username || request.senderName || request.from || 'Игрок'
+561: return (
+562: <div key={request.id || request.requestId || name} className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-komaru-bg">
+563: <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-xs font-bold text-komaru-text">{name[0]?.toUpperCase()}</span>
+564: <span className="min-w-0 flex-1 truncate text-sm font-medium text-komaru-text">{name}</span>
+565: <button type="button" onClick={() => handleAcceptRequest(request)} title={lang === 'ru' ? 'Принять' : 'Accept'} className="rounded-lg bg-green-500/15 p-1.5 text-green-400 hover:bg-green-500/25"><Check className="h-3.5 w-3.5" /></button>
+566: <button type="button" onClick={() => handleRejectRequest(request)} title={lang === 'ru' ? 'Отклонить' : 'Decline'} className="rounded-lg bg-red-500/10 p-1.5 text-red-400 hover:bg-red-500/20"><X className="h-3.5 w-3.5" /></button>
+567: </div>
+568: )
+569: })}
+570: </div>
+571: <button type="button" onClick={() => { setPanel(null); onNavigate?.('friends') }} className="border-t border-komaru-border px-4 py-2.5 text-center text-xs font-semibold text-komaru-text hover:bg-komaru-accent/10">
+572: {lang === 'ru' ? 'Посмотреть всех друзей' : 'View all friends'}
+573: </button>
+574: </div>
+575: )}
+576: 
+577: {panel === 'messages' && (
+578: <div className="flex max-h-[28rem] flex-col">
+579: <div className="flex items-center justify-between border-b border-komaru-border px-4 py-3">
+580: <h3 className="text-sm font-bold text-komaru-text">{lang === 'ru' ? 'Сообщения' : 'Messages'}</h3>
+581: <button type="button" onClick={openNewChat} className="rounded-lg bg-komaru-accent/15 px-2.5 py-1 text-xs font-semibold text-komaru-text hover:bg-komaru-accent/25">+ {lang === 'ru' ? 'Новый чат' : 'New chat'}</button>
+582: </div>
+583: {activeChatId && chats.some(chat => chat.id === activeChatId) ? (() => {
+584: const chat = chats.find(item => item.id === activeChatId)
+585: return (
+586: <>
+587: <div className="flex items-center gap-2 border-b border-komaru-border px-3 py-2">
+588: <button type="button" onClick={() => setActiveChatId(null)} className="text-xs text-komaru-textMuted hover:text-komaru-text">←</button>
+589: <span className="truncate text-sm font-semibold text-komaru-text">{chat.name}</span>
+590: </div>
+591: <div className="flex-1 space-y-2 overflow-y-auto p-3">
+592: {(chat.messages || []).length === 0 ? (
+593: <p className="py-6 text-center text-xs text-komaru-textMuted">{lang === 'ru' ? 'Начните диалог первым сообщением.' : 'Start the conversation.'}</p>
+594: ) : chat.messages.map(message => (
+595: <div key={message.id || message.at} className="rounded-xl bg-komaru-bg px-3 py-2 text-sm text-komaru-text">
+596: <span className="mb-0.5 block text-[10px] font-semibold text-komaru-text">{message.from}</span>
+597: {message.text}
+598: </div>
+599: ))}
+600: </div>
+601: <div className="flex gap-2 border-t border-komaru-border p-2">
+602: <input value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') sendMessage() }} placeholder={lang === 'ru' ? 'Сообщение…' : 'Message…'} className="input-field min-w-0 flex-1 py-1.5 text-sm" />
+603: <button type="button" onClick={sendMessage} disabled={!chatDraft.trim()} className="btn-primary px-3 py-1.5 text-xs"><Send className="h-3.5 w-3.5" /></button>
+604: </div>
+605: </>
+606: )
+607: })() : (
+608: <div className="max-h-72 flex-1 overflow-y-auto p-2">
+609: {chats.length === 0 ? (
+610: <p className="px-3 py-6 text-center text-sm text-komaru-textMuted">{lang === 'ru' ? 'Личных диалогов пока нет.' : 'No personal chats yet.'}</p>
+611: ) : chats.map(chat => (
+612: <button key={chat.id} type="button" onClick={() => setActiveChatId(chat.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-komaru-bg">
+613: <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-komaru-accent/15 text-xs font-bold text-komaru-text">{(chat.name || '?')[0]?.toUpperCase()}</span>
+614: <span className="min-w-0 flex-1">
+615: <span className="block truncate text-sm font-medium text-komaru-text">{chat.name}</span>
+616: <span className="block truncate text-[11px] text-komaru-textMuted">{chat.messages?.[chat.messages.length - 1]?.text || (lang === 'ru' ? 'Нет сообщений' : 'No messages')}</span>
+617: </span>
+618: </button>
+619: ))}
+620: {friends.length > 0 && (
+621: <div className="mt-2 border-t border-komaru-border pt-2">
+622: <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-komaru-textMuted">{lang === 'ru' ? 'Написать другу' : 'Message a friend'}</p>
+623: <div className="flex flex-wrap gap-1.5 px-2">
+624: {friends.slice(0, 8).map(friend => (
+625: <button key={friend.id || friend.username} type="button" onClick={() => startChatWith(friend)} className="rounded-full bg-komaru-bg px-2.5 py-1 text-xs text-komaru-text hover:bg-komaru-accent/15">{friend.username || friend.name}</button>
+626: ))}
+627: </div>
+628: </div>
+629: )}
+630: </div>
+631: )}
+632: </div>
+633: )}
+634: 
+635: {panel === 'notifications' && (
+636: <div className="flex max-h-[26rem] flex-col">
+637: <div className="flex items-center justify-between border-b border-komaru-border px-4 py-3">
+638: <h3 className="text-sm font-bold text-komaru-text">{lang === 'ru' ? 'Уведомления' : 'Notifications'}</h3>
+639: <label className="flex cursor-pointer items-center gap-2 text-[11px] text-komaru-textMuted">
+640: <input type="checkbox" checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} className="accent-[var(--komaru-accent)]" />
+641: {lang === 'ru' ? 'Только непрочитанные' : 'Unread only'}
+642: </label>
+643: </div>
+644: <div className="flex-1 overflow-y-auto p-2">
+645: {visibleNotifications.length === 0 ? (
+646: <p className="px-3 py-6 text-center text-sm text-komaru-textMuted">{lang === 'ru' ? 'Новых событий нет.' : 'No events yet.'}</p>
+647: ) : visibleNotifications.map(item => (
+648: <div key={item.id} className={`flex items-start gap-2 rounded-lg px-2 py-2 ${!item.read ? 'bg-komaru-accent/5' : ''}`}>
+649: <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${item.read ? 'bg-komaru-border' : 'bg-komaru-accent'}`} />
+650: <div className="min-w-0 flex-1">
+651: {item.title && <p className="truncate text-xs font-semibold text-komaru-text">{item.title}</p>}
+652: <p className="break-words text-xs text-komaru-textMuted">{item.message}</p>
+653: </div>
+654: {onDismissNotification && (
+655: <button type="button" onClick={() => onDismissNotification(item.id)} className="rounded p-1 text-komaru-textMuted hover:text-komaru-text"><X className="h-3 w-3" /></button>
+656: )}
+657: </div>
+658: ))}
+659: </div>
+660: </div>
+661: )}
+662: </div>
+663: ), document.body)}
+664: </div>
+665: )
+666: }
+667: 
+668: function Sidebar({ currentView, onNavigate, user, open, collapsed = false, onlineCount = 0, openChallengeCount = 0, notifications = [], onDismissNotification, socket, onCollapsedChange, onClose, onToggleSidebar }) {
+669: const { language } = useAuth()
+670: const lang = language || 'ru'
+671: const [moreExpanded, setMoreExpanded] = useState(false)
+672: const [hoverExpanded, setHoverExpanded] = useState(false)
+673: 
+674: const isActive = (viewId) => currentView === viewId
+675: 
+676: const handleNav = useCallback((viewId) => {
+677: const validId = TAB_IDS.includes(viewId) ? viewId : 'play'
+678: onNavigate?.(validId)
+679: if (typeof window !== 'undefined' && window.innerWidth < 1024) onClose?.()
+680: }, [onNavigate, onClose])
+681: 
+682: const handleAction = useCallback((action) => {
+683: if (action?.type === 'learn-module') {
+684: try { sessionStorage.setItem('komaru_learn_module', action.module) } catch {}
+685: handleNav('learn')
+686: window.dispatchEvent(new CustomEvent('komaru:learn-module', { detail: action.module }))
+687: }
+688: }, [handleNav])
+689: 
+690: 
+691: return (
+692: <aside
+693: data-testid="sidebar"
+694: data-collapsed={collapsed}
+695: className={`komaru-sidebar fixed bottom-0 left-0 top-16 z-30 flex flex-col overflow-hidden border-r border-komaru-border bg-[var(--komaru-sbg)] transition-[width,transform] duration-300 ease-in-out ${collapsed ? 'w-[68px]' : 'w-[230px]'} ${open ? 'translate-x-0' : '-translate-x-full'}`}
+696: aria-label={t('menu', lang)}
+697: >
+698: {/* Collapse toggle */}
+699: <div className="flex items-center justify-center border-b border-komaru-border px-2 py-2">
+700: <button
+701: type="button"
+702: data-testid="sidebar-menu-toggle"
+703: onClick={() => onToggleSidebar?.()}
+704: className={`flex w-full shrink-0 items-center rounded-lg px-2 py-2 text-sm font-semibold text-komaru-text transition-colors hover:bg-komaru-accent/10 ${collapsed ? 'justify-center' : 'gap-2'}`}
+705: aria-label={t('menu', lang)}
+706: title={t('menu', lang)}
+707: >
+708: <Menu className="h-5 w-5 shrink-0" />
+709: <span aria-hidden={collapsed} className={`overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ${collapsed ? 'max-w-0 opacity-0' : 'max-w-[170px] opacity-100'}`}>{t('menu', lang)}</span>
+710: </button>
+711: </div>
+712: 
+713: {/* Main sections with hover submenus */}
+714: <nav className="flex-1 space-y-1 overflow-y-auto overflow-x-visible p-2 scrollbar-thin">
+715: {NAV_GROUPS.map(group => (
+716: <NavGroup
+717: key={group.id}
+718: group={group}
+719: collapsed={collapsed}
+720: isActive={isActive}
+721: lang={lang}
+722: onNavigate={handleNav}
+723: onAction={handleAction}
+724: onCollapsedChange={onCollapsedChange}
+725: />
+726: ))}
+727: </nav>
+728: 
+729: {/* Profile + 4 quick actions */}
+730: <SidebarProfile
+731: user={user}
+732: collapsed={collapsed}
+733: lang={lang}
+734: socket={socket}
+735: notifications={notifications}
+736: onDismissNotification={onDismissNotification}
+737: onNavigate={handleNav}
+738: onAction={handleAction}
+739: />
+740: </aside>
+741: )
+742: }
+743: 
+744: export default Sidebar
+745: 
