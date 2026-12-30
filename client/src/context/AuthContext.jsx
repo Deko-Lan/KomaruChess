@@ -299,9 +299,12 @@ export function AuthProvider({ children }) {
       setNicknameError('Никнейм может содержать только буквы, цифры, пробелы, дефисы и подчеркивания')
       return false
     }
-    // Check uniqueness against current users
+    // Check uniqueness against locally stored users
     if (user?.id) {
-      const existing = data.users.find(u => u.username === name && u.id !== user.id)
+      let users = []
+      try { users = JSON.parse(localStorage.getItem('komaru_users') || '[]') } catch { users = [] }
+      if (!Array.isArray(users)) users = []
+      const existing = users.find(u => u && u.username === name && u.id !== user.id)
       if (existing) {
         setNicknameError('Этот никнейм уже занят. Выберите другой.')
         return false
@@ -431,7 +434,6 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('komaru_local_user')
     localStorage.removeItem('komaru_token')
     setUser(null)
-    setIsGuest(false)
     setNicknameSuccess(false)
   }, [])
 

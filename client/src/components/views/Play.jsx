@@ -525,21 +525,36 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
     }
   }, [rawSocket, pendingInviteId])
 
+  const notifyOffline = useCallback(() => {
+    const message = lang === 'ru'
+      ? 'Нет соединения с сервером. Проверьте подключение и попробуйте снова.'
+      : 'No server connection. Check your connection and try again.'
+    setNotifications(prev => [...prev, { id: Date.now(), type: 'error', message }])
+  }, [lang])
+
   const handleSearch = useCallback(() => {
-    if (!socket?.connected || searching) return
+    if (searching) return
+    if (!socket?.connected) {
+      notifyOffline()
+      return
+    }
     setSearching(true)
     socket.emit('findMatch', { timeControl: selectedTimeControl })
-  }, [socket, searching, selectedTimeControl.id])
+  }, [socket, searching, selectedTimeControl, notifyOffline])
 
   const handleCreateFriendInvite = useCallback(() => {
-    if (!socket || !selectedTimeControl) return
+    if (!selectedTimeControl) return
+    if (!socket?.connected) {
+      notifyOffline()
+      return
+    }
     setInviteUrl('')
     socket.emit('challenge:create', { timeControl: selectedTimeControl })
-  }, [socket, selectedTimeControl])
+  }, [socket, selectedTimeControl, notifyOffline])
 
   const handleCancelSearch = useCallback(() => {
-    if (!socket || !searching) return
-    socket.emit('cancelSearch', lang)
+    if (!searching) return
+    if (socket?.connected) socket.emit('cancelSearch', lang)
     setSearching(false)
   }, [socket, searching, lang])
 
@@ -800,12 +815,12 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
               <select data-testid="lobby-control" value={selectedTimeControl.id} onChange={event => setSelectedTimeControl(QUICK_START_CONTROLS.find(control => control.id === event.target.value) || DEFAULT_CONTROL)} className="input-field w-auto py-2 text-sm">
                 {QUICK_START_CONTROLS.map(control => <option key={control.id} value={control.id}>{getTimeControlLabel(control)}</option>)}
               </select>
-              <button data-testid="lobby-create" className="btn-primary px-3 py-2 text-sm" disabled={!socket?.connected} onClick={handleCreateFriendInvite}>{lang === 'ru' ? 'Создать вызов' : 'Create challenge'}</button>
-              <button className="btn-outline px-3 py-2 text-sm" disabled={!socket?.connected} onClick={() => socket?.emit('challenge:list')}>{t('refreshList', lang)}</button>
+              <button data-testid="lobby-create" className="btn-primary px-3 py-2 text-sm" onClick={handleCreateFriendInvite}>{lang === 'ru' ? 'Создать вызов' : 'Create challenge'}</button>
+              <button className="btn-outline px-3 py-2 text-sm" onClick={() => { if (!socket?.connected) { notifyOffline(); return } socket.emit('challenge:list') }}>{t('refreshList', lang)}</button>
             </div>
           </div>
           {openChallenges.length ? (
-            <div className="overflow-x-auto"><table className="w-full min-w-[34rem] text-left"><thead><tr className="border-b border-komaru-border text-xs uppercase text-komaru-textMuted"><th className="p-3">{t('playerLabel', lang)}</th><th className="p-3">{t('timeControlLabel', lang)}</th><th className="p-3">{t('createdLabel', lang)}</th><th className="p-3 text-right">{t('actionLabel', lang)}</th></tr></thead><tbody>{openChallenges.map(challenge => <tr key={challenge.inviteId} className="border-b border-komaru-border/60"><td className="p-3 text-komaru-text">{challenge.username}</td><td className="p-3 font-mono text-komaru-textMuted">{challenge.timeControl?.label || '—'}</td><td className="p-3 text-sm text-komaru-textMuted">{new Date(challenge.createdAt).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}</td><td className="p-3 text-right"><button className="btn-primary px-3 py-2 text-sm" disabled={!socket?.connected} onClick={() => socket?.emit('challenge:join', { inviteId: challenge.inviteId })}>{t('accept', lang)}</button></td></tr>)}</tbody></table></div>
+            <div className="overflow-x-auto"><table className="w-full min-w-[34rem] text-left"><thead><tr className="border-b border-komaru-border text-xs uppercase text-komaru-textMuted"><th className="p-3">{t('playerLabel', lang)}</th><th className="p-3">{t('timeControlLabel', lang)}</th><th className="p-3">{t('createdLabel', lang)}</th><th className="p-3 text-right">{t('actionLabel', lang)}</th></tr></thead><tbody>{openChallenges.map(challenge => <tr key={challenge.inviteId} className="border-b border-komaru-border/60"><td className="p-3 text-komaru-text">{challenge.username}</td><td className="p-3 font-mono text-komaru-textMuted">{challenge.timeControl?.label || '—'}</td><td className="p-3 text-sm text-komaru-textMuted">{new Date(challenge.createdAt).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}</td><td className="p-3 text-right"><button className="btn-primary px-3 py-2 text-sm" onClick={() => { if (!socket?.connected) { notifyOffline(); return } socket.emit('challenge:join', { inviteId: challenge.inviteId }) }}>{t('accept', lang)}</button></td></tr>)}</tbody></table></div>
           ) : <p data-testid="lobby-empty" className="p-6 text-center text-sm text-komaru-textMuted">{t('noOpenChallenges', lang)}</p>}
         </section>
       )}
@@ -971,14 +986,13 @@ export default function PlayView({ socket, user, onNavigate, addNotification }) 
             <button
               data-testid="play-find-game"
               onClick={handleSearch}
-              disabled={!socket?.connected}
               className="btn-primary flex-1 flex items-center justify-center gap-2 py-4 text-lg font-semibold"
             >
               <Zap className="w-5 h-5" />
               {t('findGameLabel', lang, { label: getTimeControlLabel(selectedTimeControl) })}
             </button>
             {['friend', 'correspondence'].includes(selectedTab) && (
-              <button onClick={handleCreateFriendInvite} disabled={!socket?.connected} className="btn-outline flex-1 flex items-center justify-center gap-2 py-4 font-semibold">
+              <button onClick={handleCreateFriendInvite} className="btn-outline flex-1 flex items-center justify-center gap-2 py-4 font-semibold">
                 <Link className="w-5 h-5" /> {t('createInvite', lang)}
               </button>
             )}

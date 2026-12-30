@@ -13,15 +13,7 @@ const GoogleLogo = () => (
   </svg>
 )
 
-// Guest user icon
-const GuestLogo = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="8" r="5"/>
-    <path d="M20 21a8 8 0 0 0-16 0"/>
-  </svg>
-)
-
-export default function LoginView({ onGuestPlay }) {
+export default function LoginView() {
   const { login, register, loading: authLoading } = useAuth()
   const [mode, setMode] = useState('login') // login, register, oauth_setup
   const [oauthProvider, setOauthProvider] = useState(null)
@@ -447,16 +439,6 @@ export default function LoginView({ onGuestPlay }) {
             </button>
           </div>
 
-          {/* Guest play button */}
-          <button
-            type="button"
-            onClick={onGuestPlay}
-            disabled={isLoading || authLoading}
-            className="mt-6 w-full py-3 text-komaru-textMuted hover:text-komaru-accent font-medium flex items-center justify-center gap-2 transition-colors"
-          >
-            <GuestLogo />
-            <span>Играть как гость</span>
-          </button>
         </>
       )}
     </form>

@@ -3,7 +3,7 @@ import { Bot, Zap, Shield, Star, Crown, ChevronDown, ChevronUp, X, RefreshCw, Cl
 import { Chess } from 'chess.js'
 import BulletIcon from '../BulletIcon'
 import { createChessGame, validateChessFen } from '../../utils/chessVariant.js'
-// Chess960 is available via dynamic import: await import('chess.mjs/src/Chess960.js').then(m => m.Chess960)
+// Chess960 starting positions are generated locally (see generateChess960StartPosition).
 import ChessBoard from '../ChessBoard'
 import { BOTS, EXCLUSIVE_BOTS, getMoveQualityClass } from '../../utils/chess'
 import { searchBotMove } from '../../utils/botSearch.js'
@@ -58,6 +58,26 @@ function PanelAction({ icon: Icon, tip, onClick, disabled = false, tone = 'defau
 }
 
 const normalizeFen = (fen) => (fen && fen !== 'start' ? fen : new Chess().fen())
+
+// Generate a random Chess960 (Fischer Random) starting position locally.
+// Bishops go on opposite-colored squares, then queen, two knights, and the
+// remaining squares are filled with rook-king-rook so the king stays between rooks.
+function generateChess960StartPosition() {
+  const board = Array(8).fill(null)
+  const pick = list => list[Math.floor(Math.random() * list.length)]
+  const emptySquares = () => board.map((piece, index) => (piece === null ? index : -1)).filter(index => index >= 0)
+  board[pick([0, 2, 4, 6])] = 'b'
+  board[pick([1, 3, 5, 7])] = 'b'
+  board[pick(emptySquares())] = 'q'
+  board[pick(emptySquares())] = 'n'
+  board[pick(emptySquares())] = 'n'
+  const [left, middle, right] = emptySquares().sort((a, b) => a - b)
+  board[left] = 'r'
+  board[middle] = 'k'
+  board[right] = 'r'
+  const black = board.join('')
+  return `${black}/pppppppp/8/8/8/8/PPPPPPPP/${black.toUpperCase()} w - - 0 1`
+}
 const getBadgeDestination = (move, chess960) => {
   if (!move || !chess960 || !(move.flags?.includes('k') || move.flags?.includes('q'))) return move?.to
   const rank = move.color === 'w' ? '1' : '8'
@@ -221,7 +241,7 @@ export default function BotsView({ socket, user, onNavigate }) {
   const [assistExpanded, setAssistExpanded] = useState(false)
   const [selectedColor, setSelectedColor] = useState('white') // white, black, random
   const [gameMode, setGameMode] = useState('classic')
-  const [chess960Fen, setChess960Fen] = useState(() => Chess960.generateStartPosition())
+  const [chess960Fen, setChess960Fen] = useState(generateChess960StartPosition)
   const [customFen, setCustomFen] = useState('')
   const [modeExpanded, setModeExpanded] = useState(false)
   const [assistSettings, setAssistSettings] = useState({ chat: true, evaluation: true, threats: false, hints: false, moveLabels: true })
@@ -882,7 +902,7 @@ export default function BotsView({ socket, user, onNavigate }) {
             {gameMode === 'chess960' && (
               <div className="space-y-2">
                 <p className="text-xs text-komaru-textMuted">Случайная стартовая расстановка Фишера.</p>
-                <button type="button" onClick={() => setChess960Fen(Chess960.generateStartPosition())} className="btn-outline flex w-full items-center justify-center gap-2 text-sm"><RefreshCw className="h-4 w-4" />Новая расстановка</button>
+                <button type="button" onClick={() => setChess960Fen(generateChess960StartPosition())} className="btn-outline flex w-full items-center justify-center gap-2 text-sm"><RefreshCw className="h-4 w-4" />Новая расстановка</button>
               </div>
             )}
             {gameMode === 'fen' && (

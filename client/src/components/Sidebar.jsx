@@ -6,15 +6,16 @@ import { t } from '../locales/translations'
 import { BOTS, EXCLUSIVE_BOTS } from '../utils/chess'
 
 // Hash-based tab routing: all views use #play, #bots, #puzzles, etc.
-const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'profile', 'settings', 'shop']
+const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'leaderboard', 'spectate', 'community', 'profile', 'settings', 'shop']
 
-const TabItem = ({ label, icon: Icon, onClick, isActive, collapsed, badge, secondaryBadge }) => {
+const TabItem = ({ id, label, icon: Icon, onClick, isActive, collapsed, badge, secondaryBadge }) => {
   const handleClick = (e) => {
     e.preventDefault()
-    onClick(label)
+    onClick?.(id || label)
   }
   return (
     <button
+      type="button"
       onClick={handleClick}
       title={collapsed ? label : undefined}
       className={`relative flex w-full items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${collapsed ? 'justify-center' : 'gap-2 text-left'} ${
@@ -47,6 +48,14 @@ function Sidebar({ currentView, onNavigate, user, open, collapsed = false, onlin
       onClose()
     }
   }, [onNavigate, onClose])
+
+  const openLearnModule = useCallback((moduleId) => {
+    try { sessionStorage.setItem('komaru_learn_module', moduleId) } catch {}
+    onNavigate?.('learn')
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('komaru:learn-module', { detail: moduleId }))
+    }
+  }, [onNavigate])
 
   const isActive = (viewId) => currentView === viewId
 
@@ -88,29 +97,45 @@ function Sidebar({ currentView, onNavigate, user, open, collapsed = false, onlin
       {/* Navigation Tabs - always visible, with label truncation on collapse */}
       <nav className="flex-1 flex flex-col gap-1 overflow-y-auto p-2">
         <TabItem
+          id="play"
           label={t('play', lang)}
           icon={Home}
+          onClick={handleTabChange}
           isActive={isActive('play')}
           collapsed={collapsed}
           badge={onlineCount}
           secondaryBadge={openChallengeCount}
         />
         <TabItem
+          id="bots"
+          label={t('bots', lang)}
+          icon={Bot}
+          onClick={handleTabChange}
+          isActive={isActive('bots')}
+          collapsed={collapsed}
+        />
+        <TabItem
+          id="puzzles"
           label={t('puzzles', lang)}
           icon={Puzzle}
+          onClick={handleTabChange}
           isActive={isActive('puzzles')}
           collapsed={collapsed}
           badge={puzzlesSolved}
         />
         <TabItem
+          id="analysis"
           label={t('analysis', lang)}
           icon={Microscope}
+          onClick={handleTabChange}
           isActive={isActive('analysis')}
           collapsed={collapsed}
         />
         <TabItem
+          id="learn"
           label={t('learn', lang)}
           icon={Book}
+          onClick={handleTabChange}
           isActive={isActive('learn')}
           collapsed={collapsed}
         />

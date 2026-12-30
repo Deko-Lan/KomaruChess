@@ -22,6 +22,9 @@ import { applyAnnotationColor, getSavedAnnotationColor } from './utils/annotatio
 // Hash-based routing: all tabs use #play, #bots, #puzzles, etc.
 const TAB_IDS = ['play', 'bots', 'puzzles', 'analysis', 'learn', 'friends', 'leaderboard', 'spectate', 'community', 'profile', 'settings', 'shop']
 
+// Ensure valid viewId prevents routing errors
+const validateViewId = (viewId) => TAB_IDS.includes(viewId) ? viewId : 'play'
+
 function ViewContent({ currentView, socket, user, onNavigate, addNotification, onlineCount }) {
   switch (currentView) {
     case 'play':
@@ -58,7 +61,7 @@ function ViewContent({ currentView, socket, user, onNavigate, addNotification, o
 }
 
 function App() {
-  const { user, isAuthenticated, loading: authLoading, isGuest, guestLogin, logout, resetCache } = useAuth()
+  const { user, isAuthenticated, loading: authLoading, logout, resetCache } = useAuth()
   const [currentView, setCurrentView] = useState('play')
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -80,8 +83,8 @@ function App() {
     }
   }, [])
 
-  // Initialize socket connection when authenticated (not guest)
-  const socket = useSocket(isAuthenticated && !isGuest ? user : null)
+  // Initialize socket connection when authenticated
+  const socket = useSocket(isAuthenticated ? user : null)
 
   useEffect(() => {
     if (!socket) {
@@ -109,57 +112,45 @@ function App() {
     }
   }, [socket])
 
-  // On mount: set hash to #play if empty, then push state
+  // On mount: ensure the URL has a valid tab hash without adding a duplicate history entry.
   useEffect(() => {
-    // First set initial hash state
-    if (!window.location.hash) {
-      window.location.hash = '#play'
+    if (typeof window === 'undefined') return
+    const initialHash = window.location.hash.replace('#', '')
+    if (!initialHash || !TAB_IDS.includes(initialHash)) {
+      window.history.replaceState({ guard: true }, '', '#play')
     }
-    // Then push state so back button works within app
-    window.history.pushState(null, '', window.location.hash)
   }, [])
 
-  // Handle popstate for browser back/forward buttons
+  // Keep the active view in sync with the URL for hash links, browser back/forward and popstate.
   useEffect(() => {
-    const handlePopState = (e) => {
-      // If no state or state doesn't have our guard, push play state
-      if (!e.state || !e.state.guard) {
-        window.history.pushState({ guard: true }, '', '#play')
-      }
-    }
-    window.addEventListener('popstate', handlePopState)
-    return () => window.removeEventListener('popstate', handlePopState)
-  }, [])
-
-  // Handle hash changes from URL - this keeps all views in sync
-  useEffect(() => {
-    const handleHashChange = () => {
+    const syncViewFromLocation = () => {
       const hash = window.location.hash.replace('#', '') || 'play'
-      const tabId = hash === '' ? 'play' : hash
-      // Only update if different to avoid infinite loop
-      if (tabId !== currentView) {
-        setCurrentView(tabId)
-      }
+      const nextView = TAB_IDS.includes(hash) ? hash : 'play'
+      setCurrentView(previous => (previous === nextView ? previous : nextView))
     }
-    window.addEventListener('hashchange', handleHashChange)
-    // Initial sync
-    handleHashChange()
-    return () => window.removeEventListener('hashchange', handleHashChange)
-  }, [currentView])
+    window.addEventListener('hashchange', syncViewFromLocation)
+    window.addEventListener('popstate', syncViewFromLocation)
+    syncViewFromLocation()
+    return () => {
+      window.removeEventListener('hashchange', syncViewFromLocation)
+      window.removeEventListener('popstate', syncViewFromLocation)
+    }
+  }, [])
 
-  // Handle navigation from sidebar/header - sets hash
+  // Handle navigation from sidebar/header - updates the view and URL history.
   const navigateTo = useCallback((viewId) => {
-    // Validate viewId
-    const validId = TAB_IDS.includes(viewId) ? viewId : 'play'
+    const validId = validateViewId(viewId)
     setCurrentView(validId)
     // Desktop (>= lg): sidebar stays pinned open — only close it on mobile.
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       setSidebarOpen(false)
     }
-    // Update hash in URL - this triggers hashchange event
-    window.location.hash = '#' + validId
-    // Also push state with guard for back button
-    window.history.pushState({ guard: true }, '', '#' + validId)
+    if (typeof window !== 'undefined') {
+      const targetHash = '#' + validId
+      if (window.location.hash !== targetHash) {
+        window.history.pushState({ guard: true }, '', targetHash)
+      }
+    }
   }, [])
 
   // Handle quick play from sidebar
@@ -266,7 +257,7 @@ function App() {
 
   if (!isAuthenticated) {
     return (
-      <LoginView onGuestPlay={guestLogin} />
+      <LoginView />
     )
   }
 
