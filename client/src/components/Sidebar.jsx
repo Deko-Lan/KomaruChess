@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useRef } from 'react'
 import { LogOut, Home, Bot, Puzzle, Book, Users, Trophy, Microscope, Settings as SettingsIcon, MessageCircle, Crown, Eye, ShoppingBag, Menu, Sun, Moon, User } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'

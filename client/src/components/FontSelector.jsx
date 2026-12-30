@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 
 // Web fonts mapping - using Google Fonts and system fonts
 const FONT_DEFINITIONS = {

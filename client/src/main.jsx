@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import { AuthProvider } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
+import ErrorBoundary from './components/ErrorBoundary'
 import './index.css'
 import './utils/themeInit'
 import { applyPageTransitions } from './utils/boardPrefs'
@@ -17,7 +18,9 @@ if (!appRoot) {
     <React.StrictMode>
       <ThemeProvider>
         <AuthProvider>
-          <App />
+          <ErrorBoundary>
+            <App />
+          </ErrorBoundary>
         </AuthProvider>
       </ThemeProvider>
     </React.StrictMode>

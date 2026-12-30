@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import Header from './components/Header'
 import Sidebar from './components/Sidebar'
